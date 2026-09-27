@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ProjectPantry")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+276cac818ffe498dacbe6b96c197636d5c596b16")]
 [assembly: System.Reflection.AssemblyProductAttribute("ProjectPantry")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ProjectPantry")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
