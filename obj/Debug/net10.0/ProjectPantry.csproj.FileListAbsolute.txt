@@ -1,0 +1,15 @@
+E:\UTK\school\cosc340\project-pantry\bin\Debug\net10.0\ProjectPantry.exe
+E:\UTK\school\cosc340\project-pantry\bin\Debug\net10.0\ProjectPantry.deps.json
+E:\UTK\school\cosc340\project-pantry\bin\Debug\net10.0\ProjectPantry.runtimeconfig.json
+E:\UTK\school\cosc340\project-pantry\bin\Debug\net10.0\ProjectPantry.dll
+E:\UTK\school\cosc340\project-pantry\bin\Debug\net10.0\ProjectPantry.pdb
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.GeneratedMSBuildEditorConfig.editorconfig
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.AssemblyInfoInputs.cache
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.AssemblyInfo.cs
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.csproj.CoreCompileInputs.cache
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.sourcelink.json
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.dll
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\refint\ProjectPantry.dll
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.pdb
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ProjectPantry.genruntimeconfig.cache
+E:\UTK\school\cosc340\project-pantry\obj\Debug\net10.0\ref\ProjectPantry.dll
