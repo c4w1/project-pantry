@@ -1,0 +1,23 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+ARM64/
+TestResults/
+*.binlog
+
+# IDE
+.vs/
+*.user
+*.suo
+.idea/**/workspace.xml
+.idea/**/tasks.xml
+.idea/**/usage.statistics.xml
+.idea/**/shelf/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
