@@ -15,7 +15,7 @@ public sealed class InventoryItem
     public Ingredient? Ingredient { get; set; }
 
     /// <summary>Amount of the ingredient, expressed in <see cref="Unit"/>.</summary>
-    [Range(typeof(decimal), "0.001", "1000000000")]
+    [Range(typeof(decimal), "0", "1000000000")]
     public decimal Quantity { get; set; }
 
     /// <summary>Unit used to measure <see cref="Quantity"/>.</summary>
