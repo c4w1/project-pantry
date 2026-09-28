@@ -59,38 +59,48 @@ Use commit messages that explain what changed and why. Good examples include:
 
 ## Project structure (WinUI 3 client)
 
-The WinUI 3 client follows a fixed folder layout so five people can add files in parallel without merge conflicts or inconsistent namespaces. Namespaces mirror folder paths — a file in Services/ belongs to ProjectPantry.Services, a file in Data/Entities/ belongs to ProjectPantry.Data.Entities, and so on.
+The solution follows a fixed folder layout so five people can add files in parallel without merge conflicts or inconsistent namespaces. It is split into two projects: **App** (WinUI UI code, Windows-only) and **Core** (everything else, builds on any OS, so it can be unit-tested and built in Docker). Namespaces mirror folder paths: a file in `src/ProjectPantry.Core/Services/` belongs to `ProjectPantry.Core.Services`, a file in `src/ProjectPantry.Core/Data/Entities/` belongs to `ProjectPantry.Core.Data.Entities`, and so on.
 
-ProjectPantry/
-├── Assets/
-├── Converters/          # IValueConverter implementations
-├── Data/
-│   ├── Entities/        # DB-facing types (DB-03..DB-05)
-│   └── Repositories/    # repository layer (DB-07)
-├── Helpers/
-├── Models/              # domain models (PAN-01, PAN-02, SET-02)
-├── Services/            # DatabaseService (DB-02), NavigationService (APP-07)
-├── Styles/              # ResourceDictionaries (UI-04)
-├── ViewModels/
-└── Views/
+```
+src/
+├── ProjectPantry.App/          # WinUI 3, Windows only
+│   ├── Assets/
+│   ├── Converters/             # IValueConverter implementations
+│   ├── Styles/                 # ResourceDictionaries (UI-04)
+│   └── Views/
+└── ProjectPantry.Core/         # no Microsoft.UI.* references
+    ├── Data/
+    │   ├── Entities/           # DB-facing types (DB-03..DB-05)
+    │   └── Repositories/       # repository layer (DB-07)
+    ├── Helpers/
+    ├── Models/                 # domain models (PAN-01, PAN-02, SET-02)
+    ├── Services/               # DatabaseService (DB-02), NavigationService (APP-07)
+    └── ViewModels/
+tests/
+└── ProjectPantry.Tests/        # xUnit tests for Core
+```
 
 Where new files go:
 
-Folder	What goes here
-Assets/	Images, icons, and other static resources
-Converters/	IValueConverter implementations used in XAML bindings
-Data/Entities/	Types that map directly to SQLite tables
-Data/Repositories/	Repository classes that read/write those entities
-Helpers/	Small, stateless utility classes
-Models/	Domain models that ViewModels bind to
-Services/	App-level services (e.g. DatabaseService, NavigationService)
-Styles/	Shared ResourceDictionary files
-ViewModels/	MVVM view models
-Views/	XAML pages and user controls
+| Folder | What goes here |
+|---|---|
+| `App/Assets/` | Images, icons, and other static resources |
+| `App/Converters/` | IValueConverter implementations used in XAML bindings |
+| `App/Styles/` | Shared ResourceDictionary files |
+| `App/Views/` | XAML pages and user controls |
+| `Core/Data/Entities/` | Types that map directly to SQLite tables |
+| `Core/Data/Repositories/` | Repository classes that read/write those entities |
+| `Core/Helpers/` | Small, stateless utility classes |
+| `Core/Models/` | Domain models that ViewModels bind to |
+| `Core/Services/` | App-level services (e.g. DatabaseService, NavigationService) |
+| `Core/ViewModels/` | MVVM view models |
+| `tests/ProjectPantry.Tests/` | Tests, mirroring Core's folders (e.g. `ViewModels/`, `Data/`) |
 
-Models/ and Data/Entities/ are a deliberate split: Models/ is what the UI binds to, Data/Entities/ is what SQLite maps to. They may look nearly identical in Sprint 1 — keep them separate anyway so the Sprint 2 receipt pipeline doesn't force a refactor.
+Rule of thumb: if a file needs `Microsoft.UI.*`, it goes in App; otherwise it goes in Core.
 
-Don't add new files to the project root. Every folder above should exist in source control (with a .gitkeep if it's otherwise empty) and be reflected in the .csproj/solution explorer, not just on disk.
+`Models/` and `Data/Entities/` are a deliberate split: `Models/` is what the UI binds to, `Data/Entities/` is what SQLite maps to. They may look nearly identical in Sprint 1. Keep them separate anyway so the Sprint 2 receipt pipeline doesn't force a refactor.
+
+Don't add new files to the repository root. Every folder above should exist in source control (with a `.gitkeep` if it's otherwise empty). Never commit `bin/` or `obj/`.
 
 ## Questions
 
