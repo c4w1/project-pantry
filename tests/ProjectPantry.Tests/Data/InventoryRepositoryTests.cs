@@ -1,0 +1,134 @@
+using Microsoft.EntityFrameworkCore;
+using ProjectPantry.Core.Data.Entities;
+using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
+
+namespace ProjectPantry.Tests.Data;
+
+public class InventoryRepositoryTests
+{
+    private static async Task<(InventoryRepository Inventory, IngredientEntity Milk)> SetUpAsync(TestDatabase test)
+    {
+        var milk = await new IngredientRepository(test.Factory).AddAsync(new IngredientEntity { Name = "Milk" });
+        return (new InventoryRepository(test.Factory), milk);
+    }
+
+    [Fact]
+    public async Task AddAsync_ThenGetById_RoundTripsAllFields_AndIncludesIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+
+        var added = await inventory.AddAsync(new InventoryItemEntity
+        {
+            IngredientId = milk.Id,
+            Quantity = 1.5,
+            Unit = MeasurementUnit.Liter,
+            ExpirationDate = new DateOnly(2026, 10, 5),
+            PurchaseDate = new DateOnly(2026, 9, 28),
+            Store = "Kroger",
+            StorageLocation = StorageLocation.Fridge,
+        });
+
+        var loaded = await inventory.GetByIdAsync(added.Id);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(milk.Id, loaded.IngredientId);
+        Assert.Equal("Milk", loaded.Ingredient?.Name);
+        Assert.Equal(1.5, loaded.Quantity);
+        Assert.Equal(MeasurementUnit.Liter, loaded.Unit);
+        Assert.Equal(new DateOnly(2026, 10, 5), loaded.ExpirationDate);
+        Assert.Equal(new DateOnly(2026, 9, 28), loaded.PurchaseDate);
+        Assert.Equal("Kroger", loaded.Store);
+        Assert.Equal(StorageLocation.Fridge, loaded.StorageLocation);
+        Assert.NotEqual(default, loaded.CreatedAt);
+    }
+
+    [Fact]
+    public async Task AddAsync_WithIngredientNavigationSet_DoesNotDuplicateIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Ingredient = milk, Quantity = 2 });
+
+        var all = await new IngredientRepository(test.Factory).GetAllAsync();
+        Assert.Single(all);
+    }
+
+    [Fact]
+    public async Task AddAsync_UnknownIngredient_Throws()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, _) = await SetUpAsync(test);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            inventory.AddAsync(new InventoryItemEntity { IngredientId = 999, Quantity = 1 }));
+    }
+
+    [Fact]
+    public async Task AddAsync_NegativeQuantity_Throws()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = -1 }));
+    }
+
+    [Fact]
+    public async Task GetExpiringAsync_ReturnsOnlyItemsDueByDate_SoonestFirst()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, ExpirationDate = new DateOnly(2026, 10, 3) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, ExpirationDate = new DateOnly(2026, 10, 1) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 3, ExpirationDate = new DateOnly(2026, 10, 20) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 4 }); // no date
+
+        var expiring = await inventory.GetExpiringAsync(new DateOnly(2026, 10, 3));
+
+        Assert.Equal(new[] { 2.0, 1.0 }, expiring.Select(i => i.Quantity));
+    }
+
+    [Fact]
+    public async Task GetByIngredientIdAsync_ReturnsOnlyThatIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var eggs = await new IngredientRepository(test.Factory).AddAsync(new IngredientEntity { Name = "Eggs" });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = eggs.Id, Quantity = 12 });
+
+        var milkRows = await inventory.GetByIngredientIdAsync(milk.Id);
+
+        Assert.Single(milkRows);
+        Assert.Equal(milk.Id, milkRows[0].IngredientId);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChangesQuantity()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var item = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 4 });
+
+        item.Quantity = 2.25;
+        await inventory.UpdateAsync(item);
+
+        Assert.Equal(2.25, (await inventory.GetByIdAsync(item.Id))!.Quantity);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RemovesRow_ButKeepsIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var item = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+
+        Assert.True(await inventory.DeleteAsync(item.Id));
+
+        Assert.Null(await inventory.GetByIdAsync(item.Id));
+        Assert.NotNull(await new IngredientRepository(test.Factory).GetByIdAsync(milk.Id));
+    }
+}

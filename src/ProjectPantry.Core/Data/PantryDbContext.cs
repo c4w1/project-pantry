@@ -1,0 +1,84 @@
+using Microsoft.EntityFrameworkCore;
+using ProjectPantry.Core.Data.Entities;
+
+namespace ProjectPantry.Core.Data;
+
+/// <summary>
+/// EF Core context for the local SQLite database. Schema changes go through migrations:
+/// edit the entities/configuration here, then run
+/// <c>dotnet ef migrations add &lt;Name&gt; --project src/ProjectPantry.Core --output-dir Data/Migrations</c>.
+/// Create short-lived instances through <see cref="PantryDbContextFactory"/>.
+/// </summary>
+public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbContext(options)
+{
+    public DbSet<IngredientEntity> Ingredients => Set<IngredientEntity>();
+    public DbSet<InventoryItemEntity> InventoryItems => Set<InventoryItemEntity>();
+    public DbSet<UserSettingEntity> UserSettings => Set<UserSettingEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<IngredientEntity>(e =>
+        {
+            e.ToTable("Ingredients");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100).UseCollation("NOCASE");
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Category).HasMaxLength(50);
+            e.Property(x => x.DefaultUnit).HasConversion<string>().HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<InventoryItemEntity>(e =>
+        {
+            e.ToTable("Inventory", t => t.HasCheckConstraint("CK_Inventory_Quantity_NonNegative", "\"Quantity\" >= 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.StorageLocation).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Store).HasMaxLength(100);
+            e.HasIndex(x => x.ExpirationDate);
+            e.HasOne(x => x.Ingredient)
+                .WithMany(i => i.InventoryItems)
+                .HasForeignKey(x => x.IngredientId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserSettingEntity>(e =>
+        {
+            e.ToTable("UserSettings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.Value).IsRequired();
+        });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampTimestamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void StampTimestamps()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries<ITimestamped>())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.Entity.CreatedAt = now;
+                    entry.Entity.UpdatedAt = now;
+                    break;
+                case EntityState.Modified:
+                    entry.Entity.UpdatedAt = now;
+                    // Never overwrite the original insert time on update.
+                    entry.Property(nameof(ITimestamped.CreatedAt)).IsModified = false;
+                    break;
+            }
+        }
+    }
+}
