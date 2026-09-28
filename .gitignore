@@ -21,3 +21,8 @@ TestResults/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local SQLite files (the app database lives in %LOCALAPPDATA%, never in the repo)
+*.db
+*.db-wal
+*.db-shm

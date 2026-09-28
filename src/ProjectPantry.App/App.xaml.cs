@@ -1,7 +1,10 @@
 using System;
-using CommunityToolkit.Mvvm.ComponentModel;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 
@@ -49,7 +52,22 @@ public partial class App : Application
         // ---- Services (singleton) ------------------------------------------
         services.AddSingleton<IAppInfoService, AppInfoService>();
 
-        // services.AddSingleton<IDatabaseService, DatabaseService>();      // DB-02
+        // DB-02 / DB-06. One factory, one database, for the life of the process.
+        //
+        // Registered as IDbContextFactory<PantryDbContext> — NOT as the concrete
+        // PantryDbContextFactory — because that is the type DatabaseService's
+        // constructor asks for. Registering only the concrete type would leave
+        // the interface unresolvable and ValidateOnBuild would throw at startup.
+        //
+        // The factory lambda is needed because PantryDbContextFactory is built
+        // through CreateDefault() rather than a public constructor. If it ever
+        // gains one, this becomes
+        //   services.AddSingleton<IDbContextFactory<PantryDbContext>, PantryDbContextFactory>();
+        services.AddSingleton<IDbContextFactory<PantryDbContext>>(
+            _ => PantryDbContextFactory.CreateDefault());
+
+        services.AddSingleton<IDatabaseService, DatabaseService>();
+
         // services.AddSingleton<INavigationService, NavigationService>();  // APP-07
 
         // ---- ViewModels (transient) ----------------------------------------
@@ -63,6 +81,12 @@ public partial class App : Application
             // Fail loudly at startup on a bad registration rather than at the
             // moment some page happens to navigate. Cheap insurance while the
             // graph is small; revisit if startup time ever becomes a problem.
+            //
+            // NOTE for DB tickets: this constructs the whole graph at startup,
+            // so DatabaseService's CONSTRUCTOR must stay cheap — no file I/O,
+            // no connection opening, no migrations. All of that belongs in
+            // InitializeAsync(), which OnLaunched awaits below. The current
+            // primary-constructor form (it only stores the factory) is fine.
             ValidateOnBuild = true,
             ValidateScopes = true
         });
@@ -76,8 +100,27 @@ public partial class App : Application
     public static T GetService<T>() where T : class
         => Services.GetRequiredService<T>();
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // DB-06: create %LOCALAPPDATA%\ProjectPantry\pantry.db on first run and
+        // apply pending migrations. Resolved from the container — the same
+        // singleton instance every ViewModel will later be injected with, not a
+        // throwaway built with `new`.
+        //
+        // Awaited before the window is created so no page can query a database
+        // whose migrations haven't run yet.
+        try
+        {
+            await GetService<IDatabaseService>().InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            // TODO (APP-06): route through the logging framework and surface a
+            // real error dialog. Swallowing this means the app opens against an
+            // uninitialized database and fails later, further from the cause.
+            Debug.WriteLine($"Database initialization failed: {ex}");
+        }
+
         _window = new MainWindow();
         _window.Activate();
     }

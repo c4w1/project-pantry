@@ -20,7 +20,7 @@ All data stays on your machine in a local SQLite database. The app calls the AI 
 
 - **UI:** WinUI 3 (Windows App SDK 1.8), .NET 10, C#
 - **Architecture:** MVVM with [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/)
-- **Storage:** SQLite (Sprint 1, in progress)
+- **Storage:** SQLite with EF Core 10 (migrations)
 - **Tests:** xUnit, runnable locally or in Docker
 
 ## Repository layout
@@ -84,6 +84,23 @@ docker build -t pantry-tests .
 ```
 
 Run one of these before opening a pull request.
+
+## Database
+
+SQLite via EF Core. The app creates and upgrades the database on startup at `%LOCALAPPDATA%\ProjectPantry\pantry.db`. Delete that file to start fresh.
+
+- Tables: `Ingredients`, `Inventory`, `UserSettings` (key/value; **never** secrets, since the API key goes in Windows Credential Locker)
+- Entities: `src/ProjectPantry.Core/Data/Entities/`; context: `Data/PantryDbContext.cs`
+- Access data only through the repositories in `Data/Repositories/` (`IIngredientRepository`, `IInventoryRepository`, `IUserSettingsRepository`)
+
+**Changing the schema:** edit the entity or `PantryDbContext`, then add a migration and commit the generated files:
+
+```
+dotnet tool restore        # first time only; installs dotnet-ef from dotnet-tools.json
+dotnet ef migrations add <DescriptiveName> --project src/ProjectPantry.Core --output-dir Data/Migrations
+```
+
+A test fails if the model changes without a migration, so you can't forget.
 
 ## How we write MVVM code
 
