@@ -32,6 +32,14 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
 
+    public void LoadApiKeyForSelectedProvider()
+    {
+        ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
+            ?? string.Empty;
+
+        StatusMessage = string.Empty;
+    }
+
     [RelayCommand]
     public async Task LoadAsync()
     {
@@ -47,9 +55,7 @@ public partial class SettingsViewModel : ViewModelBase
                 SelectedAiProvider = savedProvider;
             }
 
-            ApiKey =
-                _apiKeyStorageService.GetApiKey(SelectedAiProvider)
-                ?? string.Empty;
+            LoadApiKeyForSelectedProvider();
 
             StatusMessage = string.Empty;
         }

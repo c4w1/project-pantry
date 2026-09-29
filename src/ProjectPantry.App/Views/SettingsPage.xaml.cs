@@ -26,10 +26,29 @@ public sealed partial class SettingsPage : Page
         ApiKeyPasswordBox.Password = _viewModel.ApiKey;
     }
 
+    private void AiProviderComboBox_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.LoadApiKeyForSelectedProvider();
+
+        ApiKeyPasswordBox.Password = _viewModel.ApiKey;
+    }
+
     private void ApiKeyPasswordBox_PasswordChanged(
         object sender,
         RoutedEventArgs e)
     {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
         _viewModel.ApiKey = ApiKeyPasswordBox.Password;
     }
 }
