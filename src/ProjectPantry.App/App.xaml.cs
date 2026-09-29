@@ -53,6 +53,7 @@ public partial class App : Application
 
         // ---- Services (singleton) ------------------------------------------
         services.AddSingleton<IAppInfoService, AppInfoService>();
+        services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
 
         // DB-02 / DB-06. One factory, one database, for the life of the process.
         //

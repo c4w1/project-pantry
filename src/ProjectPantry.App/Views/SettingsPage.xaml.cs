@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using ProjectPantry.Core.ViewModels;
@@ -19,6 +20,16 @@ public sealed partial class SettingsPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+
         await _viewModel.LoadAsync();
+
+        ApiKeyPasswordBox.Password = _viewModel.ApiKey;
+    }
+
+    private void ApiKeyPasswordBox_PasswordChanged(
+        object sender,
+        RoutedEventArgs e)
+    {
+        _viewModel.ApiKey = ApiKeyPasswordBox.Password;
     }
 }

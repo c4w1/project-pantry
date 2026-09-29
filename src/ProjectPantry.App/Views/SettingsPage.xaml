@@ -16,10 +16,9 @@
                 FontWeight="SemiBold" />
 
             <TextBlock
-                Text="Configure the AI provider used by Project Pantry."
+                Text="Configure the AI provider and API key used by Project Pantry."
                 TextWrapping="Wrap" />
 
-            <!-- AI Provider -->
             <TextBlock
                 Text="AI Provider"
                 FontWeight="SemiBold"
@@ -37,19 +36,38 @@
 
             </ComboBox>
 
-            <Button
-                Content="Save Settings"
-                Command="{Binding SaveCommand}"
-                IsEnabled="{Binding IsNotBusy}"
-                HorizontalAlignment="Left"
-                Margin="0,8,0,0" />
+            <TextBlock
+                Text="API Key"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
 
-            <ProgressRing
-                IsActive="{Binding IsBusy}"
-                Visibility="{Binding IsBusy}"
-                Width="24"
-                Height="24"
-                HorizontalAlignment="Left" />
+            <PasswordBox
+                x:Name="ApiKeyPasswordBox"
+                Width="400"
+                HorizontalAlignment="Left"
+                PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
+
+            <TextBlock
+                Text="Your API key is stored securely using Windows Credential Locker."
+                FontSize="12"
+                Opacity="0.7"
+                TextWrapping="Wrap" />
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Margin="0,8,0,0">
+
+                <Button
+                    Content="Save Settings"
+                    Command="{Binding SaveCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+                <Button
+                    Content="Test Connection"
+                    IsEnabled="False" />
+
+            </StackPanel>
 
             <TextBlock
                 Text="{Binding StatusMessage}"
