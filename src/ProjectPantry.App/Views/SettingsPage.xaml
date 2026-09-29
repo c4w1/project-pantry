@@ -3,7 +3,59 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <TextBlock Text="Settings"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center" />
+    <ScrollViewer>
+        <StackPanel
+            Width="500"
+            Margin="40"
+            HorizontalAlignment="Left"
+            Spacing="16">
+
+            <TextBlock
+                Text="Settings"
+                FontSize="28"
+                FontWeight="SemiBold" />
+
+            <TextBlock
+                Text="Configure the AI provider used by Project Pantry."
+                TextWrapping="Wrap" />
+
+            <!-- AI Provider -->
+            <TextBlock
+                Text="AI Provider"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
+
+            <ComboBox
+                SelectedValue="{Binding SelectedAiProvider, Mode=TwoWay}"
+                SelectedValuePath="Content"
+                Width="250"
+                HorizontalAlignment="Left">
+
+                <ComboBoxItem Content="Anthropic" />
+                <ComboBoxItem Content="OpenAI" />
+                <ComboBoxItem Content="Google Gemini" />
+
+            </ComboBox>
+
+            <Button
+                Content="Save Settings"
+                Command="{Binding SaveCommand}"
+                IsEnabled="{Binding IsNotBusy}"
+                HorizontalAlignment="Left"
+                Margin="0,8,0,0" />
+
+            <ProgressRing
+                IsActive="{Binding IsBusy}"
+                Visibility="{Binding IsBusy}"
+                Width="24"
+                Height="24"
+                HorizontalAlignment="Left" />
+
+            <TextBlock
+                Text="{Binding StatusMessage}"
+                TextWrapping="Wrap" />
+
+        </StackPanel>
+    </ScrollViewer>
+
 </Page>

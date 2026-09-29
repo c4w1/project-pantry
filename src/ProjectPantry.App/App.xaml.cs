@@ -69,6 +69,7 @@ public partial class App : Application
 
         services.AddSingleton<IDatabaseService, DatabaseService>();
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
+        services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
