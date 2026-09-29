@@ -64,7 +64,6 @@ public partial class App : Application
         // The factory lambda is needed because PantryDbContextFactory is built
         // through CreateDefault() rather than a public constructor. If it ever
         // gains one, this becomes
-        //   services.AddSingleton<IDbContextFactory<PantryDbContext>, PantryDbContextFactory>();
         services.AddSingleton<IDbContextFactory<PantryDbContext>>(
             _ => PantryDbContextFactory.CreateDefault());
 
@@ -78,12 +77,10 @@ public partial class App : Application
         services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
 
-        // services.AddTransient<InventoryViewModel>();                     // PAN-08
-        // services.AddTransient<SettingsViewModel>();                      // SET-02
         // ViewModels — transient, per APP-04's documented convention.
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<InventoryViewModel>();   // PAN-08
-        services.AddTransient<SettingsViewModel>();    // SET-01
+        services.AddTransient<SettingsViewModel>();    // SET-01, 02
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
