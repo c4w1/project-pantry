@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using ProjectPantry.Core.Data;
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
+using ProjectPantry.App.Services;     // NavigationService
 
 namespace ProjectPantry.App;
 
@@ -67,14 +69,21 @@ public partial class App : Application
             _ => PantryDbContextFactory.CreateDefault());
 
         services.AddSingleton<IDatabaseService, DatabaseService>();
+        services.AddSingleton<IIngredientRepository, IngredientRepository>();
 
-        // services.AddSingleton<INavigationService, NavigationService>();  // APP-07
+        services.AddSingleton<NavigationService>();
+        services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<MainViewModel>();
+        services.AddTransient<AddIngredientViewModel>();
 
         // services.AddTransient<InventoryViewModel>();                     // PAN-08
         // services.AddTransient<SettingsViewModel>();                      // SET-02
+        // ViewModels — transient, per APP-04's documented convention.
+        services.AddTransient<DashboardViewModel>();
+        services.AddTransient<InventoryViewModel>();   // PAN-08
+        services.AddTransient<SettingsViewModel>();    // SET-01
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

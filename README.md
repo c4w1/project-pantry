@@ -44,6 +44,7 @@ The aim is to reduce food waste, save time, and make dinner decisions based on r
 | Language / runtime | C# on .NET 10 |
 | Pattern | MVVM via [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) |
 | Dependency injection | `Microsoft.Extensions.DependencyInjection` |
+| Navigation | `NavigationView` shell + `INavigationService`, routed by ViewModel type |
 | Database | SQLite via EF Core, local to the machine |
 | Testing | xUnit |
 | AI/ML support | Claude API for parsing receipt data and generating constrained meal suggestions |
@@ -58,8 +59,8 @@ This is a **local desktop application**. There is no server, no account system, 
 
 | Project | What goes here | Builds on |
 |---|---|---|
-| `src/ProjectPantry.App` | WinUI 3 Views — XAML pages, windows, converters, styles | Windows only |
-| `src/ProjectPantry.Core` | ViewModels, Models, Services, Data — no UI code | Any OS |
+| `src/ProjectPantry.App` | WinUI 3 Views — XAML pages, windows, converters, styles, WinUI-dependent service implementations | Windows only |
+| `src/ProjectPantry.Core` | ViewModels, Models, Services + all service interfaces, Data — no UI code | Any OS |
 | `tests/ProjectPantry.Tests` | xUnit tests for Core | Any OS |
 
 ```
@@ -68,27 +69,31 @@ project-pantry/
 ├── Dockerfile                      # builds + tests Core on Linux (CI check)
 ├── src/
 │   ├── ProjectPantry.App/
-│   │   ├── Assets/  Converters/  Styles/  Views/
+│   │   ├── Assets/  Converters/  Styles/
+│   │   ├── Services/               # NavigationService, ViewRegistry (need Microsoft.UI.*)
+│   │   ├── Views/                  # ShellPage, DashboardPage, InventoryPage, SettingsPage
 │   │   ├── App.xaml(.cs)           # composition root — DI container
-│   │   └── MainWindow.xaml(.cs)
+│   │   └── MainWindow.xaml(.cs)    # hosts ShellPage in a root Frame
 │   └── ProjectPantry.Core/
 │       ├── Data/                   # DbContext, Entities/, Repositories/
 │       ├── Helpers/                # AppPaths, small stateless utilities
 │       ├── Models/                 # domain models the UI binds to
-│       ├── Services/               # DatabaseService, AppInfoService
-│       └── ViewModels/
+│       ├── Services/               # DatabaseService, AppInfoService, INavigationService
+│       └── ViewModels/             # all ViewModels — never in App
 └── tests/ProjectPantry.Tests/
 ```
 
 **Rule of thumb: if it needs `Microsoft.UI.*`, it goes in App. Everything else goes in Core so it can be tested.**
 
-Namespaces mirror project + folder path, including the `.Core` segment — a file in `Core/Services/` is `ProjectPantry.Core.Services`.
+Namespaces mirror project + folder path, including the `.Core` segment — a file in `Core/Services/` is `ProjectPantry.Core.Services`. If a file's namespace and its folder disagree, the namespace is right and the file is in the wrong project.
 
 ### Architecture notes
 
 - **`App.xaml.cs` is the single composition root.** Services and ViewModels are resolved from the DI container, never newed up inline. Services are registered as singletons, ViewModels as transients. Registrations happen in exactly one place: `ConfigureServices()`.
 - **ViewModels take dependencies through the constructor.** Nothing in Core references the App project, which is what makes ViewModels unit-testable with fakes.
 - **Service constructors stay cheap.** The provider is built with `ValidateOnBuild = true`, so the whole object graph is constructed at startup. Real work (opening the database, running migrations) goes in `InitializeAsync()`, awaited from `OnLaunched` before the first window appears.
+- **Navigation goes through `INavigationService` and is requested by ViewModel type**, never by page type or string. `ShellPage` owns the `NavigationView` and the content `Frame`; the frame is private to the service. ViewModel-to-Page pairs are declared in one place, `App/Services/ViewRegistry.cs`, one line per destination. The interface is Core-side and `Frame`-free so ViewModels stay testable; the implementation is App-side because it holds the frame.
+- **Pages resolve their own ViewModel** via `App.GetService<T>()`, *before* `InitializeComponent()` — WinUI builds pages with a parameterless constructor during `Frame.Navigate`, so constructor injection isn't available to them. This is the one sanctioned exception to the DI rules.
 - **The database initializes itself on first run** at `%LOCALAPPDATA%\ProjectPantry\pantry.db`, applying EF Core migrations.
 
 Full conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -111,12 +116,19 @@ The app is unpackaged and self-contained (`WindowsPackageType=None`, `WindowsApp
 ### Run the app (Windows)
 
 ```powershell
-dotnet run --project src\ProjectPantry.App
+dotnet build src\ProjectPantry.App -p:Platform=x64
+dotnet run   --project src\ProjectPantry.App -p:Platform=x64
 ```
 
 Or open `ProjectPantry.sln`, set **ProjectPantry.App** as the startup project, platform **x64**, and run.
 
 WinUI requires a concrete architecture — `Any CPU` will not build. If the platform dropdown says `Any CPU`, change it to `x64` (or `ARM64` on ARM hardware).
+
+Pass `-p:Platform=x64` on **both** commands. Omitting it changes where output lands, and `dotnet run` can then look for an app host that isn't there and fail even though the build succeeded. Running the built exe directly always works:
+
+```powershell
+.\src\ProjectPantry.App\bin\x64\Debug\net10.0-windows10.0.19041.0\win-x64\ProjectPantry.App.exe
+```
 
 ### Run the tests (any OS)
 
@@ -143,7 +155,9 @@ dotnet build src/ProjectPantry.Core
 dotnet test  tests/ProjectPantry.Tests
 ```
 
-That covers most of the codebase — ViewModels, services, repositories, and entities all live in Core. Only Views and navigation require Windows.
+That covers most of the codebase — ViewModels, services, repositories, and entities all live in Core. Only Views and the navigation *implementation* require Windows.
+
+Build Core on its own before pushing even on Windows. It's the only check that catches a WinUI type leaking into Core; building App alone won't, because App supplies the WinUI assemblies to its project reference.
 
 Avoid building the same working tree from both a Linux container and Windows; the `obj/` folders end up with conflicting runtime identifiers. `git clean -xdf src tests` clears it.
 
@@ -153,7 +167,12 @@ Avoid building the same working tree from both a Linux container and Windows; th
 |---|---|
 | `NETSDK1100: set the EnableWindowsTargeting property` | Building the App project on a non-Windows OS. Use Core + Tests instead. |
 | `XamlCompiler ... output.json was not created` | Same — the markup compiler can't run outside Windows. |
-| Builds fine, no window appears | Likely an exception in the `App` constructor before any UI exists, often a DI registration error caught by `ValidateOnBuild`. Run under the debugger (F5) to see it. |
+| `CS0234: 'UI' does not exist in the namespace 'Microsoft'` when building Core | An App-side file is in the Core project. Compare each file's `namespace` to its folder and `git mv` it. Don't add a WinUI reference to Core. |
+| `WMC1509` + `WMC9999: Object reference not set` | Usually a cascade from a failed C# compile — fix the `CS####` errors above it. If it survives a clean compile, stale `obj/`: `git clean -xdf src tests`. |
+| Exit code `-1073741189` (`0xC000027B`), no window, nothing in Event Viewer | Stowed exception: a managed throw inside a `Page` constructor during `Frame.Navigate`. Usually a DI resolve failing in `ShellPage`. Debug with F5 and CLR exceptions enabled. |
+| Builds fine, no window appears, dies instantly | Exception in the `App` constructor, often a DI registration error caught by `ValidateOnBuild`. Run under the debugger (F5). |
+| Builds fine, dies after several seconds | Past the constructor — look at `InitializeAsync()` migrations or shell construction. Rename `%LOCALAPPDATA%\ProjectPantry` to rule out bad database state. |
+| `dotnet build` succeeds but `dotnet run` fails immediately | Platform mismatch. Add `-p:Platform=x64` to both, or launch the exe directly. |
 | VS Code shows missing-assembly errors in `ProjectPantry.App` while `dotnet build` succeeds | Expected. The C# language server skips the XAML markup compiler, so it never sees the generated partial classes. `dotnet build` is authoritative. |
 
 ---
@@ -170,7 +189,11 @@ Landed:
 - SQLite + EF Core database with startup migration *(DB-02, DB-06)*
 - xUnit test project running in CI via Docker
 
-In progress: entity and repository layer, navigation service, pantry inventory UI.
+In progress:
+
+- `NavigationView` shell, `INavigationService`, and three placeholder destinations — Home, Pantry, Settings *(APP-07)*
+- entity and repository layer
+- pantry inventory UI
 
 ## Roadmap
 
@@ -183,7 +206,7 @@ In progress: entity and repository layer, navigation service, pantry inventory U
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, the review workflow, folder and namespace rules, and the MVVM / DI conventions. Every change needs review from at least one other contributor before merge.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, the review workflow, folder and namespace rules, the MVVM / DI / navigation conventions, and how to diagnose WinUI's less helpful build and startup errors. Every change needs review from at least one other contributor before merge.
 
 ## License
 

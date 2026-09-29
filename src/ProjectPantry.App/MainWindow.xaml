@@ -7,5 +7,5 @@
     Title="Project Pantry">
 
     <!-- The app shell/navigation (APP-07) will replace this with a NavigationView + Frame. -->
-    <views:MainPage />
+    <Frame x:Name="RootFrame" />
 </Window>
