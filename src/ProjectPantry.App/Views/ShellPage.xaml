@@ -1,0 +1,33 @@
+<!-- src/ProjectPantry.App/Views/ShellPage.xaml -->
+<Page
+    x:Class="ProjectPantry.App.Views.ShellPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- No Style/Background set anywhere in this file: theming is UI-04. -->
+    <NavigationView x:Name="NavView"
+                    IsBackButtonVisible="Auto"
+                    IsBackEnabled="False"
+                    IsSettingsVisible="False"
+                    SelectionChanged="NavView_SelectionChanged"
+                    BackRequested="NavView_BackRequested">
+
+        <NavigationView.MenuItems>
+            <NavigationViewItem Content="Home"   Icon="Home"    Tag="Dashboard" />
+            <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
+        </NavigationView.MenuItems>
+
+        <!-- IsSettingsVisible is False on purpose: SET-01's settings page is a real
+             destination in the nav list, not the built-in NavigationView settings pane.
+             APP-07 owns reachability; UI-03 owns how it is presented. -->
+        <NavigationView.FooterMenuItems>
+            <NavigationViewItem Content="Settings" Icon="Setting" Tag="Settings" />
+        </NavigationView.FooterMenuItems>
+
+        <Frame x:Name="ContentFrame" />
+
+    </NavigationView>
+</Page>
