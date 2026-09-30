@@ -8,6 +8,7 @@
     <Grid Padding="24" ColumnSpacing="16" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -27,9 +28,50 @@
                     Command="{x:Bind ViewModel.AddIngredientCommand}" />
         </StackPanel>
 
-        <Border Grid.Row="1" Grid.Column="0"
+        <!-- SRCH-01..04: search, category filter and sort narrow the list below. -->
+        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="200" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <AutoSuggestBox Grid.Column="0"
+                            PlaceholderText="Search ingredients by name"
+                            QueryIcon="Find"
+                            AutomationProperties.Name="Search ingredients by name"
+                            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <ComboBox Grid.Column="1"
+                      MinWidth="160"
+                      AutomationProperties.Name="Filter by category"
+                      ItemsSource="{Binding AvailableCategories}"
+                      SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
+
+            <ComboBox Grid.Column="2"
+                      MinWidth="190"
+                      AutomationProperties.Name="Sort pantry items"
+                      ItemsSource="{Binding SortOptions}"
+                      DisplayMemberPath="DisplayName"
+                      SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}" />
+
+            <Button Grid.Column="3"
+                    Content="Clear Filters"
+                    Command="{Binding ClearFiltersCommand}" />
+
+            <TextBlock Grid.Column="4"
+                       Text="{Binding ResultSummary}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Grid.Row="2" Grid.Column="0"
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
                 CornerRadius="8">
             <!-- PAN-08: read inventory rows from the database and list them here. -->
             <ListView x:Name="InventoryList"
@@ -49,9 +91,11 @@
             </ListView>
         </Border>
 
-        <Border Grid.Row="1" Grid.Column="1"
+        <Border Grid.Row="2" Grid.Column="1"
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
                 CornerRadius="8">
             <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
             <StackPanel Spacing="12">
