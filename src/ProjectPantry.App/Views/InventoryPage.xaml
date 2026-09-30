@@ -39,9 +39,9 @@
             </Grid.ColumnDefinitions>
 
             <AutoSuggestBox Grid.Column="0"
-                            PlaceholderText="Search pantry by name"
+                            PlaceholderText="Search ingredients by name"
                             QueryIcon="Find"
-                            AutomationProperties.Name="Search pantry by name"
+                            AutomationProperties.Name="Search ingredients by name"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
             <ComboBox Grid.Column="1"
@@ -70,6 +70,8 @@
         <Border Grid.Row="2" Grid.Column="0"
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
                 CornerRadius="8">
             <!-- PAN-08: read inventory rows from the database and list them here. -->
             <ListView x:Name="InventoryList"
@@ -92,6 +94,8 @@
         <Border Grid.Row="2" Grid.Column="1"
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
                 CornerRadius="8">
             <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
             <StackPanel Spacing="12">
