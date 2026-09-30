@@ -27,8 +27,13 @@ public class EditViewModelTests
         var vm = new EditIngredientViewModel(ingredients, navigation);
 
         await vm.LoadAsync(ingredient.Id);
+        Assert.Empty(vm.DefaultUnitWarning);
         vm.Name = "Whole milk";
         vm.Category = "Dairy";
+        vm.DefaultUnit = MeasurementUnit.Milliliter;
+        Assert.Contains("Existing quantities and units are not converted", vm.DefaultUnitWarning);
+        vm.DefaultUnit = MeasurementUnit.Liter;
+        Assert.Empty(vm.DefaultUnitWarning);
         vm.DefaultUnit = MeasurementUnit.Milliliter;
         await vm.SaveCommand.ExecuteAsync(null);
 
@@ -79,12 +84,14 @@ public class EditViewModelTests
         var vm = new EditInventoryItemViewModel(inventory, navigation);
 
         await vm.LoadAsync(pantryItem.Id);
+        Assert.Empty(vm.UnitChangeWarning);
         Assert.True(vm.HasExpirationDate);
         Assert.True(vm.HasPurchaseDate);
         Assert.Equal(new DateOnly(2026, 10, 10), DateOnly.FromDateTime(vm.ExpirationDate!.Value.DateTime));
         Assert.Equal(new DateOnly(2026, 9, 20), DateOnly.FromDateTime(vm.PurchaseDate!.Value.DateTime));
         vm.Quantity = 1.5;
         vm.Unit = MeasurementUnit.Kilogram;
+        Assert.Contains("does not convert the quantity", vm.UnitChangeWarning);
         vm.StorageLocation = StorageLocation.Fridge;
         vm.Store = "  Market  ";
         vm.HasExpirationDate = false;
@@ -124,6 +131,54 @@ public class EditViewModelTests
     }
 
     [Fact]
+    public async Task EditInventoryItem_SaveCommand_CannotExecute_WhenPurchaseDateIsAfterExpiration()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var ingredient = await ingredients.AddAsync(new IngredientEntity { Name = "Apples" });
+        var item = await inventory.AddAsync(new InventoryItemEntity { IngredientId = ingredient.Id, Quantity = 1 });
+        var vm = new EditInventoryItemViewModel(inventory, new FakeNavigationService());
+
+        await vm.LoadAsync(item.Id);
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+        vm.PurchaseDate = new DateTimeOffset(2026, 10, 10, 0, 0, 0, TimeSpan.Zero);
+        vm.ExpirationDate = new DateTimeOffset(2026, 10, 9, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Equal("Purchase date cannot be after the expiration date.", vm.ValidationMessage);
+    }
+
+    [Fact]
+    public async Task EditInventoryItem_DateCheckboxes_DefaultDatesOnFirstEnable_AndKeepChosenDates()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var ingredient = await ingredients.AddAsync(new IngredientEntity { Name = "Apples" });
+        var item = await inventory.AddAsync(new InventoryItemEntity { IngredientId = ingredient.Id, Quantity = 1 });
+        var vm = new EditInventoryItemViewModel(inventory, new FakeNavigationService());
+        await vm.LoadAsync(item.Id);
+
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(vm.PurchaseDate!.Value.DateTime));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(1)), DateOnly.FromDateTime(vm.ExpirationDate!.Value.DateTime));
+
+        vm.PurchaseDate = new DateTimeOffset(DateTime.Today.AddDays(-3));
+        vm.ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(14));
+        vm.HasPurchaseDate = false;
+        vm.HasExpirationDate = false;
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(-3)), DateOnly.FromDateTime(vm.PurchaseDate!.Value.DateTime));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(14)), DateOnly.FromDateTime(vm.ExpirationDate!.Value.DateTime));
+    }
+
+    [Fact]
     public async Task EditInventoryItem_SaveCommand_ReportsRowDeletedWhileFormWasOpen()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -139,7 +194,58 @@ public class EditViewModelTests
         vm.Quantity = 4;
         await vm.SaveCommand.ExecuteAsync(null);
 
-        Assert.Equal("This pantry item could not be found. It may have been deleted.", vm.ErrorMessage);
+        Assert.Contains("This pantry item changed or was removed", vm.ErrorMessage);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Equal(0, navigation.GoBackCount);
+    }
+
+    [Fact]
+    public async Task EditInventoryItem_SaveCommand_ReportsConcurrentChangeInsteadOfOverwritingIt()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var ingredient = await ingredients.AddAsync(new IngredientEntity { Name = "Apples" });
+        var item = await inventory.AddAsync(new InventoryItemEntity { IngredientId = ingredient.Id, Quantity = 3 });
+        var navigation = new FakeNavigationService();
+        var vm = new EditInventoryItemViewModel(inventory, navigation);
+
+        await vm.LoadAsync(item.Id);
+        var concurrentEdit = await inventory.GetByIdAsync(item.Id);
+        await Task.Delay(20);
+        concurrentEdit!.Quantity = 5;
+        await inventory.UpdateAsync(concurrentEdit);
+
+        vm.Quantity = 4;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Contains("changed or was removed", vm.ErrorMessage);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Equal(5, (await inventory.GetByIdAsync(item.Id))!.Quantity);
+        Assert.Equal(0, navigation.GoBackCount);
+    }
+
+    [Fact]
+    public async Task EditIngredient_SaveCommand_ReportsConcurrentChangeInsteadOfOverwritingIt()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var ingredient = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+        var navigation = new FakeNavigationService();
+        var vm = new EditIngredientViewModel(ingredients, navigation);
+
+        await vm.LoadAsync(ingredient.Id);
+        var concurrentEdit = await ingredients.GetByIdAsync(ingredient.Id);
+        await Task.Delay(20);
+        concurrentEdit!.Category = "Dairy";
+        await ingredients.UpdateAsync(concurrentEdit);
+
+        vm.Category = "Cold foods";
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Contains("changed or was removed", vm.ErrorMessage);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Equal("Dairy", (await ingredients.GetByIdAsync(ingredient.Id))!.Category);
         Assert.Equal(0, navigation.GoBackCount);
     }
 

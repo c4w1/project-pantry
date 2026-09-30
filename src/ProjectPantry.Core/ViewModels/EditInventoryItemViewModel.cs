@@ -13,6 +13,8 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
 {
     private readonly IInventoryRepository _inventoryRepository;
     private readonly INavigationService _navigation;
+    private MeasurementUnit? _originalUnit;
+    private InventoryItemEntity? _loadedItem;
 
     public EditInventoryItemViewModel(IInventoryRepository inventoryRepository, INavigationService navigation)
     {
@@ -42,6 +44,7 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(UnitChangeWarning))]
     public partial MeasurementUnit Unit { get; set; }
 
     [ObservableProperty]
@@ -59,6 +62,12 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial bool HasExpirationDate { get; set; }
 
+    partial void OnHasExpirationDateChanged(bool value)
+    {
+        if (value && ExpirationDate is null)
+            ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(1));
+    }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
@@ -68,6 +77,12 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial bool HasPurchaseDate { get; set; }
+
+    partial void OnHasPurchaseDateChanged(bool value)
+    {
+        if (value && PurchaseDate is null)
+            PurchaseDate = new DateTimeOffset(DateTime.Today);
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
@@ -79,7 +94,12 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyPropertyChangedFor(nameof(UnitChangeWarning))]
     private bool isLoaded;
+
+    public string UnitChangeWarning => IsLoaded && _originalUnit is MeasurementUnit originalUnit && Unit != originalUnit
+        ? "Changing the unit does not convert the quantity. Adjust the quantity if needed."
+        : string.Empty;
 
     public string ValidationMessage
     {
@@ -99,6 +119,8 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
                 return "Select an expiration date or turn off the expiration date option.";
             if (HasPurchaseDate && PurchaseDate is null)
                 return "Select a purchase date or turn off the purchase date option.";
+            if (HasExpirationDate && HasPurchaseDate && PurchaseDate!.Value.Date > ExpirationDate!.Value.Date)
+                return "Purchase date cannot be after the expiration date.";
 
             return string.Empty;
         }
@@ -106,6 +128,7 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
 
     public async Task LoadAsync(int inventoryItemId, CancellationToken cancellationToken = default)
     {
+        _loadedItem = null;
         IsLoaded = false;
         InventoryItemId = inventoryItemId;
         IsBusy = true;
@@ -121,8 +144,10 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
                 return;
             }
 
+            _loadedItem = item;
             IngredientName = item.Ingredient?.Name ?? "Unknown ingredient";
             Quantity = item.Quantity;
+            _originalUnit = item.Unit;
             Unit = item.Unit;
             StorageLocation = item.StorageLocation;
             Store = item.Store ?? string.Empty;
@@ -165,7 +190,7 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
 
         try
         {
-            var item = await _inventoryRepository.GetByIdAsync(InventoryItemId);
+            var item = _loadedItem;
             if (item is null)
             {
                 ErrorMessage = "This pantry item could not be found. It may have been deleted.";
@@ -184,6 +209,11 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
                 : null;
             await _inventoryRepository.UpdateAsync(item);
             _navigation.GoBack();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            IsLoaded = false;
+            ErrorMessage = "This pantry item changed or was removed while you were editing. Cancel and reopen it to get the latest version.";
         }
         catch (DbUpdateException)
         {

@@ -14,6 +14,9 @@ public sealed partial class InventoryPage : Page
 
     public InventoryPage()
     {
+        // Keep the transient ViewModel with this page so its selected row survives editor navigation.
+        NavigationCacheMode = NavigationCacheMode.Required;
+
         // Resolve BEFORE InitializeComponent(): x:Bind evaluates during initialization.
         ViewModel = App.GetService<InventoryViewModel>();
         DataContext = ViewModel;

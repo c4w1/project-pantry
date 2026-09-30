@@ -26,6 +26,9 @@
                 <TextBlock Text="Unit" />
                 <ComboBox ItemsSource="{Binding AvailableUnits}"
                           SelectedItem="{Binding Unit, Mode=TwoWay}" />
+                <TextBlock Text="{Binding UnitChangeWarning}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">
@@ -44,6 +47,9 @@
                           IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
                 <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasExpirationDate}" />
+                <TextBlock Text="Tomorrow is a suggestion; check the package label."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="8">

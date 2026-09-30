@@ -15,6 +15,12 @@
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
 
+        <TextBlock Grid.Row="0" Grid.Column="0"
+                   Text="Each row is a separate pantry entry. Keep purchases and storage locations separate here."
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+               VerticalAlignment="Center"
+               TextWrapping="Wrap" />
+
         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
             <!-- PAN-05 adds the item; this action opens the focused form from the pantry overview. -->
             <Button Content="Add Ingredient"
@@ -36,6 +42,7 @@
                             <TextBlock Text="{x:Bind Ingredient.Name}" FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind Quantity}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="{x:Bind Unit}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind StorageLocation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>

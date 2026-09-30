@@ -120,6 +120,24 @@ public class InventoryRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_RejectsStaleSnapshot()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var added = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        var stale = await inventory.GetByIdAsync(added.Id);
+        var current = await inventory.GetByIdAsync(added.Id);
+
+        await Task.Delay(20);
+        current!.Quantity = 2;
+        await inventory.UpdateAsync(current);
+        stale!.Quantity = 3;
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => inventory.UpdateAsync(stale));
+        Assert.Equal(2, (await inventory.GetByIdAsync(added.Id))!.Quantity);
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesRow_ButKeepsIngredient()
     {
         using var test = await TestDatabase.CreateAsync();

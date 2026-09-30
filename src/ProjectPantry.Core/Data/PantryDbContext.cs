@@ -25,6 +25,7 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.Category).HasMaxLength(50);
             e.Property(x => x.DefaultUnit).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.UpdatedAt).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<InventoryItemEntity>(e =>
@@ -34,6 +35,7 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
             e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.StorageLocation).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Store).HasMaxLength(100);
+            e.Property(x => x.UpdatedAt).IsConcurrencyToken();
             e.HasIndex(x => x.ExpirationDate);
             e.HasOne(x => x.Ingredient)
                 .WithMany(i => i.InventoryItems)

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
+using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
@@ -12,6 +13,8 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
 {
     private readonly IIngredientRepository _ingredientRepository;
     private readonly INavigationService _navigation;
+    private IngredientEntity? _loadedIngredient;
+    private MeasurementUnit? _originalDefaultUnit;
 
     public EditIngredientViewModel(IIngredientRepository ingredientRepository, INavigationService navigation)
     {
@@ -40,6 +43,7 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(DefaultUnitWarning))]
     public partial MeasurementUnit DefaultUnit { get; set; }
 
     [ObservableProperty]
@@ -47,7 +51,12 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyPropertyChangedFor(nameof(DefaultUnitWarning))]
     private bool isLoaded;
+
+    public string DefaultUnitWarning => IsLoaded && _originalDefaultUnit is MeasurementUnit originalUnit && DefaultUnit != originalUnit
+        ? "This changes the default for future pantry entries only. Existing quantities and units are not converted."
+        : string.Empty;
 
     public string ValidationMessage
     {
@@ -70,6 +79,7 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
 
     public async Task LoadAsync(int ingredientId, CancellationToken cancellationToken = default)
     {
+        _loadedIngredient = null;
         IsLoaded = false;
         IngredientId = ingredientId;
         IsBusy = true;
@@ -85,6 +95,8 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
                 return;
             }
 
+            _loadedIngredient = ingredient;
+            _originalDefaultUnit = ingredient.DefaultUnit;
             Name = ingredient.Name;
             Category = ingredient.Category ?? string.Empty;
             DefaultUnit = ingredient.DefaultUnit;
@@ -125,7 +137,7 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
                 return;
             }
 
-            var ingredient = await _ingredientRepository.GetByIdAsync(IngredientId);
+            var ingredient = _loadedIngredient;
             if (ingredient is null)
             {
                 ErrorMessage = "This ingredient could not be found. It may have been deleted.";
@@ -137,6 +149,11 @@ public partial class EditIngredientViewModel : ViewModelBase, INavigationAware
             ingredient.DefaultUnit = DefaultUnit;
             await _ingredientRepository.UpdateAsync(ingredient);
             _navigation.GoBack();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            IsLoaded = false;
+            ErrorMessage = "This ingredient changed or was removed while you were editing. Cancel and reopen it to get the latest version.";
         }
         catch (DbUpdateException)
         {

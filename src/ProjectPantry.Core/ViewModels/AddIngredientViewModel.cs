@@ -8,12 +8,16 @@ using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
-/// <summary>Validates new ingredient input and saves it through the ingredient repository.</summary>
+/// <summary>Creates catalog ingredients or adds inventory entries for existing ingredients.</summary>
 public partial class AddIngredientViewModel : ViewModelBase
 {
+    private static readonly TimeSpan IngredientLookupDelay = TimeSpan.FromMilliseconds(250);
     private readonly IIngredientRepository _ingredientRepository;
     private readonly IInventoryRepository _inventoryRepository;
     private readonly INavigationService? _navigationService;
+    private CancellationTokenSource? _lookupCancellation;
+    private int? _existingIngredientId;
+    private MeasurementUnit? _existingDefaultUnit;
 
     public AddIngredientViewModel(
         IIngredientRepository ingredientRepository,
@@ -28,30 +32,116 @@ public partial class AddIngredientViewModel : ViewModelBase
 
     /// <summary>Units available for the add-ingredient form's selection control.</summary>
     public IReadOnlyList<MeasurementUnit> AvailableUnits { get; } = Enum.GetValues<MeasurementUnit>();
+    public IReadOnlyList<StorageLocation> AvailableStorageLocations { get; } = Enum.GetValues<StorageLocation>();
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial string Category { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial MeasurementUnit DefaultUnit { get; set; } = MeasurementUnit.Count;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial double Quantity { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyPropertyChangedFor(nameof(UnitChangeWarning))]
+    public partial MeasurementUnit Unit { get; set; } = MeasurementUnit.Count;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial StorageLocation StorageLocation { get; set; } = StorageLocation.Pantry;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial string Store { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial bool HasExpirationDate { get; set; }
+
+    partial void OnHasExpirationDateChanged(bool value)
+    {
+        if (value && ExpirationDate is null)
+            ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(1));
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial DateTimeOffset? ExpirationDate { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial bool HasPurchaseDate { get; set; }
+
+    partial void OnHasPurchaseDateChanged(bool value)
+    {
+        if (value && PurchaseDate is null)
+            PurchaseDate = new DateTimeOffset(DateTime.Today);
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    public partial DateTimeOffset? PurchaseDate { get; set; }
 
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SuccessMessage))]
     public partial bool IsSaved { get; set; }
 
-    /// <summary>Text shown only after a successful save.</summary>
-    public string SuccessMessage => IsSaved ? "Saved to pantry." : string.Empty;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowNewIngredientFields))]
+    [NotifyPropertyChangedFor(nameof(ShowExistingPantryEntryFields))]
+    [NotifyPropertyChangedFor(nameof(CanAddAnotherPantryEntry))]
+    [NotifyPropertyChangedFor(nameof(SuccessMessage))]
+    [NotifyPropertyChangedFor(nameof(UnitChangeWarning))]
+    private bool isExistingIngredient;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowNewIngredientFields))]
+    [NotifyPropertyChangedFor(nameof(ShowExistingPantryEntryFields))]
+    [NotifyPropertyChangedFor(nameof(LookupStatusMessage))]
+    private bool isCheckingIngredient;
+
+    [ObservableProperty]
+    public partial string ExistingIngredientMessage { get; set; } = string.Empty;
+
+    public bool ShowNewIngredientFields => !IsExistingIngredient && !IsCheckingIngredient;
+    public bool ShowExistingPantryEntryFields => IsExistingIngredient && !IsCheckingIngredient;
+    public bool CanAddAnotherPantryEntry => IsExistingIngredient && !IsBusy && !IsSaved && string.IsNullOrEmpty(ValidationMessage);
+    public string LookupStatusMessage => IsCheckingIngredient ? "Checking the ingredient catalog..." : string.Empty;
+    public string UnitChangeWarning => IsExistingIngredient && _existingDefaultUnit is MeasurementUnit defaultUnit && Unit != defaultUnit
+        ? "Changing the unit does not convert the quantity. Adjust the quantity if needed."
+        : string.Empty;
+    public string SuccessMessage => IsSaved
+        ? IsExistingIngredient ? "Pantry entry added." : "Ingredient added to pantry."
+        : string.Empty;
 
     /// <summary>Returns the user to the pantry list when they are ready.</summary>
     [RelayCommand]
@@ -69,6 +159,27 @@ public partial class AddIngredientViewModel : ViewModelBase
                 return "Ingredient name is required.";
             if (Name.Trim().Length > 100)
                 return "Ingredient name must be 100 characters or fewer.";
+
+            if (IsExistingIngredient)
+            {
+                if (!double.IsFinite(Quantity) || Quantity < 0)
+                    return "Quantity must be a non-negative number.";
+                if (!Enum.IsDefined(Unit))
+                    return "Select a valid unit.";
+                if (!Enum.IsDefined(StorageLocation))
+                    return "Select a valid storage location.";
+                if (Store.Trim().Length > 100)
+                    return "Store name must be 100 characters or fewer.";
+                if (HasExpirationDate && ExpirationDate is null)
+                    return "Select an expiration date or turn off the expiration date option.";
+                if (HasPurchaseDate && PurchaseDate is null)
+                    return "Select a purchase date or turn off the purchase date option.";
+                if (HasExpirationDate && HasPurchaseDate && PurchaseDate!.Value.Date > ExpirationDate!.Value.Date)
+                    return "Purchase date cannot be after the expiration date.";
+
+                return string.Empty;
+            }
+
             if (!string.IsNullOrWhiteSpace(Category) && Category.Trim().Length > 50)
                 return "Category must be 50 characters or fewer.";
             if (!Enum.IsDefined(DefaultUnit))
@@ -78,10 +189,33 @@ public partial class AddIngredientViewModel : ViewModelBase
         }
     }
 
+    partial void OnNameChanged(string value)
+    {
+        IsSaved = false;
+        ErrorMessage = string.Empty;
+        Title = "Add Ingredient";
+        _existingIngredientId = null;
+        IsExistingIngredient = false;
+        ExistingIngredientMessage = string.Empty;
+
+        _lookupCancellation?.Cancel();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            IsCheckingIngredient = false;
+            return;
+        }
+
+        // Debounce typing and cancel older requests so a slow match cannot replace newer input state.
+        _ = LookupExistingIngredientAsync(value, delay: true);
+    }
+
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
     {
         ErrorMessage = string.Empty;
+        ExistingIngredientMessage = string.Empty;
+        _existingIngredientId = null;
+        IsExistingIngredient = false;
         IsSaved = false;
         IsBusy = true;
         SaveCommand.NotifyCanExecuteChanged();
@@ -90,31 +224,10 @@ public partial class AddIngredientViewModel : ViewModelBase
         try
         {
             var existingIngredient = await _ingredientRepository.GetByNameAsync(trimmedName);
-
-            // Older saved items may exist in the ingredients table without a matching
-            // inventory row. Those legacy records should be repaired so they show up in
-            // the pantry list instead of being treated as a permanent duplicate.
             if (existingIngredient is not null)
             {
-                var existingInventoryRows = await _inventoryRepository.GetByIngredientIdAsync(existingIngredient.Id);
-                if (existingInventoryRows.Count > 0)
-                {
-                    ErrorMessage = "An ingredient with this name already exists.";
-                    return;
-                }
-
-                await _inventoryRepository.AddAsync(new InventoryItemEntity
-                {
-                    IngredientId = existingIngredient.Id,
-                    Quantity = 0,
-                    Unit = DefaultUnit,
-                    StorageLocation = StorageLocation.Pantry,
-                    Store = null,
-                    ExpirationDate = null,
-                    PurchaseDate = null
-                });
-
-                IsSaved = true;
+                // Covers a catalog match created after the live name lookup began.
+                ApplyExistingIngredient(existingIngredient);
                 return;
             }
 
@@ -146,7 +259,7 @@ public partial class AddIngredientViewModel : ViewModelBase
         }
         catch (DbUpdateException)
         {
-            ErrorMessage = "The ingredient could not be saved. It may already exist.";
+            ErrorMessage = "The ingredient could not be saved. Please check whether it already exists and try again.";
         }
         catch (Exception)
         {
@@ -159,5 +272,128 @@ public partial class AddIngredientViewModel : ViewModelBase
         }
     }
 
-    private bool CanSave() => !IsBusy && string.IsNullOrEmpty(ValidationMessage);
+    [RelayCommand(CanExecute = nameof(CanAddAnotherPantryEntry))]
+    private async Task AddAnotherPantryEntryAsync()
+    {
+        if (_existingIngredientId is not int ingredientId)
+            return;
+
+        IsBusy = true;
+        ErrorMessage = string.Empty;
+        IsSaved = false;
+        AddAnotherPantryEntryCommand.NotifyCanExecuteChanged();
+
+        try
+        {
+            var ingredient = await _ingredientRepository.GetByIdAsync(ingredientId);
+            if (ingredient is null)
+            {
+                ErrorMessage = "This ingredient could not be found. It may have been deleted.";
+                IsExistingIngredient = false;
+                return;
+            }
+
+            await _inventoryRepository.AddAsync(new InventoryItemEntity
+            {
+                IngredientId = ingredient.Id,
+                Quantity = Quantity,
+                Unit = Unit,
+                StorageLocation = StorageLocation,
+                Store = string.IsNullOrWhiteSpace(Store) ? null : Store.Trim(),
+                ExpirationDate = HasExpirationDate && ExpirationDate is DateTimeOffset expiration
+                    ? DateOnly.FromDateTime(expiration.DateTime)
+                    : null,
+                PurchaseDate = HasPurchaseDate && PurchaseDate is DateTimeOffset purchase
+                    ? DateOnly.FromDateTime(purchase.DateTime)
+                    : null
+            });
+
+            IsSaved = true;
+        }
+        catch (Exception)
+        {
+            ErrorMessage = "Another pantry entry could not be added. Please try again.";
+        }
+        finally
+        {
+            IsBusy = false;
+            AddAnotherPantryEntryCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Runs the catalog lookup immediately, primarily after a user finishes entering the name.</summary>
+    public async Task CheckExistingIngredientAsync(CancellationToken cancellationToken = default)
+    {
+        _lookupCancellation?.Cancel();
+        _existingIngredientId = null;
+        IsExistingIngredient = false;
+        ExistingIngredientMessage = string.Empty;
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            IsCheckingIngredient = false;
+            return;
+        }
+
+        await LookupExistingIngredientAsync(Name, delay: false, cancellationToken);
+    }
+
+    private async Task LookupExistingIngredientAsync(string name, bool delay, CancellationToken cancellationToken = default)
+    {
+        var normalizedName = name.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedName))
+            return;
+
+        var lookupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _lookupCancellation?.Cancel();
+        _lookupCancellation = lookupCancellation;
+        IsCheckingIngredient = true;
+
+        try
+        {
+            if (delay)
+                await Task.Delay(IngredientLookupDelay, lookupCancellation.Token);
+
+            var ingredient = await _ingredientRepository.GetByNameAsync(normalizedName, lookupCancellation.Token);
+            if (lookupCancellation.IsCancellationRequested ||
+                !string.Equals(Name.Trim(), normalizedName, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (ingredient is not null)
+                ApplyExistingIngredient(ingredient);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            if (!lookupCancellation.IsCancellationRequested)
+                ErrorMessage = "The ingredient catalog could not be checked. You can retry by editing the name.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_lookupCancellation, lookupCancellation))
+            {
+                _lookupCancellation = null;
+                IsCheckingIngredient = false;
+            }
+
+            lookupCancellation.Dispose();
+        }
+    }
+
+    private void ApplyExistingIngredient(IngredientEntity ingredient)
+    {
+        _existingIngredientId = ingredient.Id;
+        _existingDefaultUnit = ingredient.DefaultUnit;
+        Title = "Add Pantry Entry";
+        IsExistingIngredient = true;
+        Unit = ingredient.DefaultUnit;
+        ExistingIngredientMessage = $"{ingredient.Name} is already in your catalog. Its saved default unit ({ingredient.DefaultUnit}) is preselected; adjust this entry's unit below if needed.";
+        AddAnotherPantryEntryCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanSave() => !IsBusy && !IsCheckingIngredient && !IsExistingIngredient && string.IsNullOrEmpty(ValidationMessage);
 }

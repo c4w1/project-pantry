@@ -166,6 +166,29 @@ public class InventoryViewModelTests
         Assert.Equal("Eggs", vm.SelectedInventoryItem!.Ingredient!.Name);
     }
 
+    [Fact]
+    public async Task LoadAsync_PreservesSelectedRowAndRefreshesItsEditedIngredientDetails()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+        var eggs = await ingredients.AddAsync(new IngredientEntity { Name = "Eggs" });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2 });
+        var eggsRow = await inventory.AddAsync(new InventoryItemEntity { IngredientId = eggs.Id, Quantity = 12 });
+        var vm = new InventoryViewModel(inventory, new FakeNavigationService());
+        await vm.LoadAsync();
+        vm.SelectedInventoryItem = vm.InventoryItems.Single(item => item.Id == eggsRow.Id);
+
+        eggs.Name = "Large eggs";
+        await ingredients.UpdateAsync(eggs);
+        await vm.LoadAsync();
+
+        Assert.Equal(eggsRow.Id, vm.SelectedInventoryItem!.Id);
+        Assert.Contains("Large eggs", vm.SelectedIngredientDetails);
+        Assert.Contains("Quantity: 12", vm.SelectedIngredientDetails);
+    }
+
     /// <summary>
     /// Lightweight stub: the view model only cares that a destination was requested,
     /// not whether the app frame actually executed the navigation.

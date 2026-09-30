@@ -28,6 +28,9 @@
                 <TextBlock Text="Default unit for new pantry entries" />
                 <ComboBox ItemsSource="{Binding AvailableUnits}"
                           SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
+                <TextBlock Text="{Binding DefaultUnitWarning}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <TextBlock Text="{Binding ValidationMessage}"
