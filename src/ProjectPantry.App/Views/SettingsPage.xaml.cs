@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.ViewModels;
 
 namespace ProjectPantry.App.Views;
@@ -8,6 +9,7 @@ namespace ProjectPantry.App.Views;
 public sealed partial class SettingsPage : Page
 {
     private readonly SettingsViewModel _viewModel;
+    private bool _isResultDialogOpen;
 
     public SettingsPage()
     {
@@ -15,6 +17,43 @@ public sealed partial class SettingsPage : Page
 
         _viewModel = App.GetService<SettingsViewModel>();
         DataContext = _viewModel;
+        _viewModel.ConnectionTested += ViewModel_ConnectionTested;
+    }
+
+    private async void ViewModel_ConnectionTested(object? sender, ConnectionTestFeedback feedback)
+    {
+        // WinUI allows one ContentDialog at a time; a second ShowAsync throws.
+        if (_isResultDialogOpen || XamlRoot is null)
+        {
+            return;
+        }
+
+        _isResultDialogOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = feedback.Title,
+                Content = new TextBlock
+                {
+                    Text = feedback.Message,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                CloseButtonText = "OK",
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            // The inline status text already shows the result.
+        }
+        finally
+        {
+            _isResultDialogOpen = false;
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

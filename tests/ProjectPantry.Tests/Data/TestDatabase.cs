@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Services;
 
@@ -28,10 +29,22 @@ internal sealed class TestDatabase : IDisposable
         return db;
     }
 
+    /// <summary>
+    /// Closes this database's pooled connections, as if the app had exited.
+    /// Only this file's pool: ClearAllPools is process-wide and would dispose
+    /// connections that tests running in parallel are opening at that moment.
+    /// </summary>
+    public void ReleaseConnections()
+    {
+        using var context = Factory.CreateDbContext();
+        using var connection = new SqliteConnection(context.Database.GetConnectionString());
+        SqliteConnection.ClearPool(connection);
+    }
+
     public void Dispose()
     {
         // SQLite keeps pooled connections open, which locks the file on Windows.
-        SqliteConnection.ClearAllPools();
+        ReleaseConnections();
         foreach (var file in new[] { FilePath, FilePath + "-wal", FilePath + "-shm" })
         {
             if (File.Exists(file))
