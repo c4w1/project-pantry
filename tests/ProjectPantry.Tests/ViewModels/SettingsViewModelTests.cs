@@ -1,0 +1,234 @@
+using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Services;
+using ProjectPantry.Core.ViewModels;
+using ProjectPantry.Tests.Data;
+
+namespace ProjectPantry.Tests.ViewModels;
+
+/// <summary>
+/// TEST-04: the settings screen. The provider choice goes through the real UserSettings
+/// table in a temp SQLite database; only the Windows-only pieces (Credential Locker and
+/// the live provider call) are faked, since Core cannot reach them.
+/// </summary>
+public class SettingsViewModelTests
+{
+    private const string AnthropicKey = "sk-ant-test-0123456789";
+    private const string OpenAiKey = "sk-test-0123456789";
+
+    [Fact]
+    public async Task LoadAsync_WithNothingSaved_DefaultsToAnthropic_NotConfigured()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal("Anthropic", vm.SelectedAiProvider);
+        Assert.Equal(string.Empty, vm.ApiKey);
+        Assert.Equal("Not configured", vm.ConnectionStatus);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ThenLoadInNewViewModel_RestoresProviderAndItsKey()
+    {
+        // Mirrors leaving the Settings page and coming back: a fresh transient ViewModel.
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var first = CreateViewModel(test, storage, new FakeAiConnectionService());
+        first.SelectedAiProvider = "OpenAI";
+        first.ApiKey = $"  {OpenAiKey}  ";
+
+        await first.SaveAsync();
+
+        Assert.Equal("Settings saved.", first.StatusMessage);
+        Assert.Equal("Configured", first.ConnectionStatus);
+        Assert.Equal(OpenAiKey, storage.Keys["OpenAI"]);
+        Assert.Equal("OpenAI", await new UserSettingsRepository(test.Factory).GetAsync("AiProvider"));
+
+        var second = CreateViewModel(test, storage, new FakeAiConnectionService());
+        await second.LoadAsync();
+
+        Assert.Equal("OpenAI", second.SelectedAiProvider);
+        Assert.Equal(OpenAiKey, second.ApiKey);
+        Assert.Equal("Configured", second.ConnectionStatus);
+    }
+
+    [Fact]
+    public async Task SaveAsync_BlankKey_RemovesStoredKey()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        storage.Keys["Anthropic"] = AnthropicKey;
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        await vm.LoadAsync();
+
+        vm.ApiKey = "   ";
+        await vm.SaveAsync();
+
+        Assert.False(storage.Keys.ContainsKey("Anthropic"));
+        Assert.Equal("Not configured", vm.ConnectionStatus);
+        Assert.Equal("Settings saved. Stored API key removed.", vm.StatusMessage);
+    }
+
+    [Theory]
+    [InlineData("Anthropic", "short", "The API key appears to be too short.")]
+    [InlineData("Anthropic", "sk-ant-has space", "API keys cannot contain whitespace.")]
+    [InlineData("Anthropic", "sk-wrong-prefix-0123", "Anthropic API keys should begin with 'sk-ant-'.")]
+    [InlineData("OpenAI", "pk-wrong-prefix-0123", "The OpenAI API key does not appear to use the expected key format.")]
+    public async Task SaveAsync_InvalidKeyFormat_DoesNotStoreKey(string provider, string key, string expectedMessage)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.SelectedAiProvider = provider;
+        vm.ApiKey = key;
+
+        await vm.SaveAsync();
+
+        Assert.Empty(storage.Keys);
+        Assert.Equal("Invalid key", vm.ConnectionStatus);
+        Assert.Equal(expectedMessage, vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task SaveAsync_GeminiKey_IsNotPrefixChecked()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.SelectedAiProvider = "Google Gemini";
+        vm.ApiKey = "AIzaAnyShapeOfKey123";
+
+        await vm.SaveAsync();
+
+        Assert.Equal("AIzaAnyShapeOfKey123", storage.Keys["Google Gemini"]);
+        Assert.Equal("Configured", vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenCredentialStorageFails_ReportsErrorAndClearsBusy()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage { ThrowOnSave = true };
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.ApiKey = AnthropicKey;
+
+        await vm.SaveAsync();
+
+        Assert.StartsWith("Failed to save settings:", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task LoadApiKeyForSelectedProvider_KeepsKeysSeparatePerProvider()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        storage.Keys["Anthropic"] = AnthropicKey;
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        await vm.LoadAsync();
+
+        vm.SelectedAiProvider = "OpenAI";
+        vm.LoadApiKeyForSelectedProvider();
+        Assert.Equal(string.Empty, vm.ApiKey);
+        Assert.Equal("Not configured", vm.ConnectionStatus);
+
+        vm.SelectedAiProvider = "Anthropic";
+        vm.LoadApiKeyForSelectedProvider();
+        Assert.Equal(AnthropicKey, vm.ApiKey);
+        Assert.Equal("Configured", vm.ConnectionStatus);
+    }
+
+    [Theory]
+    [InlineData("", "Not configured", "Enter an API key before testing.")]
+    [InlineData("short", "Invalid key", "The API key appears to be too short.")]
+    public async Task TestConnectionAsync_BlankOrInvalidKey_DoesNotCallProvider(
+        string key, string expectedStatus, string expectedMessage)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        vm.ApiKey = key;
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal(0, connection.CallCount);
+        Assert.Equal(expectedStatus, vm.ConnectionStatus);
+        Assert.Equal(expectedMessage, vm.StatusMessage);
+    }
+
+    [Theory]
+    [InlineData(true, "Connected")]
+    [InlineData(false, "Error")]
+    public async Task TestConnectionAsync_ShowsProviderResult_AndSendsTrimmedKey(bool success, string expectedStatus)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService { Result = new AiConnectionResult(success, "provider said so") };
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        vm.ApiKey = $" {AnthropicKey} ";
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal(1, connection.CallCount);
+        Assert.Equal(("Anthropic", AnthropicKey), connection.LastRequest);
+        Assert.Equal(expectedStatus, vm.ConnectionStatus);
+        Assert.Equal("provider said so", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_WhenServiceThrows_ReportsError()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService { Throw = true };
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        vm.ApiKey = AnthropicKey;
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal("Error", vm.ConnectionStatus);
+        Assert.StartsWith("Connection test failed:", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    private static SettingsViewModel CreateViewModel(
+        TestDatabase test, FakeApiKeyStorage storage, FakeAiConnectionService connection)
+        => new(new UserSettingsRepository(test.Factory), storage, connection);
+
+    /// <summary>In-memory stand-in for Windows Credential Locker (App-side WindowsApiKeyStorageService).</summary>
+    private sealed class FakeApiKeyStorage : IApiKeyStorageService
+    {
+        public Dictionary<string, string> Keys { get; } = [];
+        public bool ThrowOnSave { get; init; }
+
+        public string? GetApiKey(string provider) => Keys.GetValueOrDefault(provider);
+
+        public void SaveApiKey(string provider, string apiKey)
+        {
+            if (ThrowOnSave)
+                throw new InvalidOperationException("vault unavailable");
+            Keys[provider] = apiKey;
+        }
+
+        public void DeleteApiKey(string provider) => Keys.Remove(provider);
+    }
+
+    /// <summary>Records calls instead of reaching a live AI provider.</summary>
+    private sealed class FakeAiConnectionService : IAiConnectionService
+    {
+        public AiConnectionResult Result { get; init; } = new(true, "ok");
+        public bool Throw { get; init; }
+        public int CallCount { get; private set; }
+        public (string Provider, string ApiKey)? LastRequest { get; private set; }
+
+        public Task<AiConnectionResult> TestConnectionAsync(string provider, string apiKey)
+        {
+            CallCount++;
+            LastRequest = (provider, apiKey);
+            return Throw
+                ? Task.FromException<AiConnectionResult>(new HttpRequestException("network down"))
+                : Task.FromResult(Result);
+        }
+    }
+}
