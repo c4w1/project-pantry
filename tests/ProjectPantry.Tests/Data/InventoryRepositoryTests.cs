@@ -45,6 +45,26 @@ public class InventoryRepositoryTests
     }
 
     [Fact]
+    public async Task GetAllAsync_IncludesIngredient_OrderedByNameCaseInsensitive_ThenById()
+    {
+        // The pantry list loads through this; its default "Name" sort is this order.
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var ingredients = new IngredientRepository(test.Factory);
+        var apples = await ingredients.AddAsync(new IngredientEntity { Name = "apples" });
+        var bread = await ingredients.AddAsync(new IngredientEntity { Name = "Bread" });
+        var firstMilkRow = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = bread.Id, Quantity = 1 });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = apples.Id, Quantity = 1 });
+        var secondMilkRow = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2 });
+
+        var all = await inventory.GetAllAsync();
+
+        Assert.Equal(["apples", "Bread", "Milk", "Milk"], all.Select(x => x.Ingredient?.Name));
+        Assert.Equal([firstMilkRow.Id, secondMilkRow.Id], all.Where(x => x.IngredientId == milk.Id).Select(x => x.Id));
+    }
+
+    [Fact]
     public async Task AddAsync_WithIngredientNavigationSet_DoesNotDuplicateIngredient()
     {
         using var test = await TestDatabase.CreateAsync();
