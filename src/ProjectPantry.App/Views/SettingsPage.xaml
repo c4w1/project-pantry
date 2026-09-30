@@ -3,7 +3,94 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <TextBlock Text="Settings"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center" />
+    <ScrollViewer>
+        <StackPanel
+            Width="500"
+            Margin="40"
+            HorizontalAlignment="Left"
+            Spacing="16">
+
+            <TextBlock
+                Text="Settings"
+                FontSize="28"
+                FontWeight="SemiBold" />
+
+            <TextBlock
+                Text="Configure the AI provider and API key used by Project Pantry."
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                Text="AI Provider"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
+
+            <ComboBox
+                x:Name="AiProviderComboBox"
+                SelectedValue="{Binding SelectedAiProvider, Mode=TwoWay}"
+                SelectedValuePath="Content"
+                SelectionChanged="AiProviderComboBox_SelectionChanged"
+                Width="250"
+                HorizontalAlignment="Left">
+
+                <ComboBoxItem Content="Anthropic" />
+                <ComboBoxItem Content="OpenAI" />
+                <ComboBoxItem Content="Google Gemini" />
+
+            </ComboBox>
+
+            <TextBlock
+                Text="API Key"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
+
+            <PasswordBox
+                x:Name="ApiKeyPasswordBox"
+                Width="400"
+                HorizontalAlignment="Left"
+                PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
+
+            <TextBlock
+                Text="Your API key is stored securely using Windows Credential Locker."
+                FontSize="12"
+                Opacity="0.7"
+                TextWrapping="Wrap" />
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Margin="0,8,0,0">
+
+                <Button
+                    Content="Save Settings"
+                    Command="{Binding SaveCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+                <Button
+                    Content="Test Connection"
+                    Command="{Binding TestConnectionCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            </StackPanel>
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8"
+                Margin="0,8,0,0">
+
+                <TextBlock
+                    Text="API Status:"
+                    FontWeight="SemiBold" />
+
+                <TextBlock
+                    Text="{Binding ConnectionStatus}" />
+
+            </StackPanel>
+
+            <TextBlock
+                Text="{Binding StatusMessage}"
+                TextWrapping="Wrap" />
+
+        </StackPanel>
+    </ScrollViewer>
+
 </Page>
