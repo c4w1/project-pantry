@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Data.Repositories;
@@ -18,7 +17,7 @@ public class PersistenceTests
         var ingredient = await new IngredientRepository(test.Factory).AddAsync(new IngredientEntity { Name = "Rice" });
         await new InventoryRepository(test.Factory).AddAsync(new InventoryItemEntity { IngredientId = ingredient.Id, Quantity = 500 });
         await new UserSettingsRepository(test.Factory).SetAsync("Theme", "Dark");
-        SqliteConnection.ClearAllPools();
+        test.ReleaseConnections();
 
         // Session 2: brand-new factory and service pointed at the same file.
         var reopened = new PantryDbContextFactory(test.FilePath);
