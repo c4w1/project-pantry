@@ -92,6 +92,24 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SaveAsync_InvalidKey_DoesNotSaveProviderChange()
+    {
+        // TEST-05 regression: the provider used to be written before the key was validated.
+        using var test = await TestDatabase.CreateAsync();
+        var settings = new UserSettingsRepository(test.Factory);
+        await settings.SetAsync("AiProvider", "Anthropic");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await vm.LoadAsync();
+
+        vm.SelectedAiProvider = "OpenAI";
+        vm.ApiKey = "pk-wrong-prefix-0123";
+        await vm.SaveAsync();
+
+        Assert.Equal("Invalid key", vm.ConnectionStatus);
+        Assert.Equal("Anthropic", await settings.GetAsync("AiProvider"));
+    }
+
+    [Fact]
     public async Task SaveAsync_GeminiKey_IsNotPrefixChecked()
     {
         using var test = await TestDatabase.CreateAsync();

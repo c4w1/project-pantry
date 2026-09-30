@@ -88,6 +88,19 @@ public partial class SettingsViewModel : ViewModelBase
         {
             IsBusy = true;
 
+            // Validate before writing anything, so a rejected key
+            // doesn't leave the provider choice half-saved.
+            if (!string.IsNullOrWhiteSpace(ApiKey) &&
+                !IsApiKeyFormatValid(
+                    SelectedAiProvider,
+                    ApiKey,
+                    out var validationMessage))
+            {
+                ConnectionStatus = "Invalid key";
+                StatusMessage = validationMessage;
+                return;
+            }
+
             await _settingsRepository.SetAsync(
                 AiProviderKey,
                 SelectedAiProvider);
@@ -101,16 +114,6 @@ public partial class SettingsViewModel : ViewModelBase
                 StatusMessage =
                     "Settings saved. Stored API key removed.";
 
-                return;
-            }
-
-            if (!IsApiKeyFormatValid(
-                    SelectedAiProvider,
-                    ApiKey,
-                    out var validationMessage))
-            {
-                ConnectionStatus = "Invalid key";
-                StatusMessage = validationMessage;
                 return;
             }
 
