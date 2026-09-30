@@ -7,7 +7,7 @@ using ProjectPantry.Tests.Data;
 
 namespace ProjectPantry.Tests.ViewModels;
 
-public class InventoryViewModelTests
+public partial class InventoryViewModelTests
 {
     [Fact]
     public void AddIngredientCommand_NavigatesToAddIngredientViewModel()
