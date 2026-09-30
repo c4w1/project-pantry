@@ -1,0 +1,69 @@
+<Page
+    x:Class="ProjectPantry.App.Views.EditInventoryItemPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    DataContext="{x:Bind ViewModel}">
+
+    <ScrollViewer>
+        <StackPanel Padding="24" Spacing="20" MaxWidth="640" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{x:Bind ViewModel.Title}"
+                           Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="{Binding IngredientName}"
+                           Style="{StaticResource SubtitleTextBlockStyle}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Quantity" />
+                <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
+                           Minimum="0"
+                           SpinButtonPlacementMode="Inline"
+                           SmallChange="1"
+                           LargeChange="5" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Unit" />
+                <ComboBox ItemsSource="{Binding AvailableUnits}"
+                          SelectedItem="{Binding Unit, Mode=TwoWay}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Storage location" />
+                <ComboBox ItemsSource="{Binding AvailableStorageLocations}"
+                          SelectedItem="{Binding StorageLocation, Mode=TwoWay}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Store" />
+                <TextBox Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <CheckBox Content="Has expiration date"
+                          IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
+                <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
+                            IsEnabled="{Binding HasExpirationDate}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <CheckBox Content="Has purchase date"
+                          IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
+                <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
+                            IsEnabled="{Binding HasPurchaseDate}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding ValidationMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Save Changes" Command="{Binding SaveCommand}" />
+                <Button Content="Cancel" Click="CancelButton_Click" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

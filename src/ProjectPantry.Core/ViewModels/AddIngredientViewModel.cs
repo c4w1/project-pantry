@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
+using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
@@ -11,10 +12,17 @@ namespace ProjectPantry.Core.ViewModels;
 public partial class AddIngredientViewModel : ViewModelBase
 {
     private readonly IIngredientRepository _ingredientRepository;
+    private readonly IInventoryRepository _inventoryRepository;
+    private readonly INavigationService? _navigationService;
 
-    public AddIngredientViewModel(IIngredientRepository ingredientRepository)
+    public AddIngredientViewModel(
+        IIngredientRepository ingredientRepository,
+        IInventoryRepository inventoryRepository,
+        INavigationService? navigationService = null)
     {
         _ingredientRepository = ingredientRepository;
+        _inventoryRepository = inventoryRepository;
+        _navigationService = navigationService;
         Title = "Add Ingredient";
     }
 
@@ -41,6 +49,16 @@ public partial class AddIngredientViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsSaved { get; set; }
+
+    /// <summary>Text shown only after a successful save.</summary>
+    public string SuccessMessage => IsSaved ? "Saved to pantry." : string.Empty;
+
+    /// <summary>Returns the user to the pantry list when they are ready.</summary>
+    [RelayCommand]
+    private void GoBack()
+    {
+        _navigationService?.GoBack();
+    }
 
     /// <summary>Explains why the current input cannot be saved, or is empty when it is valid.</summary>
     public string ValidationMessage
@@ -71,21 +89,60 @@ public partial class AddIngredientViewModel : ViewModelBase
         var trimmedName = Name.Trim();
         try
         {
-            // Check first for clear feedback; the database's unique index still protects concurrent saves.
-            if (await _ingredientRepository.GetByNameAsync(trimmedName) is not null)
+            var existingIngredient = await _ingredientRepository.GetByNameAsync(trimmedName);
+
+            // Older saved items may exist in the ingredients table without a matching
+            // inventory row. Those legacy records should be repaired so they show up in
+            // the pantry list instead of being treated as a permanent duplicate.
+            if (existingIngredient is not null)
             {
-                ErrorMessage = "An ingredient with this name already exists.";
+                var existingInventoryRows = await _inventoryRepository.GetByIngredientIdAsync(existingIngredient.Id);
+                if (existingInventoryRows.Count > 0)
+                {
+                    ErrorMessage = "An ingredient with this name already exists.";
+                    return;
+                }
+
+                await _inventoryRepository.AddAsync(new InventoryItemEntity
+                {
+                    IngredientId = existingIngredient.Id,
+                    Quantity = 0,
+                    Unit = DefaultUnit,
+                    StorageLocation = StorageLocation.Pantry,
+                    Store = null,
+                    ExpirationDate = null,
+                    PurchaseDate = null
+                });
+
+                IsSaved = true;
                 return;
             }
 
-            await _ingredientRepository.AddAsync(new IngredientEntity
+            var ingredient = await _ingredientRepository.AddAsync(new IngredientEntity
             {
                 Name = trimmedName,
                 Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim(),
                 DefaultUnit = DefaultUnit
             });
 
+            // PAN-08 / PAN-10 read the inventory table, not the ingredient table.
+            // Creating a new ingredient should also create a visible pantry row so the
+            // newly added item appears in the inventory list immediately.
+            await _inventoryRepository.AddAsync(new InventoryItemEntity
+            {
+                IngredientId = ingredient.Id,
+                Quantity = 0,
+                Unit = DefaultUnit,
+                StorageLocation = StorageLocation.Pantry,
+                Store = null,
+                ExpirationDate = null,
+                PurchaseDate = null
+            });
+
             IsSaved = true;
+
+            // A successful save should confirm the result before leaving the page.
+            // The user can explicitly choose to go back to the pantry when ready.
         }
         catch (DbUpdateException)
         {

@@ -1,0 +1,46 @@
+<Page
+    x:Class="ProjectPantry.App.Views.EditIngredientPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    DataContext="{x:Bind ViewModel}">
+
+    <ScrollViewer>
+        <StackPanel Padding="24" Spacing="20" MaxWidth="640" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{x:Bind ViewModel.Title}"
+                           Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Ingredient details are shared by all pantry entries for this ingredient."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Name" />
+                <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Category" />
+                <TextBox Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Default unit for new pantry entries" />
+                <ComboBox ItemsSource="{Binding AvailableUnits}"
+                          SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding ValidationMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Save Changes" Command="{Binding SaveCommand}" />
+                <Button Content="Cancel" Click="CancelButton_Click" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

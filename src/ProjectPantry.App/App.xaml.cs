@@ -69,6 +69,7 @@ public partial class App : Application
 
         services.AddSingleton<IDatabaseService, DatabaseService>();
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
+        services.AddSingleton<IInventoryRepository, InventoryRepository>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
@@ -76,6 +77,8 @@ public partial class App : Application
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
+        services.AddTransient<EditIngredientViewModel>();
+        services.AddTransient<EditInventoryItemViewModel>();
 
         // ViewModels — transient, per APP-04's documented convention.
         services.AddTransient<DashboardViewModel>();

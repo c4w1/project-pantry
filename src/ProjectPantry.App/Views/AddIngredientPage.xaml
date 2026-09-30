@@ -1,0 +1,55 @@
+<Page
+    x:Class="ProjectPantry.App.Views.AddIngredientPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    DataContext="{x:Bind ViewModel}">
+
+    <Grid Padding="24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="{x:Bind ViewModel.Title}"
+                   Style="{StaticResource TitleTextBlockStyle}" />
+
+        <StackPanel Grid.Row="1" Spacing="8">
+            <TextBlock Text="Name" />
+            <!-- Bind directly to the ViewModel so text entry updates the property before Save runs. -->
+            <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Spacing="8">
+            <TextBlock Text="Category" />
+            <TextBox Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Spacing="8">
+            <TextBlock Text="Default unit" />
+            <ComboBox ItemsSource="{Binding AvailableUnits}"
+                      SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="4" Spacing="12">
+            <TextBlock Text="{Binding ValidationMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            <TextBlock Text="{Binding ErrorMessage}"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            <TextBlock Text="{Binding SuccessMessage}"
+                       Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Save"
+                        Command="{Binding SaveCommand}" />
+                <Button Content="Back to Pantry"
+                        Command="{Binding GoBackCommand}"
+                        IsEnabled="{Binding IsSaved}" />
+                <Button Content="Cancel"
+                        Click="CancelButton_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Page>
