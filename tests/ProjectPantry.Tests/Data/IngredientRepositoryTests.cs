@@ -85,6 +85,24 @@ public class IngredientRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_RejectsStaleSnapshot()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var repo = new IngredientRepository(test.Factory);
+        var added = await repo.AddAsync(new IngredientEntity { Name = "Cheese" });
+        var stale = await repo.GetByIdAsync(added.Id);
+        var current = await repo.GetByIdAsync(added.Id);
+
+        await Task.Delay(20);
+        current!.Category = "Dairy";
+        await repo.UpdateAsync(current);
+        stale!.Category = "Cold foods";
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => repo.UpdateAsync(stale));
+        Assert.Equal("Dairy", (await repo.GetByIdAsync(added.Id))!.Category);
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesIngredientAndItsInventory()
     {
         using var test = await TestDatabase.CreateAsync();

@@ -14,45 +14,244 @@ public class AddIngredientViewModelTests
     public async Task SaveCommand_CannotExecute_WhenNameIsBlank(string name)
     {
         using var test = await TestDatabase.CreateAsync();
-        var vm = new AddIngredientViewModel(new IngredientRepository(test.Factory)) { Name = name };
+        var vm = new AddIngredientViewModel(
+            new IngredientRepository(test.Factory),
+            new InventoryRepository(test.Factory))
+        { Name = name };
 
         Assert.False(vm.SaveCommand.CanExecute(null));
         Assert.Equal("Ingredient name is required.", vm.ValidationMessage);
     }
 
     [Fact]
-    public async Task SaveCommand_PersistsTrimmedIngredient()
+    public async Task SaveCommand_PersistsTrimmedIngredient_AndCreatesInventoryRow()
     {
         using var test = await TestDatabase.CreateAsync();
-        var repository = new IngredientRepository(test.Factory);
-        var vm = new AddIngredientViewModel(repository)
+        var ingredientRepository = new IngredientRepository(test.Factory);
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var vm = new AddIngredientViewModel(ingredientRepository, inventoryRepository)
         {
             Name = "  Brown rice ",
             Category = " Grains ",
             DefaultUnit = MeasurementUnit.Kilogram
         };
+        await vm.CheckExistingIngredientAsync();
 
         await vm.SaveCommand.ExecuteAsync(null);
 
         Assert.True(vm.IsSaved);
         Assert.Empty(vm.ErrorMessage);
-        var saved = Assert.IsType<IngredientEntity>(await repository.GetByNameAsync("Brown rice"));
+        var saved = Assert.IsType<IngredientEntity>(await ingredientRepository.GetByNameAsync("Brown rice"));
         Assert.Equal("Grains", saved.Category);
         Assert.Equal(MeasurementUnit.Kilogram, saved.DefaultUnit);
+
+        var inventoryRows = await inventoryRepository.GetByIngredientIdAsync(saved.Id);
+        var row = Assert.Single(inventoryRows);
+        Assert.Equal(0, row.Quantity);
+        Assert.Equal(MeasurementUnit.Kilogram, row.Unit);
     }
 
     [Fact]
-    public async Task SaveCommand_ReportsDuplicateName()
+    public async Task SaveCommand_DoesNotLeavePageImmediately_AfterSuccessfulSave()
     {
         using var test = await TestDatabase.CreateAsync();
-        var repository = new IngredientRepository(test.Factory);
-        await repository.AddAsync(new IngredientEntity { Name = "Milk" });
-        var vm = new AddIngredientViewModel(repository) { Name = " milk " };
+        var navigation = new FakeNavigationService();
+        var ingredientRepository = new IngredientRepository(test.Factory);
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var vm = new AddIngredientViewModel(ingredientRepository, inventoryRepository, navigation)
+        {
+            Name = "Spinach",
+            DefaultUnit = MeasurementUnit.Count
+        };
+        await vm.CheckExistingIngredientAsync();
 
         await vm.SaveCommand.ExecuteAsync(null);
 
+        Assert.True(vm.IsSaved);
+        Assert.Null(navigation.LastRequestedType);
+    }
+
+    [Fact]
+    public async Task NameLookup_SwitchesToPantryEntryMode_WhenIngredientAlreadyExists()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var repository = new IngredientRepository(test.Factory);
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var existing = await repository.AddAsync(new IngredientEntity { Name = "Milk" });
+        await inventoryRepository.AddAsync(new InventoryItemEntity
+        {
+            IngredientId = existing.Id,
+            Quantity = 0,
+            Unit = MeasurementUnit.Count,
+            StorageLocation = StorageLocation.Pantry
+        });
+        var vm = new AddIngredientViewModel(repository, inventoryRepository) { Name = " milk " };
+
+        Assert.True(vm.IsCheckingIngredient);
+        await vm.CheckExistingIngredientAsync();
+
         Assert.False(vm.IsSaved);
-        Assert.Equal("An ingredient with this name already exists.", vm.ErrorMessage);
+        Assert.False(vm.IsCheckingIngredient);
+        Assert.True(vm.IsExistingIngredient);
+        Assert.Equal("Add Pantry Entry", vm.Title);
+        Assert.False(vm.ShowNewIngredientFields);
+        Assert.True(vm.ShowExistingPantryEntryFields);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.True(vm.AddAnotherPantryEntryCommand.CanExecute(null));
+        Assert.Empty(vm.ErrorMessage);
+        Assert.True(vm.CanAddAnotherPantryEntry);
+        Assert.Contains("already in your catalog", vm.ExistingIngredientMessage);
+        Assert.Empty(vm.UnitChangeWarning);
+        vm.Unit = MeasurementUnit.Milliliter;
+        Assert.Contains("does not convert the quantity", vm.UnitChangeWarning);
+        Assert.Single(await inventoryRepository.GetByIngredientIdAsync(existing.Id));
+    }
+
+    [Fact]
+    public async Task NameLookup_DoesNotKeepStaleMatch_AfterNameChanges()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var vm = new AddIngredientViewModel(ingredients, new InventoryRepository(test.Factory));
+        await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+
+        vm.Name = "Milk";
+        vm.Name = "Oat milk";
+        await vm.CheckExistingIngredientAsync();
+
+        Assert.False(vm.IsExistingIngredient);
+        Assert.Equal("Add Ingredient", vm.Title);
+        Assert.True(vm.ShowNewIngredientFields);
+        Assert.False(vm.ShowExistingPantryEntryFields);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AddAnotherPantryEntryCommand_CreatesSecondRowWithoutDuplicatingIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredientRepository = new IngredientRepository(test.Factory);
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var existing = await ingredientRepository.AddAsync(new IngredientEntity
+        {
+            Name = "Milk",
+            DefaultUnit = MeasurementUnit.Liter
+        });
+        var firstEntry = await inventoryRepository.AddAsync(new InventoryItemEntity
+        {
+            IngredientId = existing.Id,
+            Quantity = 2,
+            Unit = MeasurementUnit.Liter,
+            StorageLocation = StorageLocation.Fridge
+        });
+        var vm = new AddIngredientViewModel(ingredientRepository, inventoryRepository)
+        {
+            Name = "milk"
+        };
+        var successMessageNotified = false;
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.SuccessMessage))
+                successMessageNotified = true;
+        };
+
+        await vm.CheckExistingIngredientAsync();
+        vm.Quantity = 1.5;
+        vm.StorageLocation = StorageLocation.Freezer;
+        vm.Store = "  Market  ";
+        vm.HasPurchaseDate = true;
+        vm.PurchaseDate = new DateTimeOffset(2026, 9, 29, 0, 0, 0, TimeSpan.Zero);
+        vm.HasExpirationDate = true;
+        vm.ExpirationDate = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero);
+        await vm.AddAnotherPantryEntryCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSaved);
+        Assert.True(successMessageNotified);
+        Assert.Equal("Pantry entry added.", vm.SuccessMessage);
+        Assert.False(vm.AddAnotherPantryEntryCommand.CanExecute(null));
+        Assert.Single(await ingredientRepository.GetAllAsync());
+        var entries = await inventoryRepository.GetByIngredientIdAsync(existing.Id);
+        Assert.Equal(2, entries.Count);
+        var secondEntry = Assert.Single(entries, entry => entry.Id != firstEntry.Id);
+        Assert.Equal(1.5, secondEntry.Quantity);
+        Assert.Equal(MeasurementUnit.Liter, secondEntry.Unit);
+        Assert.Equal(StorageLocation.Freezer, secondEntry.StorageLocation);
+        Assert.Equal("Market", secondEntry.Store);
+        Assert.Equal(new DateOnly(2026, 9, 29), secondEntry.PurchaseDate);
+        Assert.Equal(new DateOnly(2026, 10, 20), secondEntry.ExpirationDate);
+    }
+
+    [Fact]
+    public async Task AddPantryEntryCommand_RepairsExistingIngredientWithoutInventoryRows()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredientRepository = new IngredientRepository(test.Factory);
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var existing = await ingredientRepository.AddAsync(new IngredientEntity
+        {
+            Name = "Spinach",
+            DefaultUnit = MeasurementUnit.Liter
+        });
+
+        var vm = new AddIngredientViewModel(ingredientRepository, inventoryRepository)
+        {
+            Name = "spinach",
+            DefaultUnit = MeasurementUnit.Count
+        };
+        await vm.CheckExistingIngredientAsync();
+
+        Assert.True(vm.IsExistingIngredient);
+        await vm.AddAnotherPantryEntryCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSaved);
+        var rows = await inventoryRepository.GetByIngredientIdAsync(existing.Id);
+        var row = Assert.Single(rows);
+        Assert.Equal(0, row.Quantity);
+        Assert.Equal(MeasurementUnit.Liter, row.Unit);
+    }
+
+    [Fact]
+    public async Task AddPantryEntryCommand_CannotExecute_WhenPurchaseDateIsAfterExpiration()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        await ingredients.AddAsync(new IngredientEntity { Name = "Milk", DefaultUnit = MeasurementUnit.Liter });
+        var vm = new AddIngredientViewModel(ingredients, inventory) { Name = "Milk" };
+        await vm.CheckExistingIngredientAsync();
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+        vm.PurchaseDate = new DateTimeOffset(2026, 10, 10, 0, 0, 0, TimeSpan.Zero);
+        vm.ExpirationDate = new DateTimeOffset(2026, 10, 9, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.False(vm.AddAnotherPantryEntryCommand.CanExecute(null));
+        Assert.Equal("Purchase date cannot be after the expiration date.", vm.ValidationMessage);
+    }
+
+    [Fact]
+    public async Task ExistingEntryDateCheckboxes_DefaultDatesOnFirstEnable_AndKeepChosenDates()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        await ingredients.AddAsync(new IngredientEntity { Name = "Milk", DefaultUnit = MeasurementUnit.Liter });
+        var vm = new AddIngredientViewModel(ingredients, new InventoryRepository(test.Factory)) { Name = "Milk" };
+        await vm.CheckExistingIngredientAsync();
+
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(vm.PurchaseDate!.Value.DateTime));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(1)), DateOnly.FromDateTime(vm.ExpirationDate!.Value.DateTime));
+
+        vm.PurchaseDate = new DateTimeOffset(DateTime.Today.AddDays(-2));
+        vm.ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(7));
+        vm.HasPurchaseDate = false;
+        vm.HasExpirationDate = false;
+        vm.HasPurchaseDate = true;
+        vm.HasExpirationDate = true;
+
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(-2)), DateOnly.FromDateTime(vm.PurchaseDate!.Value.DateTime));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today.AddDays(7)), DateOnly.FromDateTime(vm.ExpirationDate!.Value.DateTime));
     }
 
     [Fact]
@@ -60,16 +259,46 @@ public class AddIngredientViewModelTests
     {
         using var test = await TestDatabase.CreateAsync();
         var repository = new IngredientRepository(test.Factory);
-        var vm = new AddIngredientViewModel(repository)
+        var inventoryRepository = new InventoryRepository(test.Factory);
+        var vm = new AddIngredientViewModel(repository, inventoryRepository)
         {
             Name = "Salt",
             Category = "   "
         };
+        await vm.CheckExistingIngredientAsync();
 
         await vm.SaveCommand.ExecuteAsync(null);
 
         var saved = await repository.GetByNameAsync("Salt");
         Assert.NotNull(saved);
         Assert.Null(saved.Category);
+    }
+
+    private sealed class FakeNavigationService : ProjectPantry.Core.Services.INavigationService
+    {
+        public bool CanGoBack => false;
+        public Type? CurrentViewModelType => null;
+        public event EventHandler<Type>? Navigated;
+        public Type? LastRequestedType { get; private set; }
+
+        public bool NavigateTo<TViewModel>(object? parameter = null) where TViewModel : class
+        {
+            LastRequestedType = typeof(TViewModel);
+            Navigated?.Invoke(this, typeof(TViewModel));
+            return true;
+        }
+
+        public bool NavigateTo(Type viewModelType, object? parameter = null)
+        {
+            LastRequestedType = viewModelType;
+            Navigated?.Invoke(this, viewModelType);
+            return true;
+        }
+
+        public bool GoBack()
+        {
+            LastRequestedType = typeof(object);
+            return true;
+        }
     }
 }

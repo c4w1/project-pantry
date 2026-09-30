@@ -17,6 +17,9 @@ public static class ViewRegistry
     {
         navigation.Register<DashboardViewModel, DashboardPage>();
         navigation.Register<InventoryViewModel, InventoryPage>();   // PAN-08 fills in the content
+        navigation.Register<AddIngredientViewModel, AddIngredientPage>();
+        navigation.Register<EditIngredientViewModel, EditIngredientPage>();
+        navigation.Register<EditInventoryItemViewModel, EditInventoryItemPage>();
         navigation.Register<SettingsViewModel, SettingsPage>();     // SET-01 fills in the content
     }
 }

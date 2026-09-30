@@ -1,9 +1,77 @@
 <Page
     x:Class="ProjectPantry.App.Views.InventoryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:ProjectPantry.Core.Data.Entities"
+    DataContext="{x:Bind ViewModel}">
 
-    <TextBlock Text="Pantry"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center" />
+    <Grid Padding="24" ColumnSpacing="16" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="1*" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0"
+                   Text="Each row is a separate pantry entry. Keep purchases and storage locations separate here."
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+               VerticalAlignment="Center"
+               TextWrapping="Wrap" />
+
+        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+            <!-- PAN-05 adds the item; this action opens the focused form from the pantry overview. -->
+            <Button Content="Add Ingredient"
+                    Command="{x:Bind ViewModel.AddIngredientCommand}" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Grid.Column="0"
+                Padding="16"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="8">
+            <!-- PAN-08: read inventory rows from the database and list them here. -->
+            <ListView x:Name="InventoryList"
+                      ItemsSource="{Binding InventoryItems}"
+                      SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
+                      SelectionChanged="InventoryList_SelectionChanged">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="data:InventoryItemEntity">
+                        <StackPanel Margin="0,8,0,8">
+                            <TextBlock Text="{x:Bind Ingredient.Name}" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind Quantity}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind Unit}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind StorageLocation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="1"
+                Padding="16"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="8">
+            <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
+            <StackPanel Spacing="12">
+                <TextBlock Text="Pantry Details"
+                           Style="{StaticResource SubtitleTextBlockStyle}" />
+                <TextBlock Text="{Binding SelectedIngredientDetails}"
+                           TextWrapping="WrapWholeWords" />
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           TextWrapping="Wrap" />
+                <StackPanel Spacing="8">
+                    <Button Content="Edit Ingredient"
+                            Command="{Binding EditIngredientCommand}" />
+                    <Button Content="Edit Pantry Item"
+                            Command="{Binding EditInventoryItemCommand}" />
+                    <Button Content="Delete Pantry Item"
+                            IsEnabled="{Binding HasSelectedInventoryItem}"
+                            Click="DeleteButton_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
 </Page>
