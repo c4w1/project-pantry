@@ -1,4 +1,5 @@
 using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
@@ -208,6 +209,99 @@ public class SettingsViewModelTests
         Assert.Equal("Error", vm.ConnectionStatus);
         Assert.StartsWith("Connection test failed:", vm.StatusMessage);
         Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_SuccessWithUnsavedKey_TellsUserToSave()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService { Result = new AiConnectionResult(true, "Anthropic connection successful.") };
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        var raised = CaptureFeedback(vm);
+        vm.ApiKey = AnthropicKey;
+
+        await vm.TestConnectionAsync();
+
+        var (feedback, wasBusy) = Assert.Single(raised);
+        Assert.False(wasBusy);
+        Assert.True(feedback.Success);
+        Assert.Equal("Connection successful", feedback.Title);
+        Assert.StartsWith("Anthropic connection successful.", feedback.Message);
+        Assert.Contains("Click Save Settings to keep it.", feedback.Message);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_SuccessWithSavedKey_DoesNotAskToSave()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        storage.Keys["Anthropic"] = AnthropicKey;
+        var connection = new FakeAiConnectionService { Result = new AiConnectionResult(true, "Anthropic connection successful.") };
+        var vm = CreateViewModel(test, storage, connection);
+        var raised = CaptureFeedback(vm);
+        await vm.LoadAsync();
+
+        vm.ApiKey = $" {AnthropicKey} ";
+        await vm.TestConnectionAsync();
+
+        var (feedback, _) = Assert.Single(raised);
+        Assert.True(feedback.Success);
+        Assert.Equal("Anthropic connection successful.", feedback.Message);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_ProviderRejectsKey_ShowsFailure()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService { Result = new AiConnectionResult(false, "Anthropic rejected the API key.") };
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        var raised = CaptureFeedback(vm);
+        vm.ApiKey = AnthropicKey;
+
+        await vm.TestConnectionAsync();
+
+        var (feedback, _) = Assert.Single(raised);
+        Assert.Equal(new ConnectionTestFeedback(false, "Connection failed", "Anthropic rejected the API key."), feedback);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_ServiceThrows_ShowsFailure()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService { Throw = true });
+        var raised = CaptureFeedback(vm);
+        vm.ApiKey = AnthropicKey;
+
+        await vm.TestConnectionAsync();
+
+        var (feedback, _) = Assert.Single(raised);
+        Assert.False(feedback.Success);
+        Assert.Equal("Connection failed", feedback.Title);
+        Assert.StartsWith("Connection test failed:", feedback.Message);
+    }
+
+    [Theory]
+    [InlineData("", "Enter an API key before testing.")]
+    [InlineData("short", "The API key appears to be too short.")]
+    public async Task TestConnectionAsync_BlankOrInvalidKey_ShowsNotTested(string key, string expectedMessage)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        var raised = CaptureFeedback(vm);
+        vm.ApiKey = key;
+
+        await vm.TestConnectionAsync();
+
+        var (feedback, _) = Assert.Single(raised);
+        Assert.Equal(new ConnectionTestFeedback(false, "Connection not tested", expectedMessage), feedback);
+    }
+
+    /// <summary>Records each ConnectionTested event and whether IsBusy was still set when it fired.</summary>
+    private static List<(ConnectionTestFeedback Feedback, bool WasBusy)> CaptureFeedback(SettingsViewModel vm)
+    {
+        var raised = new List<(ConnectionTestFeedback, bool)>();
+        vm.ConnectionTested += (_, feedback) => raised.Add((feedback, vm.IsBusy));
+        return raised;
     }
 
     private static SettingsViewModel CreateViewModel(

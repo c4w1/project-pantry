@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
@@ -38,6 +39,12 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string ConnectionStatus { get; set; } = "Not configured";
+
+    /// <summary>
+    /// Raised once per Test Connection, after IsBusy clears, so the page can
+    /// show the outcome in a dialog. Core stays free of WinUI dialog types.
+    /// </summary>
+    public event EventHandler<ConnectionTestFeedback>? ConnectionTested;
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -140,6 +147,11 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     public async Task TestConnectionAsync()
     {
+        const string NotTestedTitle = "Connection not tested";
+        const string FailedTitle = "Connection failed";
+
+        ConnectionTestFeedback? feedback = null;
+
         try
         {
             IsBusy = true;
@@ -151,6 +163,7 @@ public partial class SettingsViewModel : ViewModelBase
                 StatusMessage =
                     "Enter an API key before testing.";
 
+                feedback = new(false, NotTestedTitle, StatusMessage);
                 return;
             }
 
@@ -161,21 +174,41 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 ConnectionStatus = "Invalid key";
                 StatusMessage = validationMessage;
+                feedback = new(false, NotTestedTitle, StatusMessage);
                 return;
             }
 
             ConnectionStatus = "Testing...";
 
+            var testedKey = ApiKey.Trim();
             var result =
                 await _aiConnectionService.TestConnectionAsync(
                     SelectedAiProvider,
-                    ApiKey.Trim());
+                    testedKey);
 
             ConnectionStatus = result.Success
                 ? "Connected"
                 : "Error";
 
             StatusMessage = result.Message;
+
+            if (!result.Success)
+            {
+                feedback = new(false, FailedTitle, result.Message);
+            }
+            else if (_apiKeyStorageService.GetApiKey(SelectedAiProvider) == testedKey)
+            {
+                feedback = new(true, "Connection successful", result.Message);
+            }
+            else
+            {
+                // A tested key is easy to mistake for a kept one; it isn't
+                // stored until Save, and leaving the page discards it.
+                feedback = new(
+                    true,
+                    "Connection successful",
+                    $"{result.Message}\n\nThis key isn't saved yet. Click Save Settings to keep it.");
+            }
         }
         catch (Exception ex)
         {
@@ -183,10 +216,15 @@ public partial class SettingsViewModel : ViewModelBase
 
             StatusMessage =
                 $"Connection test failed: {ex.Message}";
+
+            feedback = new(false, FailedTitle, StatusMessage);
         }
         finally
         {
             IsBusy = false;
+
+            if (feedback is not null)
+                ConnectionTested?.Invoke(this, feedback);
         }
     }
 
