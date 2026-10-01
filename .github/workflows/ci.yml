@@ -60,3 +60,15 @@ jobs:
           dotnet test tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
           --configuration Release
           --logger "console;verbosity=normal"
+
+  docker:
+    name: Docker test image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Dockerfile runs the test suite during the build, and .devcontainer reuses it,
+      # so this keeps both working for anyone who develops or tests in a container.
+      - name: Build test image
+        run: docker build --tag pantry-tests .
