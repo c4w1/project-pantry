@@ -38,3 +38,25 @@ jobs:
           dotnet test tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
           --configuration Release --no-restore
           --logger "console;verbosity=normal"
+
+  windows:
+    name: Build app + tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The WinUI 3 app only builds on Windows; this catches XAML and x:Bind errors.
+      - name: Build WinUI app (x64)
+        run: dotnet build src/ProjectPantry.App/ProjectPantry.App.csproj --configuration Release -p:Platform=x64
+
+      # Windows locks open SQLite files, so DB tests can behave differently here than on Linux.
+      - name: Test
+        run: >
+          dotnet test tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
+          --configuration Release
+          --logger "console;verbosity=normal"
