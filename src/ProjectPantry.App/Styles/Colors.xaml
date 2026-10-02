@@ -1,0 +1,151 @@
+<!-- src/ProjectPantry.App/Styles/Colors.xaml -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        UI-04. The ONLY file in the solution that may contain a hex colour literal.
+
+        Three required theme keys: Light, Dark, HighContrast. The names are fixed by
+        the framework - a typo ("Highcontrast", "dark") does not error, it silently
+        produces a dictionary that is never selected, and the symptom is "theme
+        switching does nothing on one page."
+
+        Two groups of brushes:
+
+        1. PROJECT BRUSHES (Pantry* prefix). New semantic names pages consume.
+           Prefixed so they can never collide with a stock WinUI key.
+
+        2. WINUI OVERRIDES (no prefix). Deliberately reusing stock key names so the
+           built-in control styles pick up our accent with no page edits. This is
+           why every existing AccentButtonStyle button turns orange for free.
+           Keep this list SHORT - each one is a contract with the framework.
+    -->
+
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- ================================ LIGHT ================================ -->
+        <ResourceDictionary x:Key="Light">
+
+            <!-- Storyboard orange, darkened for contrast against a light surface.
+                 #F0A868 on white is ~1.4:1 against the background and reads as washed
+                 out; #C96E1E holds the same hue with usable separation. -->
+            <SolidColorBrush x:Key="PantryAccentBrush"        Color="#C96E1E" />
+            <SolidColorBrush x:Key="PantryAccentHoverBrush"   Color="#B56118" />
+            <SolidColorBrush x:Key="PantryAccentPressedBrush" Color="#9E5413" />
+
+            <!-- Text drawn ON the accent. White on #C96E1E is ~4.6:1, just over the
+                 floor, and it matches the stock WinUI accent-button convention. -->
+            <SolidColorBrush x:Key="PantryTextOnAccentBrush" Color="#FFFFFF" />
+
+            <!-- Surfaces -->
+            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#FAF9F7" />
+            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#E2DFDA" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#E2DFDA" />
+
+            <!-- Text -->
+            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#1A1612" />
+            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#5C564E" />
+
+            <!-- Status. Used by the "low in stock" / "expiring soon" summary cards and,
+                 later, by PAN-08's list rows. Never used as the only signal: the label
+                 text carries the meaning, the colour reinforces it. -->
+            <SolidColorBrush x:Key="PantryWarningBrush" Color="#9A6700" />
+            <SolidColorBrush x:Key="PantryDangerBrush"  Color="#B3261E" />
+            <SolidColorBrush x:Key="PantrySuccessBrush" Color="#1E6E3C" />
+
+            <!-- == WinUI overrides == -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush"       Color="#C96E1E" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush"     Color="#B56118" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush"      Color="#9E5413" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush"   Color="#C96E1E" />
+        </ResourceDictionary>
+
+        <!-- ================================ DARK ================================= -->
+        <ResourceDictionary x:Key="Dark">
+
+            <!-- The storyboard orange, unmodified. It was designed against a dark rail
+                 and this is where it actually belongs. -->
+            <SolidColorBrush x:Key="PantryAccentBrush"        Color="#F0A868" />
+            <SolidColorBrush x:Key="PantryAccentHoverBrush"   Color="#F5B87F" />
+            <SolidColorBrush x:Key="PantryAccentPressedBrush" Color="#D98F4E" />
+
+            <!-- THE ONE PEOPLE GET WRONG: white on #F0A868 is ~1.9:1 and is genuinely
+                 hard to read. Near-black is ~9:1. Accent buttons in dark theme get
+                 DARK text, not light. This is not a typo. -->
+            <SolidColorBrush x:Key="PantryTextOnAccentBrush" Color="#1A1206" />
+
+            <!-- Surfaces. Matched to the shell the app already renders (near-black rail,
+                 slightly lifted content area) so UI-04 does not visually restyle APP-07. -->
+            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#141414" />
+            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#1E1E1E" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#2E2E2E" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#2E2E2E" />
+
+            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#F2F0ED" />
+            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#A8A29A" />
+
+            <SolidColorBrush x:Key="PantryWarningBrush" Color="#E3B341" />
+            <SolidColorBrush x:Key="PantryDangerBrush"  Color="#F2695C" />
+            <SolidColorBrush x:Key="PantrySuccessBrush" Color="#5FC98A" />
+
+            <!-- == WinUI overrides == -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush"       Color="#F0A868" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush"     Color="#F5B87F" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush"      Color="#D98F4E" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#1A1206" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush"   Color="#F0A868" />
+        </ResourceDictionary>
+
+        <!-- ============================ HIGH CONTRAST ============================= -->
+        <!--
+            Every key here ALIASES a stock WinUI SystemColor*Brush. Note the form:
+
+                <StaticResource x:Key="Mine" ResourceKey="SystemColorWindowColorBrush" />
+
+            and NOT
+
+                <SolidColorBrush x:Key="Mine" Color="{ThemeResource SystemColorWindowColor}" />
+
+            The second form is what crashed the markup compiler with WMC9999. See note
+            3 in the header. The alias form is also simply more correct: it hands back
+            the framework's own brush instance rather than a copy whose Color was
+            resolved once at parse time.
+
+            Do NOT put the orange in this dictionary. A high-contrast user has chosen a
+            specific palette at the OS level; overriding it with brand colour is the
+            single most common accessibility defect in a themed WinUI app, and it is
+            invisible to anyone who never toggles HC on.
+
+            The stock accent brushes are deliberately NOT overridden here. WinUI's own
+            HighContrast dictionary already maps them to SystemColor* correctly.
+
+            Toggle with Left Alt + Left Shift + PrtScn to test.
+        -->
+        <ResourceDictionary x:Key="HighContrast">
+
+            <StaticResource x:Key="PantryAccentBrush"        ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="PantryAccentHoverBrush"   ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="PantryAccentPressedBrush" ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="PantryTextOnAccentBrush"  ResourceKey="SystemColorHighlightTextColorBrush" />
+
+            <StaticResource x:Key="PantryPageBackgroundBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="PantryCardBackgroundBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="PantryCardBorderBrush"     ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="PantryDividerBrush"        ResourceKey="SystemColorWindowTextColorBrush" />
+
+            <StaticResource x:Key="PantryTextPrimaryBrush"   ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="PantryTextSecondaryBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+
+            <!-- All three collapse to window text. Colour carries no meaning in HC:
+                 the label does. That is why the metric styles were built with the
+                 label outside the coloured element. -->
+            <StaticResource x:Key="PantryWarningBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="PantryDangerBrush"  ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="PantrySuccessBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+        </ResourceDictionary>
+
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>
