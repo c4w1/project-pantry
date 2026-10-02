@@ -77,6 +77,28 @@
         <Setter Property="Foreground" Value="{ThemeResource PantryTextSecondaryBrush}" />
     </Style>
 
+    <!-- ============================= Status text ============================== -->
+    <Style x:Key="PantryBodyDangerStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource PantryDangerBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PantryBodyWarningStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource PantryWarningBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PantryBodySuccessStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource PantrySuccessBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <!-- =========================== Numeric display =========================== -->
 
     <!--

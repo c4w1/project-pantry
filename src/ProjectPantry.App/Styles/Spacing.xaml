@@ -60,6 +60,7 @@
     <!-- Reading measure for centred body copy in empty states. Prose wider than this
          is measurably harder to scan. -->
     <x:Double x:Key="ProseMaxWidth">460</x:Double>
+    <x:Double x:Key="FormMaxWidth">640</x:Double>
 
     <!-- Width of the detail pane on split pages (PAN-08's Pantry Details column).
          Declared here so PAN-08 and UI-05 agree without coordinating. -->
