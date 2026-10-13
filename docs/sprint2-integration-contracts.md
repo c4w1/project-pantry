@@ -1,0 +1,185 @@
+# Sprint 2 Integration Contracts
+
+These contracts define platform-independent boundaries for receipt intelligence. They live in `ProjectPantry.Core.Models.Receipts` and `ProjectPantry.Core.Services`; none of the types depend on WinUI, an OCR engine, an AI provider, or a particular upload control. Producers can be replaced with in-memory fakes using the same DTOs.
+
+## System Boundaries
+
+| Subsystem | Produces | Consumes |
+| --- | --- | --- |
+| Receipt upload and image handling | `ReceiptImageInput` with stable `ReceiptId` | `IReceiptOcrProcessor` |
+| OCR processing (INT-01) | `ReceiptOcrResult` | `ReceiptImageInput`; output is consumed by parsing and retailer identification |
+| Ingredient parsing/classification (INT-02) | `ReceiptIngredientEntry` collection | `ReceiptOcrResult`; reviewed entries consumed by inventory import |
+| Retailer identification (INT-03) | `RetailerIdentificationResult` | `ReceiptOcrResult`; optional result consumed by inventory import/history |
+| Inventory integration and purchase history (INT-04) | `ReceiptInventoryImportResult` | Reviewed entries plus optional retailer/date; writes to local SQLite |
+| Review UI | Updated `ReceiptIngredientEntry` values | OCR, ingredient, and retailer outputs; passes the user's confirmation to INT-04 |
+
+Dependency flow: upload -> OCR -> parsing and retailer identification (independent parallel consumers) -> review -> inventory import. INT-02 and INT-03 both depend only on the OCR output, not on each other. INT-04 depends on reviewed INT-02 entries and optionally INT-03 output. There is no reverse dependency from the core contracts to UI or persistence entities.
+
+## INT-01 — OCR Output Contract
+
+**Purpose:** Exchange engine-neutral extracted text and processing state while retaining line information useful for parsing and retailer identification.
+
+**Producer / owner:** OCR processing subsystem, through `IReceiptOcrProcessor`.
+
+**Consumers:** Ingredient parser (`IReceiptIngredientParser`), retailer identifier (`IRetailerIdentifier`), and review UI.
+
+**Types:** `ReceiptImageInput`, `ReceiptOcrLine`, `ReceiptOcrStatus`, `ReceiptOcrResult`, `IReceiptOcrProcessor`.
+
+| Field | Required? | Meaning / validation |
+| --- | --- | --- |
+| `ReceiptImageInput.ReceiptId` | Yes | Non-empty ID assigned by upload; retained through the pipeline. |
+| `Content` | Yes | Readable stream. The caller owns/disposes it; an implementation must not retain it after extraction. |
+| `ContentType` | Yes | Image media type such as `image/jpeg`; checked for `image/` prefix. |
+| `FileName` | No | Source name for diagnostics only; do not treat it as trusted content. |
+| `ReceiptOcrResult.ReceiptId` | Yes | Must match the input receipt. |
+| `Status` | Yes | `Succeeded`, `PartiallySucceeded`, or `Failed`. |
+| `Text` | Yes in successful/partial results | Full best-effort text in reading order where the engine can provide it. Failed results may use an empty string. |
+| `Lines` | No | Optional ordered `ReceiptOcrLine` list. Sequence numbers are positive and unique; each line has text and optional confidence. |
+| `Confidence` / line `Confidence` | No | Decimal in the inclusive 0..1 range. Null means the engine does not supply confidence; do not synthesize it. |
+| `ErrorCode`, `ErrorMessage` | No | Diagnostic details; at least one required for `Failed`. Do not include credentials or raw secrets. |
+
+OCR engines differ: implementations may return text only, lines, confidence, or a partial result. Consumers must use `Text` as the common fallback and must not require `Lines` or confidence. Error information should be returned as a failed result for expected processing failures; cancellation remains cancellation.
+
+**Example mock result:**
+
+```csharp
+var ocr = new ReceiptOcrResult(
+    ReceiptId: Guid.Parse("11111111-1111-1111-1111-111111111111"),
+    Status: ReceiptOcrStatus.PartiallySucceeded,
+    Text: "WALMART\nOrganic Pineapple Chunks 20 oz",
+    Lines: [new(1, "WALMART", 0.98m), new(2, "Organic Pineapple Chunks 20 oz")],
+    Confidence: 0.91m);
+```
+
+This has no dependency on a live OCR engine. INT-01 is upstream of INT-02 and INT-03; it has no dependency on either.
+
+## INT-02 — Ingredient Output Contract
+
+**Purpose:** Represent a purchased product line and its optional mapping to the generalized pantry ingredient as separate values.
+
+**Producer / owner:** Ingredient parsing/classification subsystem, through `IReceiptIngredientParser`.
+
+**Consumers:** Receipt review UI and `IReceiptInventoryImporter` (INT-04).
+
+**Types:** `ReceiptIngredientEntry`, `ReceiptIngredientStatus`, `MeasurementUnit`, `IReceiptIngredientParser`.
+
+| Field | Required? | Meaning / validation |
+| --- | --- | --- |
+| `EntryId` | Yes | Non-empty stable ID for this receipt line, retained through review/correction; unique within an import. |
+| `ReceiptDescription` | Yes | Original OCR/product description. |
+| `Status` | Yes | `Classified`, `Uncertain`, `Unresolved`, `NonFood`, or `UserCorrected`. |
+| `IngredientName` | Conditional | Generalized pantry name, not the receipt product name. Required for `Classified` and `UserCorrected`; max 100 chars to fit `IngredientEntity.Name`. Null for unresolved/non-food lines. |
+| `SuggestedIngredientName` | No | Original machine suggestion, useful to show what the user changed. |
+| `Quantity` and `Unit` | Optional pair | Both present or both absent. Quantity must be positive. Units reuse existing `MeasurementUnit`; no inferred default/count is allowed. |
+| `ProductIdentifier` | No | SKU/UPC/line identifier when the source supplies one. |
+| `OcrLineSequenceNumber` | No | Positive source line number to trace the parsed item back to INT-01. |
+| `ClassificationConfidence` | No | Decimal 0..1; null when unavailable. |
+| `IncludeInInventory` | Yes (default false) | User/review decision to add stock. Allowed only for `Classified` or `UserCorrected` entries. |
+
+An entry is invalid when its required values, quantity/unit pair, status/name relationship, confidence range, or inventory selection rules fail. A user correction uses `Status = UserCorrected`, puts the chosen pantry name in `IngredientName`, and may keep the original model suggestion in `SuggestedIngredientName`. `Uncertain`, `Unresolved`, and `NonFood` lines remain representable and may be recorded in purchase history, but cannot add pantry stock unless the user resolves them into `UserCorrected` first. Multiple `EntryId`s may have the same `IngredientName`; do not aggregate away distinct purchased lines.
+
+**Example:**
+
+```csharp
+var pineapple = new ReceiptIngredientEntry(
+    EntryId: Guid.Parse("22222222-2222-2222-2222-222222222222"),
+    ReceiptDescription: "Organic Pineapple Chunks, 20 oz",
+    Status: ReceiptIngredientStatus.Classified,
+    IngredientName: "Pineapple",
+    Quantity: 20m,
+    Unit: MeasurementUnit.Ounce,
+    OcrLineSequenceNumber: 2,
+    ClassificationConfidence: 0.94m,
+    IncludeInInventory: true);
+```
+
+A mock parser may return entries directly without OCR infrastructure. INT-02 consumes INT-01 output and produces the reviewed data consumed by INT-04; it does not depend on retailer identification.
+
+## INT-03 — Retailer Output Contract
+
+**Purpose:** Report a normalized retailer independently of the purchase itself; retailer failure must not stop parsing/import.
+
+**Producer / owner:** Retailer identification subsystem, through `IRetailerIdentifier`.
+
+**Consumers:** Review UI and optional retailer fields in `IReceiptInventoryImporter` / purchase history.
+
+**Types:** `RetailerIdentificationStatus`, `RetailerIdentificationResult`, `IRetailerIdentifier`.
+
+| Field | Required? | Meaning / validation |
+| --- | --- | --- |
+| `Status` | Yes | `Identified`, `Unrecognized`, or `Failed`. |
+| `NormalizedName` | Conditional | Required only for `Identified`, e.g. `Walmart`; null for unknown/failed results. Trim and normalize consistently before returning. |
+| `OriginalText` | No | Receipt text as seen by OCR, for review/debugging. |
+| `Confidence` | No | Decimal 0..1; null if unavailable. |
+| `ErrorCode`, `ErrorMessage` | No | At least one required for `Failed`; `Unrecognized` is a normal non-error outcome. |
+
+An unknown retailer is represented as `Unrecognized`, not an exception or a fabricated name. PantryPal currently has no retailer entity or retailer ID, so the optional retailer identifier is intentionally omitted. The importer records the normalized retailer name as nullable text in purchase history. If a future schema introduces retailer rows, identity matching and a unique normalized name constraint belong there; repeated `Walmart` detections must not create duplicate retailer records.
+
+**Example mock result:**
+
+```csharp
+var retailer = new RetailerIdentificationResult(
+    RetailerIdentificationStatus.Identified,
+    NormalizedName: "Walmart",
+    OriginalText: "WALMART SUPERCENTER #1234",
+    Confidence: 0.97m);
+
+var unknown = new RetailerIdentificationResult(
+    RetailerIdentificationStatus.Unrecognized,
+    OriginalText: "LOCAL MARKET");
+```
+
+INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependency on INT-02 or purchase history storage.
+
+## INT-04 — Inventory Import Contract
+
+**Purpose:** Accept reviewed receipt data, create stock rows only where valid and selected, and preserve every purchased line in history as one idempotent local import.
+
+**Producer / owner:** Review UI creates `ReceiptInventoryImportRequest`; inventory integration owns `IReceiptInventoryImporter` and produces the result. The importer—not the view model—coordinates SQLite writes.
+
+**Consumers:** Review UI for confirmation/result display; inventory/purchase-history views in later work.
+
+**Types:** `ReceiptInventoryImportRequest`, `InventoryImportAction`, `InventoryImportChange`, `PurchaseHistoryRecord`, `ReceiptInventoryImportStatus`, `ReceiptImportIssue`, `ReceiptInventoryImportResult`, `IReceiptInventoryImporter`.
+
+| Type / field | Required? | Meaning / validation |
+| --- | --- | --- |
+| `ImportId` | Yes | Non-empty idempotency key. Reuse it for retries of the same logical reviewed import. |
+| `ReceiptId` | Yes | Non-empty link to the source receipt. |
+| `Entries` | Yes | At least one entry; valid INT-02 entries with unique `EntryId`s. |
+| `PurchaseDate` | No | `DateOnly`; null when unknown. |
+| `Retailer` | No | Valid INT-03 result; unknown and absent retailers are both accepted. |
+| `InventoryChanges` | Result | One outcome for each applicable line: new row, history-only because quantity is absent, not selected, or unresolved/non-food. |
+| `PurchaseHistoryRecords` | Result | One record per receipt line, retaining original description, optional normalized ingredient/product/quantity/unit/date/retailer, and classification status. |
+| `Issues` | Result | Validation, persistence, or idempotency details; identify a line where relevant. |
+| `Status` | Result | `Imported`, `AlreadyImported`, `ValidationFailed`, `IdempotencyConflict`, or `Failed`. |
+
+Validation failure makes no database changes and returns `ValidationFailed` with issues. An unexpected storage failure returns `Failed`; it must roll back all writes. A request with null quantity/unit can still create purchase history, but cannot add current pantry stock. A line not selected for stock or unresolved/non-food similarly stays out of inventory. Missing retailer/date do not block history.
+
+**Inventory matching and non-overwrite rule:** Match `IngredientName` to `IngredientEntity.Name` using the existing case-insensitive exact-name semantics (trim outer whitespace; do not fuzzy-match or merge different names). Reuse an exact existing ingredient row without changing its category, default unit, or other details. If no ingredient exists, the import adapter may create the minimal ingredient row for the selected normalized name, subject to the existing unique-name constraint. Create a new `InventoryItemEntity` row for each selected receipt line with known quantity and unit, using purchase date and normalized retailer name when present; do not merge into or overwrite existing inventory rows. This preserves separate purchases and avoids silently changing existing inventory details. The current persistence entity stores quantity as `double`, while domain-facing models and this contract use `decimal`; the adapter must perform a checked/range-validated conversion at that boundary.
+
+**Atomicity and idempotency:** Current repositories open independent contexts and the schema has no purchase-history table or import ledger, so their methods alone cannot implement this contract safely. INT-04 must use one SQLite/EF Core context and transaction to commit ingredient resolution/creation, new inventory rows, purchase-history rows, and an import ledger together. The Sprint 2 persistence work must add the minimal purchase-history and import-ledger schema (migration). Enforce a unique key on `ImportId` and unique `(ImportId, EntryId)` history rows. Store a deterministic fingerprint of the canonical request (receipt ID, purchase date, retailer result, and sorted reviewed entries). Same `ImportId` plus same fingerprint returns `AlreadyImported` without adding rows or quantities; same ID with a different fingerprint returns `IdempotencyConflict` without writes. A transaction rollback leaves no ledger marker, so a genuine retry can safely try again. Do not use a new ID per retry.
+
+**Example request:**
+
+```csharp
+var request = new ReceiptInventoryImportRequest(
+    ImportId: Guid.Parse("33333333-3333-3333-3333-333333333333"),
+    ReceiptId: Guid.Parse("11111111-1111-1111-1111-111111111111"),
+    Entries: [pineapple],
+    PurchaseDate: new DateOnly(2026, 10, 12),
+    Retailer: retailer);
+```
+
+`ReceiptContractValidation.ValidateImportRequest(request)` should return no errors for the examples above. The importer can be tested with a fake `IReceiptInventoryImporter` at the UI boundary and with temporary SQLite integration tests for its transaction, exact-name matching, and retry guarantees. INT-04 consumes reviewed INT-02 entries and optional INT-03 output; it does not consume WinUI types or OCR engine objects.
+
+## Validation and Error Handling Summary
+
+`ReceiptContractValidation` provides deterministic checks for upload input, OCR results, ingredient entries, retailer results, and import requests. It is intended to make mock-based developer tests straightforward, not to replace persistence constraints. Service implementations should validate at their boundary and return typed failed/validation results for expected failures; honor cancellation tokens. Do not put API keys, image bytes, or unrelated user settings in DTOs, history rows, or error logs.
+
+## Team Decisions Before Implementation
+
+1. Agree whether selected receipt lines with a missing quantity are always history-only, as this contract defines, or whether the review UI should permit the user to explicitly enter a quantity.
+2. Agree on the normalization policy for generalized ingredient and retailer names (trim/case handling is specified; synonym/fuzzy matching is not).
+3. Confirm whether creating a missing ingredient with only its normalized name is acceptable or should require a separate user-confirmed ingredient creation step.
+4. Assign the Sprint 2 migration owner for purchase-history/import-ledger tables and implement the transaction-backed importer; the existing repository API and schema do not yet supply those capabilities.
+5. Confirm `MeasurementUnit` is sufficient for receipt/package quantities in Sprint 2 and define conversions separately. No conversion should be inferred during import.
