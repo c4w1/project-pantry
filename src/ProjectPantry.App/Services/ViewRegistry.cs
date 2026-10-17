@@ -17,6 +17,7 @@ public static class ViewRegistry
     {
         navigation.Register<DashboardViewModel, DashboardPage>();
         navigation.Register<InventoryViewModel, InventoryPage>();   // PAN-08 fills in the content
+        navigation.Register<ReceiptHistoryViewModel, ReceiptHistoryPage>();
         navigation.Register<AddIngredientViewModel, AddIngredientPage>();
         navigation.Register<EditIngredientViewModel, EditIngredientPage>();
         navigation.Register<EditInventoryItemViewModel, EditInventoryItemPage>();

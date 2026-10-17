@@ -18,6 +18,7 @@
         <NavigationView.MenuItems>
             <NavigationViewItem Content="Home"   Icon="Home"    Tag="Dashboard" />
             <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
+            <NavigationViewItem Content="Receipts" Icon="Page" Tag="ReceiptHistory" />
         </NavigationView.MenuItems>
 
         <!-- IsSettingsVisible is False on purpose: SET-01's settings page is a real

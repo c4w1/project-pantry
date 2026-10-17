@@ -13,6 +13,7 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 {
     public DbSet<IngredientEntity> Ingredients => Set<IngredientEntity>();
     public DbSet<InventoryItemEntity> InventoryItems => Set<InventoryItemEntity>();
+    public DbSet<PurchaseHistoryEntity> PurchaseHistory => Set<PurchaseHistoryEntity>();
     public DbSet<UserSettingEntity> UserSettings => Set<UserSettingEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -49,6 +50,32 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
             e.HasKey(x => x.Key);
             e.Property(x => x.Key).HasMaxLength(100);
             e.Property(x => x.Value).IsRequired();
+        });
+
+        modelBuilder.Entity<PurchaseHistoryEntity>(e =>
+        {
+            e.ToTable("PurchaseHistory", t =>
+            {
+                t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Positive", "\"Quantity\" IS NULL OR \"Quantity\" > 0");
+                t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Unit_Pair", "(\"Quantity\" IS NULL AND \"Unit\" IS NULL) OR (\"Quantity\" IS NOT NULL AND \"Unit\" IS NOT NULL)");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReceiptDescription).IsRequired();
+            e.Property(x => x.ClassificationStatus).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RetailerName).HasMaxLength(100);
+            e.HasIndex(x => new { x.ImportId, x.EntryId }).IsUnique();
+            e.HasIndex(x => x.ReceiptId);
+            e.HasIndex(x => x.IngredientId);
+            e.HasIndex(x => new { x.ReceiptId, x.ImportId, x.OcrLineSequenceNumber });
+            e.HasOne(x => x.Ingredient)
+                .WithMany()
+                .HasForeignKey(x => x.IngredientId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.InventoryItem)
+                .WithMany()
+                .HasForeignKey(x => x.InventoryItemId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 
