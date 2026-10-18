@@ -21,5 +21,6 @@ public static class ViewRegistry
         navigation.Register<EditIngredientViewModel, EditIngredientPage>();
         navigation.Register<EditInventoryItemViewModel, EditInventoryItemPage>();
         navigation.Register<SettingsViewModel, SettingsPage>();     // SET-01 fills in the content
+        navigation.Register<ReceiptUploadViewModel, ReceiptUploadPage>();
     }
 }

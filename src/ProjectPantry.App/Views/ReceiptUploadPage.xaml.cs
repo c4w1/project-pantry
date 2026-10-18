@@ -1,0 +1,90 @@
+// Views/ReceiptUploadPage.xaml.cs
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using ProjectPantry.Core.ViewModels;
+
+using Windows.ApplicationModel.DataTransfer;
+
+namespace ProjectPantry.App.Views;
+
+public sealed partial class ReceiptUploadPage : Page
+{
+    private Microsoft.UI.Xaml.Media.Brush? _idleBrush;
+
+    public ReceiptUploadViewModel ViewModel { get; }
+
+    public ReceiptUploadPage()
+    {
+        ViewModel = App.GetService<ReceiptUploadViewModel>();   // before InitializeComponent
+        InitializeComponent();
+        _idleBrush = DropZone.BorderBrush;                      // after InitializeComponent
+    }
+
+    private async void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+            ViewMode = Windows.Storage.Pickers.PickerViewMode.Thumbnail
+        };
+        foreach (var ext in ReceiptUploadViewModel.AllowedExtensions)
+            picker.FileTypeFilter.Add(ext);
+
+        // Unpackaged WinUI 3 requires the picker be tied to a window handle.
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+        var file = await picker.PickSingleFileAsync();
+        if (file is not null) Accept(file.Path);
+    }
+
+    private bool CanAcceptDrop(DragEventArgs e) => !ViewModel.SubmitCommand.IsRunning && e.DataView.Contains(StandardDataFormats.StorageItems);
+
+    private void Page_DragEnter(object sender, DragEventArgs e)
+    {
+        if (!CanAcceptDrop(e)) return;
+        DropZone.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+    }
+
+    private void Page_DragOver(object sender, DragEventArgs e)
+    {
+        if (!CanAcceptDrop(e))
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            return;
+        }
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "Drop to upload";
+    }
+
+    private void Page_DragLeave(object sender, DragEventArgs e) =>
+        DropZone.BorderBrush = _idleBrush;
+
+    private async void Page_Drop(object sender, DragEventArgs e)
+    {
+        DropZone.BorderBrush = _idleBrush;
+        if (!CanAcceptDrop(e)) return;
+
+        var deferral = e.GetDeferral();                       // we await below, so hold the drop open
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items.FirstOrDefault() is Windows.Storage.StorageFile file) Accept(file.Path);
+        }
+        finally { deferral.Complete(); }
+    }
+
+    private void Accept(string path)
+    {
+        // Set the preview from the result, so a rejected file can't leave a stale image behind.
+        Preview.Source = ViewModel.SetReceiptFile(path)
+            ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path))
+            : null;
+    }
+
+    private void Remove_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Clear();
+        Preview.Source = null;
+    }
+}
