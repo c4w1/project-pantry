@@ -37,6 +37,14 @@ public sealed partial class InventoryPage : Page
         }
     }
 
+    private void ImportReceiptButton_Click(
+        object sender,
+        Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        App.GetService<INavigationService>()
+            .NavigateTo<ReceiptImportReviewViewModel>();
+    }
+
     private async void DeleteButton_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         var item = ViewModel.SelectedInventoryItem;

@@ -22,10 +22,21 @@
                VerticalAlignment="Center"
                TextWrapping="Wrap" />
 
-        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-            <!-- PAN-05 adds the item; this action opens the focused form from the pantry overview. -->
-            <Button Content="Add Ingredient"
-                    Command="{x:Bind ViewModel.AddIngredientCommand}" />
+        <StackPanel
+            Grid.Row="0"
+            Grid.Column="1"
+            Orientation="Horizontal"
+            HorizontalAlignment="Right"
+            Spacing="8">
+
+            <Button
+                Content="Import Receipt"
+            Click="ImportReceiptButton_Click" />
+
+            <Button
+                Content="Add Ingredient"
+                Command="{x:Bind ViewModel.AddIngredientCommand}" />
+
         </StackPanel>
 
         <!-- SRCH-01..04: search, category filter and sort narrow the list below. -->

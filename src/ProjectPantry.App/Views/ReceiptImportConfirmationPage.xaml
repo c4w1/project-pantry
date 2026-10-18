@@ -1,0 +1,59 @@
+<Page
+    x:Class="ProjectPantry.App.Views.ReceiptImportConfirmationPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Padding="40">
+
+        <StackPanel
+            Width="500"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="20">
+
+            <FontIcon
+                Glyph="&#xE73E;"
+                FontSize="48"
+                HorizontalAlignment="Center" />
+
+            <TextBlock
+                Text="Import Complete"
+                FontSize="30"
+                FontWeight="SemiBold"
+                HorizontalAlignment="Center" />
+
+            <TextBlock
+                Text="{Binding SummaryMessage}"
+                FontSize="18"
+                HorizontalAlignment="Center"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                Text="{Binding HistoryMessage}"
+                HorizontalAlignment="Center"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                Opacity="0.75" />
+
+            <StackPanel
+                Orientation="Horizontal"
+                HorizontalAlignment="Center"
+                Spacing="12"
+                Margin="0,16,0,0">
+
+                <Button
+                    Content="Back to Pantry"
+                    Click="BackToPantryButton_Click"
+                    Style="{StaticResource AccentButtonStyle}" />
+
+                <Button
+                    Content="Import Another Receipt"
+                    Click="ImportAnotherButton_Click" />
+
+            </StackPanel>
+
+        </StackPanel>
+
+    </Grid>
+</Page>
