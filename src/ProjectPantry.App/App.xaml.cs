@@ -58,6 +58,7 @@ public partial class App : Application
         services.AddSingleton<IAppInfoService, AppInfoService>();
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
         services.AddSingleton<IAiConnectionService, AiConnectionService>();
+        services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
 
         // DB-02 / DB-06. One factory, one database, for the life of the process.
         //
@@ -75,6 +76,7 @@ public partial class App : Application
         services.AddSingleton<IDatabaseService, DatabaseService>();
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
+        services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
         services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
 
         services.AddSingleton<NavigationService>();
@@ -92,6 +94,7 @@ public partial class App : Application
         // ViewModels — transient, per APP-04's documented convention.
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<InventoryViewModel>();   // PAN-08
+        services.AddTransient<ReceiptHistoryViewModel>();
         services.AddTransient<SettingsViewModel>();    // SET-01, 02
         services.AddTransient<ReceiptUploadViewModel>();
 

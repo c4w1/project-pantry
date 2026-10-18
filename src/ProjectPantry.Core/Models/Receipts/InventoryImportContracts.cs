@@ -39,7 +39,10 @@ public sealed record PurchaseHistoryRecord(
     decimal? Quantity,
     MeasurementUnit? Unit,
     DateOnly? PurchaseDate,
-    string? RetailerName);
+    string? RetailerName,
+    int? IngredientId = null,
+    int? InventoryItemId = null,
+    int? OcrLineSequenceNumber = null);
 
 public enum ReceiptInventoryImportStatus
 {

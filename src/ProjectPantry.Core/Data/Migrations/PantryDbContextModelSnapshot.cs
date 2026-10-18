@@ -42,6 +42,7 @@ namespace ProjectPantry.Core.Data.Migrations
                         .UseCollation("NOCASE");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -88,6 +89,7 @@ namespace ProjectPantry.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -99,6 +101,80 @@ namespace ProjectPantry.Core.Data.Migrations
                     b.ToTable("Inventory", null, t =>
                         {
                             t.HasCheckConstraint("CK_Inventory_Quantity_NonNegative", "\"Quantity\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.PurchaseHistoryEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClassificationStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ImportId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("IngredientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IngredientName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("InventoryItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OcrLineSequenceNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProductIdentifier")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("PurchaseDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReceiptDescription")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RetailerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IngredientId");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.HasIndex("ImportId", "EntryId")
+                        .IsUnique();
+
+                    b.HasIndex("ReceiptId", "ImportId", "OcrLineSequenceNumber");
+
+                    b.ToTable("PurchaseHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Positive", "\"Quantity\" IS NULL OR \"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Unit_Pair", "(\"Quantity\" IS NULL AND \"Unit\" IS NULL) OR (\"Quantity\" IS NOT NULL AND \"Unit\" IS NOT NULL)");
                         });
                 });
 
@@ -126,6 +202,23 @@ namespace ProjectPantry.Core.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Ingredient");
+                });
+
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.PurchaseHistoryEntity", b =>
+                {
+                    b.HasOne("ProjectPantry.Core.Data.Entities.IngredientEntity", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ProjectPantry.Core.Data.Entities.InventoryItemEntity", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("InventoryItem");
                 });
 
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.IngredientEntity", b =>

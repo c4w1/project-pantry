@@ -1,0 +1,136 @@
+<Page
+    x:Class="ProjectPantry.App.Views.ReceiptHistoryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:converters="using:ProjectPantry.App.Converters"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    mc:Ignorable="d"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <Page.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </Page.Resources>
+
+    <Grid Padding="{StaticResource PagePadding}"
+          RowSpacing="{StaticResource SectionSpacing}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="{StaticResource CardSpacing}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Receipt History" Style="{StaticResource PantryPageTitleStyle}" />
+                <TextBlock Text="Review past purchases and the items on each receipt."
+                           Style="{StaticResource PantryPageSubtitleStyle}" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    Content="Refresh"
+                    AutomationProperties.Name="Refresh receipt history"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.RefreshCommand}" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <StackPanel Orientation="Horizontal" Spacing="8"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock Text="Loading receipt history..." VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"
+                        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           VerticalAlignment="Center" />
+                <Button Content="Try again" Command="{x:Bind ViewModel.RefreshCommand}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <Border Style="{StaticResource PantryCardLargeStyle}"
+                    VerticalAlignment="Top"
+                    Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}">
+                    <TextBlock Text="No receipts yet" Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                    <TextBlock Text="Imported receipts and their purchased items will appear here."
+                               Style="{StaticResource PantryEmptyStateBodyStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnSpacing="{StaticResource CardSpacing}"
+                  Visibility="{x:Bind ViewModel.HasReceipts, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="0.9*" />
+                    <ColumnDefinition Width="1.4*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource PantryCardStyle}">
+                    <ListView ItemsSource="{x:Bind ViewModel.Receipts, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.SelectedReceipt, Mode=TwoWay}"
+                              SelectionMode="Single"
+                              AutomationProperties.Name="Imported receipts">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ReceiptHistorySummaryViewModel">
+                                <StackPanel Margin="0,8,0,8" Spacing="4">
+                                    <TextBlock Text="{x:Bind ReceiptLabel}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Bind PurchaseDateDisplay}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind RetailerDisplay}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ItemCountDisplay}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource PantryCardStyle}">
+                    <Grid Visibility="{x:Bind ViewModel.HasSelectedReceipt, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                          RowSpacing="{StaticResource StackSpacingDefault}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Spacing="{StaticResource StackSpacingTight}">
+                            <TextBlock Text="{Binding SelectedReceipt.ReceiptLabel}"
+                                       Style="{StaticResource PantrySectionHeadingStyle}" />
+                            <TextBlock Text="{Binding SelectedReceipt.PurchaseDateDisplay}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding SelectedReceipt.RetailerDisplay}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="Purchased items" Style="{StaticResource PantryCardHeadingStyle}" />
+                        <ListView Grid.Row="2"
+                                  ItemsSource="{Binding SelectedReceipt.Items}"
+                                  SelectionMode="None"
+                                  AutomationProperties.Name="Items in selected receipt">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ReceiptHistoryItemViewModel">
+                                    <StackPanel Margin="0,8,0,8" Spacing="4">
+                                        <TextBlock Text="{x:Bind ReceiptDescription}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind IngredientDisplay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind QuantityDisplay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>
