@@ -19,6 +19,7 @@ public sealed partial class ShellPage : Page
         ["Inventory"] = typeof(InventoryViewModel),
         ["ReceiptHistory"] = typeof(ReceiptHistoryViewModel),
         ["Settings"]  = typeof(SettingsViewModel),
+        ["Receipts"] = typeof(ReceiptUploadViewModel),
     };
 
     public ShellPage()

@@ -9,21 +9,25 @@
 
     <!-- No Style/Background set anywhere in this file: theming is UI-04. -->
     <NavigationView x:Name="NavView"
-                    IsBackButtonVisible="Auto"
-                    IsBackEnabled="False"
-                    IsSettingsVisible="False"
-                    SelectionChanged="NavView_SelectionChanged"
-                    BackRequested="NavView_BackRequested">
+                IsBackButtonVisible="Auto"
+                IsBackEnabled="False"
+                IsSettingsVisible="False"
+                SelectionChanged="NavView_SelectionChanged"
+                BackRequested="NavView_BackRequested">
 
         <NavigationView.MenuItems>
             <NavigationViewItem Content="Home"   Icon="Home"    Tag="Dashboard" />
             <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
-            <NavigationViewItem Content="Receipts" Icon="Page" Tag="ReceiptHistory" />
+            <NavigationViewItem Content="Receipts" Tag="ReceiptHistory">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE898;"/>
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
         </NavigationView.MenuItems>
 
         <!-- IsSettingsVisible is False on purpose: SET-01's settings page is a real
-             destination in the nav list, not the built-in NavigationView settings pane.
-             APP-07 owns reachability; UI-03 owns how it is presented. -->
+            destination in the nav list, not the built-in NavigationView settings pane.
+            APP-07 owns reachability; UI-03 owns how it is presented. -->
         <NavigationView.FooterMenuItems>
             <NavigationViewItem Content="Settings" Icon="Setting" Tag="Settings" />
         </NavigationView.FooterMenuItems>

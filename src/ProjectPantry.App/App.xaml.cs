@@ -16,6 +16,9 @@ public partial class App : Application
 {
     private Window? _window;
 
+    /// <summary>Main window, exposed for window-handle-bound pickers (FileOpenPicker). Set in OnLaunched.</summary>
+    public static Window MainWindow { get; private set; } = null!;
+
     /// <summary>
     /// Root container for the app. Built once in the constructor, before
     /// OnLaunched, so anything resolved during startup is already available.
@@ -79,6 +82,9 @@ public partial class App : Application
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
+        services.AddSingleton<IReceiptOcrProcessor, StubReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
+        services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
+
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
@@ -90,6 +96,7 @@ public partial class App : Application
         services.AddTransient<InventoryViewModel>();   // PAN-08
         services.AddTransient<ReceiptHistoryViewModel>();
         services.AddTransient<SettingsViewModel>();    // SET-01, 02
+        services.AddTransient<ReceiptUploadViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -137,6 +144,7 @@ public partial class App : Application
         }
 
         _window = new MainWindow();
+        MainWindow = _window;
         _window.Activate();
     }
 }
