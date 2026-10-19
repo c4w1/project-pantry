@@ -45,9 +45,24 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     public Guid EntryId => _entry.EntryId;
     public string ReceiptDescription => _entry.ReceiptDescription;
     public ReceiptIngredientStatus ClassificationStatus => _entry.Status;
-    public bool IsNonFood => _entry.Status == ReceiptIngredientStatus.NonFood;
+    /// <summary>Classified as non-food and not overridden by the user.</summary>
+    public bool IsNonFood => _entry.Status == ReceiptIngredientStatus.NonFood && !IsMarkedAsFood;
     public bool IsNameEditable => !IsNonFood;
-    public bool RequiresConfirmation => IngredientClassificationPolicy.RequiresConfirmation(_entry.Status);
+    public bool CanMarkAsFood => IsNonFood;
+
+    /// <summary>Uncertain, Unresolved, or a non-food line the user says is food: each needs Confirm or Exclude.</summary>
+    public bool RequiresConfirmation => IngredientClassificationPolicy.RequiresConfirmation(_entry.Status) || IsMarkedAsFood;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNonFood))]
+    [NotifyPropertyChangedFor(nameof(IsNameEditable))]
+    [NotifyPropertyChangedFor(nameof(CanMarkAsFood))]
+    [NotifyPropertyChangedFor(nameof(RequiresConfirmation))]
+    [NotifyPropertyChangedFor(nameof(NeedsDecision))]
+    [NotifyPropertyChangedFor(nameof(HasNoPendingDecision))]
+    [NotifyPropertyChangedFor(nameof(CanEditInclusion))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial bool IsMarkedAsFood { get; set; }
 
     public string ConfidenceText => _entry.ClassificationConfidence is decimal confidence
         ? $"{confidence:P0} match"
@@ -130,6 +145,7 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
             if (IsNonFood) return "Not food: kept in purchase history only";
             if (IsExcluded) return "Excluded from your pantry";
             if (IsConfirmed) return "Confirmed by you";
+            if (IsMarkedAsFood) return "Marked as food: check the ingredient, then confirm";
             if (_entry.Status == ReceiptIngredientStatus.Uncertain) return "Not sure: confirm or change the ingredient";
             if (_entry.Status == ReceiptIngredientStatus.Unresolved) return "No match: enter the ingredient or exclude it";
             if (IsRenamed || IsQuantityChanged) return "Changed by you";
@@ -147,6 +163,20 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
         IsExcluded = false;
         IsConfirmed = true;
         IncludeInInventory = true;
+    }
+
+    /// <summary>Overrides a wrong non-food call: the line becomes editable and needs Confirm or Exclude.</summary>
+    [RelayCommand]
+    private void MarkAsFood()
+    {
+        if (!IsNonFood)
+            return;
+
+        if (!HasName)
+            IngredientName = ProductNameNormalizer.Normalize(ReceiptDescription);
+        IsExcluded = false;
+        IsConfirmed = false;
+        IsMarkedAsFood = true;
     }
 
     [RelayCommand]
@@ -193,7 +223,8 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
                 IncludeInInventory = IncludeInInventory
             };
 
-        // Unconfirmed or excluded uncertain lines keep their status; they can't add stock.
+        // Unconfirmed or excluded uncertain lines keep their status (an excluded "this is food" line
+        // stays NonFood); they can't add stock.
         return reviewed with { IncludeInInventory = !RequiresConfirmation && IncludeInInventory };
     }
 }

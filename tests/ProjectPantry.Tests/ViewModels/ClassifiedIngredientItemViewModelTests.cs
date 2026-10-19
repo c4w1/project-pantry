@@ -133,6 +133,73 @@ public sealed class ClassifiedIngredientItemViewModelTests
     }
 
     [Fact]
+    public void Non_food_lines_offer_this_is_food_and_nothing_else_does()
+    {
+        Assert.True(new ClassifiedIngredientItemViewModel(Towels).CanMarkAsFood);
+        Assert.False(new ClassifiedIngredientItemViewModel(Cheddar).CanMarkAsFood);
+        Assert.False(new ClassifiedIngredientItemViewModel(Pepper).CanMarkAsFood);
+    }
+
+    [Fact]
+    public void Marking_a_non_food_line_as_food_makes_it_editable_and_requires_a_decision()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Towels);
+
+        item.MarkAsFoodCommand.Execute(null);
+
+        Assert.False(item.IsNonFood);
+        Assert.False(item.CanMarkAsFood);
+        Assert.True(item.IsNameEditable);
+        Assert.True(item.NeedsDecision);
+        Assert.Equal("Paper Towel", item.IngredientName);   // cleaned receipt text as a starting point
+        Assert.Equal("Marked as food: check the ingredient, then confirm", item.StatusText);
+    }
+
+    [Fact]
+    public void A_confirmed_food_override_becomes_a_user_correction()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Towels with { ReceiptDescription = "KS SEAWEED SNACK 12CT" });
+        item.MarkAsFoodCommand.Execute(null);
+        item.IngredientName = "Seaweed Snacks";
+
+        item.ConfirmCommand.Execute(null);
+        var entry = item.ToEntry();
+
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, entry.Status);
+        Assert.Equal("Seaweed Snacks", entry.IngredientName);
+        Assert.True(entry.IncludeInInventory);
+        Assert.Equal(12m, entry.Quantity);
+        Assert.Empty(ReceiptContractValidation.ValidateIngredient(entry));
+    }
+
+    [Fact]
+    public void Excluding_a_food_override_keeps_the_line_non_food()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Towels);
+        item.MarkAsFoodCommand.Execute(null);
+
+        item.ExcludeCommand.Execute(null);
+        var entry = item.ToEntry();
+
+        Assert.False(item.NeedsDecision);
+        Assert.Equal(ReceiptIngredientStatus.NonFood, entry.Status);
+        Assert.Null(entry.IngredientName);
+        Assert.False(entry.IncludeInInventory);
+        Assert.Empty(ReceiptContractValidation.ValidateIngredient(entry));
+    }
+
+    [Fact]
+    public void Marking_as_food_does_nothing_for_food_lines()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Cheddar);
+
+        item.MarkAsFoodCommand.Execute(null);
+
+        Assert.False(item.IsMarkedAsFood);
+        Assert.False(item.NeedsDecision);
+    }
+
+    [Fact]
     public void Correcting_the_quantity_of_a_non_food_line_keeps_it_non_food()
     {
         var item = new ClassifiedIngredientItemViewModel(Towels);

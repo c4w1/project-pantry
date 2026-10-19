@@ -78,7 +78,7 @@
                                         <TextBox Header="Pantry ingredient"
                                                  Style="{StaticResource PantryTextBoxStyle}"
                                                  Text="{x:Bind IngredientName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 IsEnabled="{x:Bind IsNameEditable}"
+                                                 IsEnabled="{x:Bind IsNameEditable, Mode=OneWay}"
                                                  PlaceholderText="Enter an ingredient" />
                                         <!-- The label carries the meaning; the warning colour only reinforces it. -->
                                         <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
@@ -108,12 +108,16 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="4" VerticalAlignment="Center"
-                                                Spacing="{StaticResource StackSpacingTight}"
-                                                Visibility="{x:Bind NeedsDecision, Mode=OneWay}">
+                                                Spacing="{StaticResource StackSpacingTight}">
                                         <Button Content="Confirm" Style="{StaticResource AccentButtonStyle}"
-                                                Command="{x:Bind ConfirmCommand}" HorizontalAlignment="Stretch" />
+                                                Command="{x:Bind ConfirmCommand}" HorizontalAlignment="Stretch"
+                                                Visibility="{x:Bind NeedsDecision, Mode=OneWay}" />
                                         <Button Content="Exclude" Style="{StaticResource PantrySubtleButtonStyle}"
-                                                Command="{x:Bind ExcludeCommand}" HorizontalAlignment="Stretch" />
+                                                Command="{x:Bind ExcludeCommand}" HorizontalAlignment="Stretch"
+                                                Visibility="{x:Bind NeedsDecision, Mode=OneWay}" />
+                                        <Button Content="This is food" Style="{StaticResource PantrySubtleButtonStyle}"
+                                                Command="{x:Bind MarkAsFoodCommand}" HorizontalAlignment="Stretch"
+                                                Visibility="{x:Bind CanMarkAsFood, Mode=OneWay}" />
                                     </StackPanel>
                                 </Grid>
                             </Border>

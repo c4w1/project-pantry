@@ -175,6 +175,25 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     [Fact]
+    public async Task Marking_a_non_food_row_as_food_blocks_continue_until_it_is_decided()
+    {
+        var viewModel = await LoadAsync(Cheddar, Soap);
+        Assert.True(viewModel.ContinueCommand.CanExecute(null));
+
+        viewModel.Items[1].MarkAsFoodCommand.Execute(null);
+        Assert.Equal(1, viewModel.ConfirmationCount);
+        Assert.False(viewModel.ContinueCommand.CanExecute(null));
+
+        viewModel.Items[1].IngredientName = "Dish Soap Nuts";
+        viewModel.Items[1].ConfirmCommand.Execute(null);
+        viewModel.ContinueCommand.Execute(null);
+
+        var entry = Assert.IsType<ClassifiedReceipt>(_navigation.LastParameter).Entries[1];
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, entry.Status);
+        Assert.Equal("Dish Soap Nuts", entry.IngredientName);
+    }
+
+    [Fact]
     public async Task Excluded_uncertain_rows_go_to_history_only()
     {
         var viewModel = await LoadAsync(Cheddar, Pepper);
