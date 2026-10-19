@@ -155,7 +155,16 @@ public sealed class IngredientAliasDictionary
 
         _descriptors = (descriptors ?? DefaultDescriptors).SelectMany(Tokenize).ToHashSet(StringComparer.Ordinal);
         _longestPhrase = _phrases.Keys.Select(key => key.Count(c => c == ' ') + 1).DefaultIfEmpty(0).Max();
+        IngredientNames = _phrases.Values
+            .Where(entry => !entry.IsNonFood)
+            .SelectMany(entry => entry.Ingredients)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
+
+    /// <summary>Every pantry ingredient the dictionary can produce, alphabetically; used for correction suggestions.</summary>
+    public IReadOnlyList<string> IngredientNames { get; }
 
     /// <summary>Every food phrase (not non-food, not ambiguous), for fuzzy matching of misread words.</summary>
     public IEnumerable<KeyValuePair<string, string>> FoodPhrases

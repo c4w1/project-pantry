@@ -21,16 +21,20 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
 {
     private readonly IReceiptIngredientParser _parser;
     private readonly INavigationService _navigation;
+    private readonly IIngredientSuggestionService _suggestions;
     private readonly ILogger<IngredientClassificationViewModel> _logger;
 
     private Guid _receiptId;
+    private IReadOnlyList<string>? _knownIngredients;
 
     public IngredientClassificationViewModel(
         IReceiptIngredientParser parser,
+        IIngredientSuggestionService suggestions,
         INavigationService navigation,
         ILogger<IngredientClassificationViewModel> logger)
     {
         _parser = parser;
+        _suggestions = suggestions;
         _navigation = navigation;
         _logger = logger;
 
@@ -105,8 +109,11 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             StatusMessage = "Matching receipt items to pantry ingredients…";
 
             var entries = await _parser.ParseAsync(ocrResult, cancellationToken);
+            var knownIngredients = await LoadKnownIngredientsAsync(cancellationToken);
+            var candidates = await LoadCandidatesAsync(entries, cancellationToken);
+
             foreach (var entry in entries)
-                Items.Add(new ClassifiedIngredientItemViewModel(entry));
+                Items.Add(new ClassifiedIngredientItemViewModel(entry, knownIngredients, candidates.GetValueOrDefault(entry.EntryId)));
 
             StatusMessage = entries.Count == 0
                 ? string.Empty
@@ -129,6 +136,45 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
         {
             IsBusy = false;
             HasLoaded = true;
+        }
+    }
+
+    // Suggestions only help with corrections, so a failure here is logged and the page still works.
+    private async Task<IReadOnlyList<string>> LoadKnownIngredientsAsync(CancellationToken cancellationToken)
+    {
+        if (_knownIngredients is not null)
+            return _knownIngredients;
+
+        try
+        {
+            return _knownIngredients = await _suggestions.GetKnownIngredientNamesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Ingredient name suggestions are unavailable for receipt {ReceiptId}", _receiptId);
+            return [];
+        }
+    }
+
+    private async Task<Dictionary<Guid, IReadOnlyList<string>>> LoadCandidatesAsync(
+        IReadOnlyList<ReceiptIngredientEntry> entries, CancellationToken cancellationToken)
+    {
+        var uncertain = entries.Where(entry => entry.Status == ReceiptIngredientStatus.Uncertain).ToList();
+        if (uncertain.Count == 0)
+            return [];
+
+        try
+        {
+            var candidates = await _suggestions.GetCandidatesAsync(
+                uncertain.Select(entry => entry.ReceiptDescription).ToList(), cancellationToken);
+            return uncertain
+                .Zip(candidates, (entry, names) => (entry.EntryId, names))
+                .ToDictionary(pair => pair.EntryId, pair => pair.names);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Ingredient candidates are unavailable for receipt {ReceiptId}", _receiptId);
+            return [];
         }
     }
 

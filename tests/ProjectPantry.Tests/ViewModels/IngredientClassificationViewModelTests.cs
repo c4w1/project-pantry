@@ -11,6 +11,7 @@ public sealed class IngredientClassificationViewModelTests
 {
     private readonly FakeParser _parser = new();
     private readonly FakeNavigationService _navigation = new();
+    private readonly FakeSuggestionService _suggestions = new();
 
     private static readonly ReceiptIngredientEntry Cheddar = new(Guid.NewGuid(), "KRFT SHRD CHDR",
         ReceiptIngredientStatus.Classified, "Cheddar Cheese", "Cheddar Cheese", 8m, MeasurementUnit.Ounce,
@@ -325,11 +326,19 @@ public sealed class IngredientClassificationViewModelTests
     [Fact]
     public async Task Works_end_to_end_with_the_real_parser_on_a_fixture()
     {
-        var parser = new ReceiptIngredientParser(new RuleBasedIngredientClassifier(), NullLogger<ReceiptIngredientParser>.Instance);
-        var viewModel = new IngredientClassificationViewModel(parser, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+        var classifier = new RuleBasedIngredientClassifier();
+        var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
+        var suggestions = new IngredientSuggestionService(new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(),
+            classifier, NullLogger<IngredientSuggestionService>.Instance);
+        var viewModel = new IngredientClassificationViewModel(parser, suggestions, _navigation,
+            NullLogger<IngredientClassificationViewModel>.Instance);
 
         await viewModel.LoadCommand.ExecuteAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.NoisyAldi));
         Assert.Equal(3, viewModel.ConfirmationCount);   // misread MILK, unknown product, ambiguous PEPPER
+
+        var pepper = viewModel.Items.Single(item => item.ReceiptDescription == "PEPPER");
+        Assert.Equal(["Bell Peppers", "Black Pepper"], pepper.Candidates.Select(candidate => candidate.Name));
+        pepper.Candidates[1].PickCommand.Execute(null);
 
         viewModel.ConfirmAllSuggestionsCommand.Execute(null);
         viewModel.ContinueCommand.Execute(null);
@@ -337,6 +346,47 @@ public sealed class IngredientClassificationViewModelTests
         var handoff = Assert.IsType<ClassifiedReceipt>(_navigation.LastParameter);
         Assert.Empty(ReceiptContractValidation.ValidateImportRequest(
             new ReceiptInventoryImportRequest(Guid.NewGuid(), handoff.ReceiptId, handoff.Entries)));
+        Assert.Contains(handoff.Entries, entry => entry is { ReceiptDescription: "PEPPER", IngredientName: "Black Pepper" });
+    }
+
+    [Fact]
+    public async Task Rows_get_known_names_and_uncertain_rows_get_their_candidates()
+    {
+        _suggestions.Names = ["Sharp Cheddar", "Bell Peppers", "Black Pepper"];
+        _suggestions.Candidates = ["Bell Peppers", "Black Pepper"];
+
+        var viewModel = await LoadAsync(Cheddar, Pepper, Mystery);
+
+        Assert.Equal(["PEPPER"], _suggestions.CandidateRequests);   // only uncertain rows are asked about
+        Assert.Equal(["Bell Peppers", "Black Pepper"], viewModel.Items[1].Candidates.Select(candidate => candidate.Name));
+        Assert.Empty(viewModel.Items[0].Candidates);
+
+        viewModel.Items[0].IngredientName = "sharp";
+        Assert.Equal(["Sharp Cheddar"], viewModel.Items[0].NameSuggestions);
+    }
+
+    [Fact]
+    public async Task Known_names_are_loaded_once_per_page()
+    {
+        _parser.Entries = [Cheddar];
+        var viewModel = CreateViewModel();
+
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Equal(1, _suggestions.NameLoads);
+    }
+
+    [Fact]
+    public async Task Classification_still_works_when_suggestions_fail()
+    {
+        _suggestions.Throw = new InvalidOperationException("database locked");
+
+        var viewModel = await LoadAsync(Cheddar, Pepper);
+
+        Assert.False(viewModel.HasError);
+        Assert.Equal(2, viewModel.Items.Count);
+        Assert.Empty(viewModel.Items[1].Candidates);
     }
 
     private async Task<IngredientClassificationViewModel> LoadAsync(params ReceiptIngredientEntry[] entries)
@@ -348,7 +398,32 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     private IngredientClassificationViewModel CreateViewModel()
-        => new(_parser, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+        => new(_parser, _suggestions, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+
+    private sealed class FakeSuggestionService : IIngredientSuggestionService
+    {
+        public IReadOnlyList<string> Names { get; set; } = [];
+        public IReadOnlyList<string> Candidates { get; set; } = [];
+        public Exception? Throw { get; set; }
+        public int NameLoads { get; private set; }
+        public List<string> CandidateRequests { get; } = [];
+
+        public Task<IReadOnlyList<string>> GetKnownIngredientNamesAsync(CancellationToken cancellationToken = default)
+        {
+            NameLoads++;
+            if (Throw is not null) throw Throw;
+            return Task.FromResult(Names);
+        }
+
+        public Task<IReadOnlyList<IReadOnlyList<string>>> GetCandidatesAsync(
+            IReadOnlyList<string> receiptDescriptions, CancellationToken cancellationToken = default)
+        {
+            if (Throw is not null) throw Throw;
+            CandidateRequests.AddRange(receiptDescriptions);
+            IReadOnlyList<IReadOnlyList<string>> result = receiptDescriptions.Select(_ => Candidates).ToList();
+            return Task.FromResult(result);
+        }
+    }
 
     private static ReceiptOcrResult Ocr() => new(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "KRFT SHRD CHDR 2.98");
 

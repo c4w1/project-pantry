@@ -75,11 +75,31 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="2" Spacing="{StaticResource StackSpacingTight}">
-                                        <TextBox Header="Pantry ingredient"
-                                                 Style="{StaticResource PantryTextBoxStyle}"
-                                                 Text="{x:Bind IngredientName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 IsEnabled="{x:Bind IsNameEditable, Mode=OneWay}"
-                                                 PlaceholderText="Enter an ingredient" />
+                                        <!-- Picking a suggestion fills Text, which flows back through the TwoWay binding. -->
+                                        <AutoSuggestBox Header="Pantry ingredient"
+                                                        Text="{x:Bind IngredientName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        ItemsSource="{x:Bind NameSuggestions, Mode=OneWay}"
+                                                        IsEnabled="{x:Bind IsNameEditable, Mode=OneWay}"
+                                                        PlaceholderText="Enter an ingredient"
+                                                        AutomationProperties.Name="Pantry ingredient" />
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}"
+                                                    Visibility="{x:Bind ShowCandidates, Mode=OneWay}">
+                                            <TextBlock Text="Did you mean:" Style="{StaticResource PantryCaptionStyle}"
+                                                       VerticalAlignment="Center" />
+                                            <ItemsControl ItemsSource="{x:Bind Candidates}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:IngredientCandidate">
+                                                        <Button Content="{x:Bind Name}" Command="{x:Bind PickCommand}"
+                                                                Style="{StaticResource PantrySubtleButtonStyle}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
                                         <!-- The label carries the meaning; the warning colour only reinforces it. -->
                                         <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
                                                    Style="{StaticResource PantryBodyWarningStyle}" TextWrapping="Wrap"

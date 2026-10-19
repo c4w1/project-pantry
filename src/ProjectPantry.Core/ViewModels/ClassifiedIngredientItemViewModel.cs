@@ -13,6 +13,12 @@ public sealed record UnitOption(MeasurementUnit? Unit, string Label)
     public override string ToString() => Label;
 }
 
+/// <summary>One ingredient an ambiguous line could mean, with the command that picks it.</summary>
+public sealed record IngredientCandidate(string Name, IRelayCommand PickCommand)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>
 /// UI-08. One classified receipt line. Uncertain and Unresolved lines need a decision (ING-08):
 /// Confirm keeps the shown ingredient name (editable first) and selects it; Exclude leaves it out of
@@ -27,12 +33,26 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
         .. Enum.GetValues<MeasurementUnit>().Select(unit => new UnitOption(unit, Regex.Replace(unit.ToString(), "(?<=[a-z])(?=[A-Z])", " ")))
     ];
 
-    private readonly ReceiptIngredientEntry _entry;
+    public const int MaxNameSuggestions = 8;
 
-    public ClassifiedIngredientItemViewModel(ReceiptIngredientEntry entry)
+    private readonly ReceiptIngredientEntry _entry;
+    private readonly IReadOnlyList<string> _knownIngredients;
+
+    /// <param name="knownIngredients">Names offered while the user types (pantry names first).</param>
+    /// <param name="candidates">For an ambiguous line, every ingredient it could mean.</param>
+    public ClassifiedIngredientItemViewModel(
+        ReceiptIngredientEntry entry,
+        IReadOnlyList<string>? knownIngredients = null,
+        IReadOnlyList<string>? candidates = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         _entry = entry;
+        _knownIngredients = knownIngredients ?? [];
+        Candidates = (candidates ?? [])
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => new IngredientCandidate(name, new RelayCommand(() => IngredientName = name)))
+            .ToList();
         IngredientName = entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty;
         IncludeInInventory = entry.IncludeInInventory;
         QuantityValue = entry.Quantity is { } quantity ? (double)quantity : double.NaN;
@@ -59,6 +79,7 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CanMarkAsFood))]
     [NotifyPropertyChangedFor(nameof(RequiresConfirmation))]
     [NotifyPropertyChangedFor(nameof(NeedsDecision))]
+    [NotifyPropertyChangedFor(nameof(ShowCandidates))]
     [NotifyPropertyChangedFor(nameof(HasNoPendingDecision))]
     [NotifyPropertyChangedFor(nameof(CanEditInclusion))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -73,6 +94,30 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasName))]
     [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))]
     public partial string IngredientName { get; set; }
+
+    /// <summary>Known names matching what's typed: names starting with it first, then names containing it.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> NameSuggestions { get; private set; } = [];
+
+    public IReadOnlyList<IngredientCandidate> Candidates { get; }
+
+    /// <summary>Show "Did you mean" choices only while the line still needs a decision.</summary>
+    public bool ShowCandidates => Candidates.Count > 0 && NeedsDecision;
+
+    partial void OnIngredientNameChanged(string value)
+    {
+        var query = value?.Trim() ?? string.Empty;
+        NameSuggestions = query.Length == 0
+            ? []
+            : _knownIngredients
+                .Where(name => !name.Equals(query, StringComparison.OrdinalIgnoreCase))
+                .Select(name => (Name: name, Position: name.IndexOf(query, StringComparison.OrdinalIgnoreCase)))
+                .Where(match => match.Position >= 0)
+                .OrderBy(match => match.Position == 0 ? 0 : 1)
+                .Select(match => match.Name)
+                .Take(MaxNameSuggestions)
+                .ToList();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -118,6 +163,7 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsDecision))]
+    [NotifyPropertyChangedFor(nameof(ShowCandidates))]
     [NotifyPropertyChangedFor(nameof(HasNoPendingDecision))]
     [NotifyPropertyChangedFor(nameof(CanEditInclusion))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -125,6 +171,7 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsDecision))]
+    [NotifyPropertyChangedFor(nameof(ShowCandidates))]
     [NotifyPropertyChangedFor(nameof(HasNoPendingDecision))]
     [NotifyPropertyChangedFor(nameof(CanEditInclusion))]
     [NotifyPropertyChangedFor(nameof(StatusText))]

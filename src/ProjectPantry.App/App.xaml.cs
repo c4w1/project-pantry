@@ -65,6 +65,7 @@ public partial class App : Application
         services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
         services.AddSingleton<IIngredientClassifier, RuleBasedIngredientClassifier>();   // ING-06: swap for an AI classifier here
         services.AddSingleton<IReceiptIngredientParser, ReceiptIngredientParser>();      // ING-05
+        services.AddSingleton<IIngredientSuggestionService, IngredientSuggestionService>();   // UI-08
 
         // DB-02 / DB-06. One factory, one database, for the life of the process.
         //

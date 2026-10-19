@@ -135,6 +135,18 @@ public sealed class IngredientAliasDictionaryTests
     }
 
     [Fact]
+    public void IngredientNames_lists_every_food_ingredient_once_alphabetically()
+    {
+        var names = _dictionary.IngredientNames;
+
+        Assert.Contains("Cheddar Cheese", names);
+        Assert.Contains("Black Pepper", names);       // also an ambiguous-term candidate
+        Assert.Contains("Butternut Squash", names);   // only an ambiguous-term candidate
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(names.Order(StringComparer.OrdinalIgnoreCase), names);
+    }
+
+    [Fact]
     public void Constructor_rejects_invalid_tables()
     {
         Assert.Throws<ArgumentException>(() => new IngredientAliasDictionary(new Dictionary<string, string> { ["123"] = "Milk" }));

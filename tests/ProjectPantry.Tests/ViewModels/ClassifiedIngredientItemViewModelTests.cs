@@ -132,6 +132,70 @@ public sealed class ClassifiedIngredientItemViewModelTests
         Assert.Equal(MeasurementUnit.Count, entry.Unit);
     }
 
+    private static readonly string[] Known =
+        ["Cheddar Cheese", "Sharp Cheddar", "Bell Peppers", "Black Pepper", "Red Peppers", "Pepper Jack Cheese",
+         "Peppermint", "Green Peppers", "Jalapeno Peppers", "Sweet Peppers", "Ghost Peppers", "Banana Peppers", "Milk"];
+
+    [Fact]
+    public void Typing_suggests_known_names_starting_with_the_text_first()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Pepper, Known);
+
+        item.IngredientName = "pepp";
+
+        Assert.Equal(ClassifiedIngredientItemViewModel.MaxNameSuggestions, item.NameSuggestions.Count);
+        Assert.Equal(["Pepper Jack Cheese", "Peppermint"], item.NameSuggestions.Take(2));
+        Assert.All(item.NameSuggestions, name => Assert.Contains("pepp", name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Suggestions_leave_out_the_name_already_typed_and_clear_for_empty_text()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Cheddar, Known);
+
+        item.IngredientName = "cheddar cheese";
+        Assert.DoesNotContain("Cheddar Cheese", item.NameSuggestions);
+
+        item.IngredientName = "chedd";
+        Assert.Equal(["Cheddar Cheese", "Sharp Cheddar"], item.NameSuggestions);
+
+        item.IngredientName = " ";
+        Assert.Empty(item.NameSuggestions);
+    }
+
+    [Fact]
+    public void Without_known_names_there_are_no_suggestions()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Pepper);
+
+        item.IngredientName = "pep";
+
+        Assert.Empty(item.NameSuggestions);
+    }
+
+    [Fact]
+    public void Picking_a_candidate_fills_the_name_and_the_choices_hide_once_decided()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Pepper, Known, ["Bell Peppers", "Black Pepper", "black pepper", " "]);
+
+        Assert.Equal(["Bell Peppers", "Black Pepper"], item.Candidates.Select(candidate => candidate.Name));
+        Assert.True(item.ShowCandidates);
+
+        item.Candidates[1].PickCommand.Execute(null);
+        Assert.Equal("Black Pepper", item.IngredientName);
+        Assert.True(item.NeedsDecision);   // picking is a correction, not yet a confirmation
+
+        item.ConfirmCommand.Execute(null);
+        Assert.False(item.ShowCandidates);
+        Assert.Equal("Black Pepper", item.ToEntry().IngredientName);
+    }
+
+    [Fact]
+    public void Lines_without_candidates_show_no_choices()
+    {
+        Assert.False(new ClassifiedIngredientItemViewModel(Pepper, Known).ShowCandidates);
+    }
+
     [Fact]
     public void Non_food_lines_offer_this_is_food_and_nothing_else_does()
     {
