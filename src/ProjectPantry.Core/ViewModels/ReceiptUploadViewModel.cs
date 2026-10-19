@@ -28,6 +28,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     private readonly IReceiptOcrProcessor _ocr;
     private readonly IReceiptStorageService _storage;
+    private readonly INavigationService _navigation;
     private readonly ILogger<ReceiptUploadViewModel> _logger;
 
     private Guid _receiptId;
@@ -35,12 +36,18 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     private Guid? _reviewReceiptId;
     private ReceiptOcrStatus _reviewStatus;
 
-    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, ILogger<ReceiptUploadViewModel> logger)
+    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, INavigationService navigation,
+        ILogger<ReceiptUploadViewModel> logger)
     {
         _ocr = ocr;
         _storage = storage;
+        _navigation = navigation;
         _logger = logger;
         ReviewedLines.CollectionChanged += OnReviewedLinesChanged;
+        SubmitCommand.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IAsyncRelayCommand.IsRunning)) ClassifyIngredientsCommand.NotifyCanExecuteChanged();
+        };
     }
 
     public ObservableCollection<ReceiptOcrLineViewModel> ReviewedLines { get; } = [];
@@ -253,6 +260,19 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         if (line is not null) ReviewedLines.Remove(line);
     }
 
+    private bool CanClassifyIngredients() => !SubmitCommand.IsRunning
+        && ReviewedOcrResult is { } result && ReceiptContractValidation.ValidateOcr(result).Count == 0;
+
+    /// <summary>Handoff to ingredient classification (UI-08) with the user-reviewed lines.</summary>
+    [RelayCommand(CanExecute = nameof(CanClassifyIngredients))]
+    private void ClassifyIngredients()
+    {
+        if (ReviewedOcrResult is not { } result) return;
+        _logger.LogInformation("Receipt {ReceiptId} sent to ingredient classification ({LineCount} lines)",
+            result.ReceiptId, result.Lines?.Count ?? 0);
+        _navigation.NavigateTo<IngredientClassificationViewModel>(result);
+    }
+
     private void PopulateReview(ReceiptOcrResult result)
     {
         ClearReview();
@@ -294,6 +314,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasLowConfidence));
         OnPropertyChanged(nameof(ReviewedRawText));
         OnPropertyChanged(nameof(ReviewedOcrResult));
+        ClassifyIngredientsCommand.NotifyCanExecuteChanged();
     }
 
     private static string? ReadSignature(string path)

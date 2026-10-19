@@ -77,7 +77,8 @@
         </ListView>
         <StackPanel Orientation="Horizontal" Spacing="12">
           <Button Content="Add line" Command="{x:Bind ViewModel.AddReviewedLineCommand}"/>
-          <TextBlock Text="Your edits are the raw-text handoff for ingredient classification." VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap"/>
+          <Button Content="Classify ingredients" Style="{StaticResource AccentButtonStyle}"
+                  Command="{x:Bind ViewModel.ClassifyIngredientsCommand}"/>
         </StackPanel>
       </StackPanel>
 

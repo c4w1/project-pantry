@@ -20,6 +20,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
 
     private readonly string _dir;
     private readonly FakeReceiptOcrProcessor _ocr = new();
+    private readonly FakeNavigationService _navigation = new();
     private readonly ReceiptStorageService _storage;
     private readonly ReceiptUploadViewModel _vm;
 
@@ -28,7 +29,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         _dir = Path.Combine(Path.GetTempPath(), "pantry-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _storage = new ReceiptStorageService(Path.Combine(_dir, "stored"));
-        _vm = new ReceiptUploadViewModel(_ocr, _storage, NullLogger<ReceiptUploadViewModel>.Instance);
+        _vm = new ReceiptUploadViewModel(_ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
     }
 
     public void Dispose()
@@ -615,7 +616,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     {
         var blocker = Path.Combine(_dir, "not-a-folder");
         File.WriteAllText(blocker, "x");                      // storage root that is a file => save throws
-        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         await vm.SubmitCommand.ExecuteAsync(null);
@@ -623,5 +624,108 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         Assert.True(vm.HasError);
         Assert.Contains("save a copy", vm.ErrorMessage);
         Assert.Null(_ocr.LastInput);
+    }
+
+    // ---------------------------------------------------------------- handoff to classification (UI-08)
+
+    private void RespondWithLines(params string[] lines)
+        => _ocr.Respond = input => new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, string.Join('\n', lines),
+            lines.Select((text, i) => new ReceiptOcrLine(i + 1, text, 0.95m)).ToList(), 0.95m);
+
+    [Fact]
+    public void ClassifyIngredients_IsDisabled_BeforeAScan()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ClassifyIngredients_NavigatesToClassification_WithTheEditedLines()
+    {
+        RespondWithLines("WALMART", "KRFT SHRD CHDR 2.98 N", "GV WHL MLK 3.48 N");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+
+        _vm.ReviewedLines[1].Text = "KRFT SHRD CHDR 8OZ 2.98 N";
+        _vm.RemoveReviewedLineCommand.Execute(_vm.ReviewedLines[2]);
+        Assert.True(_vm.ClassifyIngredientsCommand.CanExecute(null));
+        _vm.ClassifyIngredientsCommand.Execute(null);
+
+        Assert.Equal(typeof(IngredientClassificationViewModel), _navigation.LastTarget);
+        var sent = Assert.IsType<ReceiptOcrResult>(_navigation.LastParameter);
+        Assert.Equal(_ocr.LastInput!.ReceiptId, sent.ReceiptId);
+        Assert.Equal(["WALMART", "KRFT SHRD CHDR 8OZ 2.98 N"], sent.Lines!.Select(line => line.Text));
+        Assert.Empty(ReceiptContractValidation.ValidateOcr(sent));
+    }
+
+    [Fact]
+    public async Task ClassifyIngredients_IsDisabled_AfterAFailedScan()
+    {
+        _ocr.Respond = i => new ReceiptOcrResult(i.ReceiptId, ReceiptOcrStatus.Failed, "", ErrorCode: "X");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ClassifyIngredients_IsDisabled_WhenEveryLineIsRemoved()
+    {
+        RespondWithLines("MILK 3.48");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        var raised = false;
+        _vm.ClassifyIngredientsCommand.CanExecuteChanged += (_, _) => raised = true;
+
+        _vm.RemoveReviewedLineCommand.Execute(_vm.ReviewedLines[0]);
+
+        Assert.True(raised);
+        Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ClassifyIngredients_IsDisabled_WhileAScanIsRunning_AndAfterChoosingAnotherFile()
+    {
+        RespondWithLines("MILK 3.48");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+
+        bool? canClassifyDuringScan = null;
+        _ocr.Respond = input =>
+        {
+            canClassifyDuringScan = _vm.ClassifyIngredientsCommand.CanExecute(null);
+            return new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, "MILK 3.48", [new ReceiptOcrLine(1, "MILK 3.48")]);
+        };
+        await SubmitAsync();
+        Assert.False(canClassifyDuringScan);
+        Assert.True(_vm.ClassifyIngredientsCommand.CanExecute(null));
+
+        _vm.SetReceiptFile(CreateFile("another.jpg"));
+        Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public Type? LastTarget { get; private set; }
+        public object? LastParameter { get; private set; }
+
+        public bool CanGoBack => false;
+        public Type? CurrentViewModelType => LastTarget;
+        public event EventHandler<Type>? Navigated;
+
+        public bool NavigateTo<TViewModel>(object? parameter = null) where TViewModel : class
+            => NavigateTo(typeof(TViewModel), parameter);
+
+        public bool NavigateTo(Type viewModelType, object? parameter = null)
+        {
+            LastTarget = viewModelType;
+            LastParameter = parameter;
+            Navigated?.Invoke(this, viewModelType);
+            return true;
+        }
+
+        public bool GoBack() => false;
     }
 }
