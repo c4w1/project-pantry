@@ -95,40 +95,32 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
         modelBuilder.Entity<PurchaseHistoryEntity>(e =>
         {
-            e.ToTable("PurchaseHistory");
-
-            e.HasKey(x => x.Id);
-
-            e.Property(x => x.ReceiptDescription)
-                .IsRequired();
-
-            e.Property(x => x.IngredientName)
-                .HasMaxLength(100)
-                .UseCollation("NOCASE");
-
-            e.Property(x => x.ClassificationStatus)
-                .HasConversion<string>()
-                .HasMaxLength(30);
-
-            e.Property(x => x.ProductIdentifier)
-                .HasMaxLength(200);
-
-            e.Property(x => x.Unit)
-                .HasConversion<string>()
-                .HasMaxLength(20);
-
-            e.Property(x => x.RetailerName)
-                .HasMaxLength(100);
-
-            e.HasIndex(x => new
+            e.ToTable("PurchaseHistory", t =>
             {
-                x.ImportId,
-                x.EntryId
-            })
-            .IsUnique();
-
+                t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Positive", "\"Quantity\" IS NULL OR \"Quantity\" > 0");
+                t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Unit_Pair", "(\"Quantity\" IS NULL AND \"Unit\" IS NULL) OR (\"Quantity\" IS NOT NULL AND \"Unit\" IS NOT NULL)");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReceiptDescription).IsRequired();
+            e.Property(x => x.IngredientName).HasMaxLength(100).UseCollation("NOCASE");
+            e.Property(x => x.ClassificationStatus).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.ProductIdentifier).HasMaxLength(200);
+            e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RetailerName).HasMaxLength(100);
+            e.HasIndex(x => new { x.ImportId, x.EntryId }).IsUnique();
             e.HasIndex(x => x.ReceiptId);
             e.HasIndex(x => x.PurchaseDate);
+            e.HasIndex(x => x.IngredientId);
+            e.HasIndex(x => x.InventoryItemId);
+            e.HasIndex(x => new { x.ReceiptId, x.ImportId, x.OcrLineSequenceNumber });
+            e.HasOne(x => x.Ingredient)
+                .WithMany()
+                .HasForeignKey(x => x.IngredientId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.InventoryItem)
+                .WithMany()
+                .HasForeignKey(x => x.InventoryItemId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<ReceiptImportLedgerEntity>(e =>

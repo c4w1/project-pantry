@@ -32,4 +32,14 @@ public sealed class PurchaseHistoryEntity
     public DateOnly? PurchaseDate { get; set; }
 
     public string? RetailerName { get; set; }
+
+    public int? IngredientId { get; set; }
+
+    public IngredientEntity? Ingredient { get; set; }
+
+    public int? InventoryItemId { get; set; }
+
+    public InventoryItemEntity? InventoryItem { get; set; }
+
+    public int? OcrLineSequenceNumber { get; set; }
 }

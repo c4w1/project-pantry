@@ -124,10 +124,19 @@ namespace ProjectPantry.Core.Data.Migrations
                     b.Property<Guid>("ImportId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("IngredientId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("IngredientName")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
+
+                    b.Property<int?>("InventoryItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OcrLineSequenceNumber")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ProductIdentifier")
                         .HasMaxLength(200)
@@ -158,12 +167,23 @@ namespace ProjectPantry.Core.Data.Migrations
 
                     b.HasIndex("PurchaseDate");
 
+                    b.HasIndex("IngredientId");
+
+                    b.HasIndex("InventoryItemId");
+
                     b.HasIndex("ReceiptId");
 
                     b.HasIndex("ImportId", "EntryId")
                         .IsUnique();
 
-                    b.ToTable("PurchaseHistory", (string)null);
+                    b.HasIndex("ReceiptId", "ImportId", "OcrLineSequenceNumber");
+
+                    b.ToTable("PurchaseHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Positive", "\"Quantity\" IS NULL OR \"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Unit_Pair", "(\"Quantity\" IS NULL AND \"Unit\" IS NULL) OR (\"Quantity\" IS NOT NULL AND \"Unit\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.ReceiptImportLedgerEntity", b =>
@@ -214,6 +234,23 @@ namespace ProjectPantry.Core.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Ingredient");
+                });
+
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.PurchaseHistoryEntity", b =>
+                {
+                    b.HasOne("ProjectPantry.Core.Data.Entities.IngredientEntity", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ProjectPantry.Core.Data.Entities.InventoryItemEntity", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("InventoryItem");
                 });
 
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.IngredientEntity", b =>

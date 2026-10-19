@@ -1,0 +1,64 @@
+<Page x:Class="ProjectPantry.App.Views.ReceiptUploadPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      AllowDrop="True" Background="Transparent"
+      DragEnter="Page_DragEnter" DragOver="Page_DragOver"
+      DragLeave="Page_DragLeave" Drop="Page_Drop">
+  <ScrollViewer>
+    <StackPanel Spacing="20" Padding="32" MaxWidth="720" HorizontalAlignment="Left">
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="Upload a grocery receipt" Style="{StaticResource TitleTextBlockStyle}"/>
+        <TextBlock Text="We'll read the items and let you review them before anything is added to your pantry."
+                   TextWrapping="Wrap" Opacity="0.7"/>
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="1. Take a clear, well-lit photo or screenshot of your receipt."/>
+        <TextBlock Text="2. Drag it into the box below, or click Browse."/>
+        <TextBlock Text="3. Check the preview, then press Scan receipt."/>
+        <TextBlock Text="Supported: JPG, PNG, WebP, up to 5 MB." Opacity="0.7"/>
+      </StackPanel>
+
+      <Border x:Name="DropZone" MinHeight="240" Padding="16"
+              BorderThickness="2" CornerRadius="8"
+              BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+              AutomationProperties.Name="Receipt drop zone">
+        <Grid>
+          <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
+            <FontIcon Glyph="&#xE898;" FontSize="40" HorizontalAlignment="Center"/>
+            <TextBlock Text="Drop a receipt image here" HorizontalAlignment="Center"/>
+            <Button Content="Browse…" Click="Browse_Click" HorizontalAlignment="Center"/>
+          </StackPanel>
+
+          <Image x:Name="Preview" Stretch="Uniform" MaxHeight="360"
+                 AutomationProperties.Name="Receipt preview"
+                 Visibility="{x:Bind ViewModel.HasFile, Mode=OneWay}"/>
+        </Grid>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="12"
+                  Visibility="{x:Bind ViewModel.HasFile, Mode=OneWay}">
+        <TextBlock Text="{x:Bind ViewModel.FileName, Mode=OneWay}" VerticalAlignment="Center"/>
+        <TextBlock Text="{x:Bind ViewModel.FileSizeText, Mode=OneWay}" Opacity="0.7" VerticalAlignment="Center"/>
+        <Button Content="Replace" Click="Browse_Click"/>
+        <Button Content="Remove" Click="Remove_Click"/>
+      </StackPanel>
+
+      <InfoBar Severity="Error" IsClosable="False"
+               IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+               Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"/>
+
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Content="Scan receipt" Style="{StaticResource AccentButtonStyle}"
+                Command="{x:Bind ViewModel.SubmitCommand}"/>
+        <Button Content="Cancel" Command="{x:Bind ViewModel.SubmitCancelCommand}"
+                Visibility="{x:Bind ViewModel.SubmitCommand.IsRunning, Mode=OneWay}"/>
+        <ProgressRing Width="20" Height="20"
+                      IsActive="{x:Bind ViewModel.SubmitCommand.IsRunning, Mode=OneWay}"/>
+        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" VerticalAlignment="Center"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

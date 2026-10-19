@@ -1,0 +1,626 @@
+// tests/ProjectPantry.Tests/ViewModels/ReceiptUploadViewModelTests.cs
+using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.ViewModels;
+using ProjectPantry.Core.Services;
+using Xunit;
+
+namespace ProjectPantry.Tests.ViewModels;
+
+/// <summary>
+/// REC-01 tests. The ViewModel is constructed directly with a fake IReceiptOcrProcessor
+/// (never through the DI container). Files live in a per-test temp folder, never in
+/// %LOCALAPPDATA%. Image bytes are irrelevant because the fake never decodes them.
+/// </summary>
+public sealed class ReceiptUploadViewModelTests : IDisposable
+{
+    private static readonly byte[] JpegHeader = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0];
+    private static readonly byte[] PngHeader  = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    private static readonly byte[] WebpHeader = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
+
+    private readonly string _dir;
+    private readonly FakeReceiptOcrProcessor _ocr = new();
+    private readonly ReceiptStorageService _storage;
+    private readonly ReceiptUploadViewModel _vm;
+
+    public ReceiptUploadViewModelTests()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "pantry-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        _storage = new ReceiptStorageService(Path.Combine(_dir, "stored"));
+        _vm = new ReceiptUploadViewModel(_ocr, _storage);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (IOException) { /* best-effort cleanup */ }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private string CreateFile(string name, long length = 16, byte[]? header = null)
+    {
+        header ??= Path.GetExtension(name).ToLowerInvariant() switch
+        {
+            ".png"  => PngHeader,
+            ".webp" => WebpHeader,
+            _       => JpegHeader,
+        };
+        var path = Path.Combine(_dir, name);
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
+        fs.Write(header);
+        fs.SetLength(Math.Max(length, header.Length));
+        return path;
+    }
+
+    private async Task SubmitAsync() => await _vm.SubmitCommand.ExecuteAsync(null);
+
+    // ---------------------------------------------------------------- initial state
+
+    [Fact]
+    public void InitialState_HasNoSelection_AndCannotSubmit()
+    {
+        Assert.Null(_vm.SelectedFilePath);
+        Assert.Equal("No receipt selected", _vm.FileName);
+        Assert.False(_vm.HasError);
+        Assert.Equal(string.Empty, _vm.Status);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    // ---------------------------------------------------------------- file selection
+
+    [Fact]
+    public void SetReceiptFile_ValidJpg_AcceptsAndEnablesSubmit()
+    {
+        var path = CreateFile("receipt.jpg");
+
+        var accepted = _vm.SetReceiptFile(path);
+
+        Assert.True(accepted);
+        Assert.Equal(path, _vm.SelectedFilePath);
+        Assert.Equal("receipt.jpg", _vm.FileName);
+        Assert.False(_vm.HasError);
+        Assert.True(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData("receipt.txt")]
+    [InlineData("receipt.pdf")]
+    [InlineData("receipt.gif")]
+    [InlineData("receipt")]
+    public void SetReceiptFile_UnsupportedExtension_IsRejected(string fileName)
+    {
+        var path = CreateFile(fileName);
+
+        var accepted = _vm.SetReceiptFile(path);
+
+        Assert.False(accepted);
+        Assert.True(_vm.HasError);
+        Assert.Contains("JPG, PNG, or WebP", _vm.ErrorMessage);
+        Assert.Null(_vm.SelectedFilePath);
+        Assert.Equal("No receipt selected", _vm.FileName);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SetReceiptFile_MissingFile_IsRejected()
+    {
+        var path = Path.Combine(_dir, "does-not-exist.jpg");
+
+        var accepted = _vm.SetReceiptFile(path);
+
+        Assert.False(accepted);
+        Assert.True(_vm.HasError);
+        Assert.Contains("couldn't be found", _vm.ErrorMessage);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SetReceiptFile_OverSizeLimit_IsRejected()
+    {
+        var path = CreateFile("huge.jpg", ReceiptUploadViewModel.MaxBytes + 1);
+
+        var accepted = _vm.SetReceiptFile(path);
+
+        Assert.False(accepted);
+        Assert.True(_vm.HasError);
+        Assert.Contains("5 MB", _vm.ErrorMessage);
+        Assert.Null(_vm.SelectedFilePath);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SetReceiptFile_ExactlyAtSizeLimit_IsAccepted()
+    {
+        var path = CreateFile("edge.jpg", ReceiptUploadViewModel.MaxBytes);
+
+        Assert.True(_vm.SetReceiptFile(path));
+        Assert.False(_vm.HasError);
+    }
+
+    [Fact]
+    public void SetReceiptFile_RejectionAfterAcceptance_ClearsThePreviousSelection()
+    {
+        Assert.True(_vm.SetReceiptFile(CreateFile("good.jpg")));
+        Assert.True(_vm.SubmitCommand.CanExecute(null));
+
+        Assert.False(_vm.SetReceiptFile(CreateFile("bad.txt")));
+
+        Assert.Null(_vm.SelectedFilePath);
+        Assert.Equal("No receipt selected", _vm.FileName);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SetReceiptFile_ValidFileAfterRejection_ClearsTheError()
+    {
+        _vm.SetReceiptFile(CreateFile("bad.txt"));
+        Assert.True(_vm.HasError);
+
+        _vm.SetReceiptFile(CreateFile("good.png"));
+
+        Assert.False(_vm.HasError);
+        Assert.Equal(string.Empty, _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public void ErrorMessageChange_RaisesPropertyChangedForHasError()
+    {
+        var raised = new List<string?>();
+        _vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        _vm.SetReceiptFile(CreateFile("bad.txt"));
+
+        Assert.Contains(nameof(ReceiptUploadViewModel.HasError), raised);
+    }
+
+    [Fact]
+    public void SetReceiptFile_TextFileRenamedToJpg_IsRejected()
+    {
+        var path = CreateFile("fake.jpg", header: "just some text"u8.ToArray());
+
+        Assert.False(_vm.SetReceiptFile(path));
+        Assert.True(_vm.HasError);
+        Assert.Contains("isn't a valid", _vm.ErrorMessage);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Submit_PngContentWithJpgExtension_IsSentAsPng()
+    {
+        _vm.SetReceiptFile(CreateFile("actually-png.jpg", header: PngHeader));
+
+        await SubmitAsync();
+
+        Assert.Equal("image/png", _ocr.LastInput!.ContentType);
+    }
+
+    [Fact]
+    public void SetReceiptFile_EmptyFile_IsRejected()
+    {
+        var path = Path.Combine(_dir, "empty.png");
+        File.WriteAllBytes(path, []);
+
+        Assert.False(_vm.SetReceiptFile(path));
+        Assert.True(_vm.HasError);
+    }
+
+    // ---------------------------------------------------------------- what OCR receives (INT-01 input)
+
+    [Theory]
+    [InlineData("receipt.jpg", "image/jpeg")]
+    [InlineData("receipt.jpeg", "image/jpeg")]
+    [InlineData("receipt.PNG", "image/png")]
+    [InlineData("receipt.webp", "image/webp")]
+    public async Task Submit_MapsExtensionToContentType(string fileName, string expectedContentType)
+    {
+        _vm.SetReceiptFile(CreateFile(fileName));
+
+        await SubmitAsync();
+
+        Assert.NotNull(_ocr.LastInput);
+        Assert.Equal(expectedContentType, _ocr.LastInput!.ContentType);
+    }
+
+    [Fact]
+    public async Task Submit_SendsOnlyTheFileName_NeverTheFullPath()
+    {
+        var path = CreateFile("walmart-oct12.jpg");
+        _vm.SetReceiptFile(path);
+
+        await SubmitAsync();
+
+        Assert.Equal("walmart-oct12.jpg", _ocr.LastInput!.FileName);
+        Assert.DoesNotContain(_dir, _ocr.LastInput.FileName!);
+    }
+
+    [Fact]
+    public async Task Submit_BuildsInputThatPassesContractValidation()
+    {
+        IReadOnlyList<string>? errors = null;
+        _ocr.Respond = input =>
+        {
+            // Validate while the stream is still open; ValidateImage checks CanRead.
+            errors = ReceiptContractValidation.ValidateImage(input);
+            return new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, "text");
+        };
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.NotNull(errors);
+        Assert.Empty(errors!);
+        Assert.NotEqual(Guid.Empty, _ocr.LastInput!.ReceiptId);
+    }
+
+    [Fact]
+    public async Task Submit_StreamIsReadableDuringCall_AndDisposedAfterwards()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_ocr.StreamWasReadableDuringCall);
+        Assert.NotNull(_ocr.CapturedStream);
+        Assert.False(_ocr.CapturedStream!.CanRead);   // the ViewModel kept ownership and disposed it
+    }
+
+    // ---------------------------------------------------------------- ReceiptId lifetime
+
+    [Fact]
+    public async Task Submit_SameFileTwice_ReusesTheReceiptId()
+    {
+        var ids = new List<Guid>();
+        _ocr.Respond = input =>
+        {
+            ids.Add(input.ReceiptId);
+            return new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, "text");
+        };
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+        await SubmitAsync();
+
+        Assert.Equal(2, ids.Count);
+        Assert.Equal(ids[0], ids[1]);
+    }
+
+    [Fact]
+    public async Task Submit_AfterPickingADifferentFile_UsesANewReceiptId()
+    {
+        var ids = new List<Guid>();
+        _ocr.Respond = input =>
+        {
+            ids.Add(input.ReceiptId);
+            return new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, "text");
+        };
+
+        _vm.SetReceiptFile(CreateFile("first.jpg"));
+        await SubmitAsync();
+        _vm.SetReceiptFile(CreateFile("second.jpg"));
+        await SubmitAsync();
+
+        Assert.Equal(2, ids.Count);
+        Assert.NotEqual(ids[0], ids[1]);
+    }
+
+    // ---------------------------------------------------------------- OCR outcomes
+
+    [Fact]
+    public async Task Submit_Succeeded_ShowsScannedStatusAndNoError()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal("Receipt scanned.", _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_PartiallySucceeded_ShowsPartialStatusAndNoError()
+    {
+        _ocr.Respond = input => new ReceiptOcrResult(
+            input.ReceiptId, ReceiptOcrStatus.PartiallySucceeded, "WALMART\nMil");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Contains("some text may be missing", _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_FailedResult_ShowsFriendlyMessage_WithoutLeakingDiagnostics()
+    {
+        _ocr.Respond = input => new ReceiptOcrResult(
+            input.ReceiptId, ReceiptOcrStatus.Failed, string.Empty,
+            ErrorCode: "ENGINE_TIMEOUT", ErrorMessage: @"timed out reading C:\secret\receipt.jpg");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("couldn't read that receipt", _vm.ErrorMessage);
+        Assert.DoesNotContain("ENGINE_TIMEOUT", _vm.ErrorMessage + _vm.Status);
+        Assert.DoesNotContain("secret", _vm.ErrorMessage + _vm.Status);
+        Assert.Equal(string.Empty, _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_FailedResultWithoutErrorInfo_IsTreatedAsContractViolation()
+    {
+        // ValidateOcr requires Failed results to carry ErrorCode or ErrorMessage.
+        _ocr.Respond = input => new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Failed, string.Empty);
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("unexpected result", _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Submit_ResultForADifferentReceiptId_IsTreatedAsContractViolation()
+    {
+        _ocr.Respond = _ => new ReceiptOcrResult(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "text");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("unexpected result", _vm.ErrorMessage);
+        Assert.Equal(string.Empty, _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_SucceededWithEmptyText_IsTreatedAsContractViolation()
+    {
+        _ocr.Respond = input => new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, string.Empty);
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("unexpected result", _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Submit_PartialResultWithBlankText_IsTreatedAsContractViolation()
+    {
+        _ocr.Respond = input => new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.PartiallySucceeded, "   ");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("unexpected result", _vm.ErrorMessage);
+    }
+
+    // ---------------------------------------------------------------- cancellation and exceptions
+
+    [Fact]
+    public async Task Submit_Cancelled_ShowsCancelledStatusAndNoError()
+    {
+        _ocr.ThrowOnExtract = new OperationCanceledException();
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal("Scan cancelled.", _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_OcrThrows_ShowsGenericError_WithoutLeakingExceptionDetails()
+    {
+        _ocr.ThrowOnExtract = new InvalidOperationException(@"boom at C:\Users\someone\receipt.jpg");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Contains("went wrong while scanning", _vm.ErrorMessage);
+        Assert.DoesNotContain("boom", _vm.ErrorMessage + _vm.Status);
+        Assert.DoesNotContain("someone", _vm.ErrorMessage + _vm.Status);
+        Assert.Equal(string.Empty, _vm.Status);
+    }
+
+    [Fact]
+    public async Task Submit_AfterAFailure_ClearsTheErrorOnTheNextSuccessfulScan()
+    {
+        _ocr.ThrowOnExtract = new InvalidOperationException("transient");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        Assert.True(_vm.HasError);
+
+        _ocr.ThrowOnExtract = null;
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal("Receipt scanned.", _vm.Status);
+    }
+
+    [Fact]
+    public void InitialState_HasNoFile_IsEmpty_AndHasNoFileSizeText()
+    {
+        Assert.False(_vm.HasFile);
+        Assert.True(_vm.IsEmpty);
+        Assert.Equal(string.Empty, _vm.FileSizeText);
+    }
+
+    [Fact]
+    public void SetReceiptFile_ValidFile_SetsHasFileAndClearsIsEmpty()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        Assert.True(_vm.HasFile);
+        Assert.False(_vm.IsEmpty);
+    }
+
+    [Fact]
+    public void SetReceiptFile_ValidFile_SetsFileSizeTextInKilobytes()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg", length: 5 * 1024));
+
+        Assert.Equal("5 KB", _vm.FileSizeText);
+    }
+
+    [Fact]
+    public void SetReceiptFile_ReplacedByAnotherFile_UpdatesFileSizeText()
+    {
+        _vm.SetReceiptFile(CreateFile("small.jpg", length: 5 * 1024));
+        _vm.SetReceiptFile(CreateFile("bigger.png", length: 10 * 1024));
+
+        Assert.Equal("10 KB", _vm.FileSizeText);
+        Assert.Equal("bigger.png", _vm.FileName);
+    }
+
+    [Fact]
+    public void SetReceiptFile_ValidFile_RaisesPropertyChangedForHasFileAndIsEmpty()
+    {
+        var raised = new List<string?>();
+        _vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        Assert.Contains(nameof(ReceiptUploadViewModel.HasFile), raised);
+        Assert.Contains(nameof(ReceiptUploadViewModel.IsEmpty), raised);
+        Assert.Contains(nameof(ReceiptUploadViewModel.FileSizeText), raised);
+    }
+
+    [Fact]
+    public void SetReceiptFile_RejectionAfterAcceptance_ClearsFileSizeText_AndFlipsFlagsBack()
+    {
+        _vm.SetReceiptFile(CreateFile("good.jpg", length: 5 * 1024));
+        Assert.True(_vm.HasFile);
+
+        _vm.SetReceiptFile(CreateFile("bad.txt"));
+
+        Assert.False(_vm.HasFile);
+        Assert.True(_vm.IsEmpty);
+        Assert.Equal(string.Empty, _vm.FileSizeText);
+    }
+
+    [Fact]
+    public void Clear_ResetsSelectionAndFileInfo_AndDisablesSubmit()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg", length: 5 * 1024));
+        Assert.True(_vm.SubmitCommand.CanExecute(null));
+
+        _vm.Clear();
+
+        Assert.Null(_vm.SelectedFilePath);
+        Assert.Equal("No receipt selected", _vm.FileName);
+        Assert.Equal(string.Empty, _vm.FileSizeText);
+        Assert.False(_vm.HasFile);
+        Assert.True(_vm.IsEmpty);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Clear_RemovesAnErrorMessage()
+    {
+        _vm.SetReceiptFile(CreateFile("bad.txt"));
+        Assert.True(_vm.HasError);
+
+        _vm.Clear();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal(string.Empty, _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Clear_RemovesTheStatusText()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        Assert.Equal("Receipt scanned.", _vm.Status);
+
+        _vm.Clear();
+
+        Assert.Equal(string.Empty, _vm.Status);
+    }
+
+    [Fact]
+    public void Clear_RaisesPropertyChangedForHasFileAndIsEmpty()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        var raised = new List<string?>();
+        _vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        _vm.Clear();
+
+        Assert.Contains(nameof(ReceiptUploadViewModel.HasFile), raised);
+        Assert.Contains(nameof(ReceiptUploadViewModel.IsEmpty), raised);
+        Assert.Contains(nameof(ReceiptUploadViewModel.FileSizeText), raised);
+    }
+
+    [Fact]
+    public void Clear_OnAnEmptyViewModel_DoesNotThrow_AndStaysEmpty()
+    {
+        _vm.Clear();
+
+        Assert.True(_vm.IsEmpty);
+        Assert.False(_vm.HasError);
+        Assert.Equal("No receipt selected", _vm.FileName);
+    }
+
+    [Fact]
+    public async Task Clear_ThenPickingTheSameFileAgain_WorksAndUsesANewReceiptId()
+    {
+        var ids = new List<Guid>();
+        _ocr.Respond = input =>
+        {
+            ids.Add(input.ReceiptId);
+            return new ReceiptOcrResult(input.ReceiptId, ReceiptOcrStatus.Succeeded, "text");
+        };
+        var path = CreateFile("receipt.jpg");
+
+        _vm.SetReceiptFile(path);
+        await SubmitAsync();
+        _vm.Clear();
+        Assert.True(_vm.SetReceiptFile(path));
+        await SubmitAsync();
+
+        Assert.Equal(2, ids.Count);
+        Assert.NotEqual(ids[0], ids[1]);
+    }
+
+    [Fact]
+    public async Task Submit_SavesACopyUnderTheReceiptId()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        var stored = _storage.Find(_ocr.LastInput!.ReceiptId);
+        Assert.NotNull(stored);
+        Assert.Equal("image/jpeg", stored!.ContentType);
+    }
+
+    [Fact]
+    public async Task Submit_KeepsTheStoredCopy_WhenOcrFails()
+    {
+        _ocr.Respond = i => new ReceiptOcrResult(i.ReceiptId, ReceiptOcrStatus.Failed, "", ErrorCode: "X");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.NotNull(_storage.Find(_ocr.LastInput!.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Submit_StorageFailure_ShowsSaveError_AndNeverCallsOcr()
+    {
+        var blocker = Path.Combine(_dir, "not-a-folder");
+        File.WriteAllText(blocker, "x");                      // storage root that is a file => save throws
+        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker));
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasError);
+        Assert.Contains("save a copy", vm.ErrorMessage);
+        Assert.Null(_ocr.LastInput);
+    }
+}
