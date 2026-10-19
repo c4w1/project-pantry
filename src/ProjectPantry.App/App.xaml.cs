@@ -63,6 +63,9 @@ public partial class App : Application
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
         services.AddSingleton<IAiConnectionService, AiConnectionService>();
         services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
+        services.AddSingleton<IIngredientClassifier, RuleBasedIngredientClassifier>();   // ING-06: swap for an AI classifier here
+        services.AddSingleton<IReceiptIngredientParser, ReceiptIngredientParser>();      // ING-05
+        services.AddSingleton<IIngredientSuggestionService, IngredientSuggestionService>();   // UI-08
 
         // DB-02 / DB-06. One factory, one database, for the life of the process.
         //
@@ -104,6 +107,7 @@ public partial class App : Application
         services.AddTransient<ReceiptUploadViewModel>();
         services.AddTransient<ReceiptImportReviewViewModel>();
         services.AddTransient<ReceiptImportConfirmationViewModel>();
+        services.AddTransient<IngredientClassificationViewModel>();   // UI-08
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
