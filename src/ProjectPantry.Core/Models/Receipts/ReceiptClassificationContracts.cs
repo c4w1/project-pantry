@@ -40,3 +40,18 @@ public sealed record ReceiptLineFilterResult(
 
 /// <summary>ING-04 output: a quantity printed on the receipt. Always positive; never inferred.</summary>
 public sealed record ParsedQuantity(decimal Quantity, MeasurementUnit Unit);
+
+/// <summary>How a product name was matched to a pantry ingredient; the starting point of its confidence (ING-09).</summary>
+public enum IngredientMatchKind
+{
+    /// <summary>The whole product name is a dictionary phrase.</summary>
+    Exact,
+    /// <summary>A dictionary phrase appears inside the product name.</summary>
+    Phrase,
+    /// <summary>A misread word is a small number of edits away from a dictionary phrase.</summary>
+    Fuzzy,
+    /// <summary>The name matches several different ingredients equally well.</summary>
+    Ambiguous,
+    /// <summary>Nothing in the dictionary matches.</summary>
+    None
+}
