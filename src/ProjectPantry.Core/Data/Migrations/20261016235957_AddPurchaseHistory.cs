@@ -21,9 +21,9 @@ namespace ProjectPantry.Core.Data.Migrations
                     ReceiptId = table.Column<Guid>(type: "TEXT", nullable: false),
                     EntryId = table.Column<Guid>(type: "TEXT", nullable: false),
                     ReceiptDescription = table.Column<string>(type: "TEXT", nullable: false),
-                    IngredientName = table.Column<string>(type: "TEXT", nullable: true),
-                    ClassificationStatus = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
-                    ProductIdentifier = table.Column<string>(type: "TEXT", nullable: true),
+                    IngredientName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true, collation: "NOCASE"),
+                    ClassificationStatus = table.Column<string>(type: "TEXT", maxLength: 30, nullable: false),
+                    ProductIdentifier = table.Column<string>(type: "TEXT", maxLength: 200, nullable: true),
                     Quantity = table.Column<decimal>(type: "TEXT", nullable: true),
                     Unit = table.Column<string>(type: "TEXT", maxLength: 20, nullable: true),
                     PurchaseDate = table.Column<DateOnly>(type: "TEXT", nullable: true),
@@ -70,6 +70,11 @@ namespace ProjectPantry.Core.Data.Migrations
                 name: "IX_PurchaseHistory_ReceiptId",
                 table: "PurchaseHistory",
                 column: "ReceiptId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PurchaseHistory_PurchaseDate",
+                table: "PurchaseHistory",
+                column: "PurchaseDate");
         }
 
         /// <inheritdoc />

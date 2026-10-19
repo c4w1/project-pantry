@@ -10,7 +10,6 @@ namespace ProjectPantry.Core.ViewModels;
 public partial class ReceiptUploadViewModel : ViewModelBase
 {
     private const string NoFileText = "No receipt selected";
-    
 
     private static readonly Dictionary<string, string> ContentTypes =
         new(StringComparer.OrdinalIgnoreCase)

@@ -13,8 +13,6 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ProjectPantry.App", "src\Pr
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ProjectPantry.Tests", "tests\ProjectPantry.Tests\ProjectPantry.Tests.csproj", "{AEB38625-B657-4309-874E-34E2DA6E7BB9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PantryReceiptDemoSeed", "..\..\..\AppData\Local\Temp\PantryReceiptDemoSeed\PantryReceiptDemoSeed.csproj", "{0AE21330-E166-4679-96D5-3B063821F3C7}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

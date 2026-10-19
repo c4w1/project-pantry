@@ -115,7 +115,7 @@ namespace ProjectPantry.Core.Data.Migrations
 
                     b.Property<string>("ClassificationStatus")
                         .IsRequired()
-                        .HasMaxLength(20)
+                        .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("EntryId")
@@ -128,7 +128,10 @@ namespace ProjectPantry.Core.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("IngredientName")
-                        .HasColumnType("TEXT");
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
 
                     b.Property<int?>("InventoryItemId")
                         .HasColumnType("INTEGER");
@@ -137,6 +140,7 @@ namespace ProjectPantry.Core.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ProductIdentifier")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly?>("PurchaseDate")
@@ -165,6 +169,8 @@ namespace ProjectPantry.Core.Data.Migrations
                     b.HasIndex("IngredientId");
 
                     b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("PurchaseDate");
 
                     b.HasIndex("ReceiptId");
 

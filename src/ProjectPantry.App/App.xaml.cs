@@ -78,6 +78,7 @@ public partial class App : Application
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
         services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
         services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
+        services.AddSingleton<IReceiptInventoryImporter, ReceiptInventoryImporter>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
@@ -97,6 +98,8 @@ public partial class App : Application
         services.AddTransient<ReceiptHistoryViewModel>();
         services.AddTransient<SettingsViewModel>();    // SET-01, 02
         services.AddTransient<ReceiptUploadViewModel>();
+        services.AddTransient<ReceiptImportReviewViewModel>();
+        services.AddTransient<ReceiptImportConfirmationViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

@@ -78,7 +78,7 @@ Follows the repo split: anything needing `Microsoft.UI.*` is in App, everything 
 
 Save uploaded receipt images are stored in "$env:LOCALAPPDATA\ProjectPantry\receipts."
 
-To view them in terminal, use 
+To view them in terminal, use
 ```bash
 explorer "$env:LOCALAPPDATA\ProjectPantry\receipts"
 ```

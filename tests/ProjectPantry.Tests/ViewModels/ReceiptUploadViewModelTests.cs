@@ -1,7 +1,7 @@
 // tests/ProjectPantry.Tests/ViewModels/ReceiptUploadViewModelTests.cs
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.ViewModels;
-using ProjectPantry.Core.Services; 
+using ProjectPantry.Core.Services;
 using Xunit;
 
 namespace ProjectPantry.Tests.ViewModels;

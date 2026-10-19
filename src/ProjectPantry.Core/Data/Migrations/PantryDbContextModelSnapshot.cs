@@ -112,7 +112,7 @@ namespace ProjectPantry.Core.Data.Migrations
 
                     b.Property<string>("ClassificationStatus")
                         .IsRequired()
-                        .HasMaxLength(20)
+                        .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("EntryId")
@@ -125,7 +125,9 @@ namespace ProjectPantry.Core.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("IngredientName")
-                        .HasColumnType("TEXT");
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<int?>("InventoryItemId")
                         .HasColumnType("INTEGER");
@@ -134,6 +136,7 @@ namespace ProjectPantry.Core.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ProductIdentifier")
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly?>("PurchaseDate")
@@ -159,6 +162,8 @@ namespace ProjectPantry.Core.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("PurchaseDate");
+
                     b.HasIndex("IngredientId");
 
                     b.HasIndex("InventoryItemId");
@@ -176,6 +181,30 @@ namespace ProjectPantry.Core.Data.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseHistory_Quantity_Unit_Pair", "(\"Quantity\" IS NULL AND \"Unit\" IS NULL) OR (\"Quantity\" IS NOT NULL AND \"Unit\" IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.ReceiptImportLedgerEntity", b =>
+                {
+                    b.Property<Guid>("ImportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ImportId");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.ToTable("ReceiptImportLedger", (string)null);
                 });
 
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.UserSettingEntity", b =>
