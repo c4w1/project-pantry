@@ -1,3 +1,5 @@
+using ProjectPantry.Core.Models;
+
 namespace ProjectPantry.Core.Models.Receipts;
 
 /// <summary>
@@ -35,3 +37,6 @@ public sealed record RemovedReceiptLine(ReceiptLineItem Line, NonProductLineReas
 public sealed record ReceiptLineFilterResult(
     IReadOnlyList<ReceiptLineItem> Products,
     IReadOnlyList<RemovedReceiptLine> Removed);
+
+/// <summary>ING-04 output: a quantity printed on the receipt. Always positive; never inferred.</summary>
+public sealed record ParsedQuantity(decimal Quantity, MeasurementUnit Unit);
