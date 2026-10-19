@@ -1,4 +1,7 @@
 // Core/ViewModels/ReceiptUploadViewModel.cs
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;   // drop these two if ViewModelBase's project
 using CommunityToolkit.Mvvm.Input;            // already exposes them as global usings
 using ProjectPantry.Core.Models.Receipts;
@@ -25,12 +28,41 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     private readonly IReceiptStorageService _storage;
     private Guid _receiptId;
     private string? _contentType;
+    private Guid? _reviewReceiptId;
+    private ReceiptOcrStatus _reviewStatus;
 
     public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage)
     {
         _ocr = ocr;
         _storage = storage;
+        ReviewedLines.CollectionChanged += OnReviewedLinesChanged;
     }
+
+    public ObservableCollection<ReceiptOcrLineViewModel> ReviewedLines { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverallConfidenceText))]
+    public partial decimal? OverallConfidence { get; set; }
+
+    public bool HasOcrResult => ReviewedLines.Count > 0;
+    public bool HasLowConfidence => ReviewedLines.Any(line => line.IsLowConfidence);
+    public string OverallConfidenceText => OverallConfidence is decimal confidence
+        ? $"Overall confidence: {confidence:P0}"
+        : "Overall confidence unavailable";
+
+    public IReadOnlyList<string> ReviewedRawText => ReviewedLines
+        .Select(line => line.Text.Trim())
+        .Where(line => !string.IsNullOrWhiteSpace(line))
+        .ToList();
+
+    public ReceiptOcrResult? ReviewedOcrResult => _reviewReceiptId is Guid receiptId && HasOcrResult
+        ? new ReceiptOcrResult(receiptId,
+            HasLowConfidence ? ReceiptOcrStatus.PartiallySucceeded : _reviewStatus,
+            string.Join(Environment.NewLine, ReviewedRawText),
+            ReviewedLines.Where(line => !string.IsNullOrWhiteSpace(line.Text))
+                .Select((line, index) => new ReceiptOcrLine(index + 1, line.Text.Trim(), line.Confidence)).ToList(),
+            OverallConfidence)
+        : null;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
@@ -59,6 +91,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     {
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        ClearReview();
 
         var ext = Path.GetExtension(path);
         if (!ContentTypes.ContainsKey(ext))
@@ -95,6 +128,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         FileSizeText = string.Empty;
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        ClearReview();
     }
 
     private bool CanSubmit() => !string.IsNullOrEmpty(SelectedFilePath);
@@ -144,15 +178,16 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             if (result.Status == ReceiptOcrStatus.Failed)
             {
                 Status = string.Empty;
-                ErrorMessage = "We couldn't read that receipt. Try a clearer, well-lit photo.";
+                ErrorMessage = result.ErrorCode == "ENGINE_UNAVAILABLE"
+                    ? "The receipt scanner is unavailable. Please try again after restarting the app."
+                    : "We couldn't read that receipt. Try a clearer, well-lit photo.";
                 return;
             }
 
+            PopulateReview(result);
             Status = result.Status == ReceiptOcrStatus.PartiallySucceeded
-                ? "Scanned, but some text may be missing."
-                : "Receipt scanned.";
-
-            // Handoff to the review lane goes here (pending the open question).
+                ? "Review the highlighted lines before continuing."
+                : "Receipt scanned. Review or edit the extracted text below.";
         }
         catch (OperationCanceledException) { Status = "Scan cancelled."; }
         catch (Exception)
@@ -170,6 +205,62 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         FileSizeText = string.Empty;
         ErrorMessage = message;
         return false;
+    }
+
+    [RelayCommand]
+    private void AddReviewedLine()
+    {
+        var nextSequence = ReviewedLines.Count == 0 ? 1 : ReviewedLines.Max(line => line.SequenceNumber) + 1;
+        ReviewedLines.Add(new ReceiptOcrLineViewModel(nextSequence, "New line", null));
+    }
+
+    [RelayCommand]
+    private void RemoveReviewedLine(ReceiptOcrLineViewModel? line)
+    {
+        if (line is not null) ReviewedLines.Remove(line);
+    }
+
+    private void PopulateReview(ReceiptOcrResult result)
+    {
+        ClearReview();
+        _reviewReceiptId = result.ReceiptId;
+        _reviewStatus = result.Status;
+        OverallConfidence = result.Confidence;
+        foreach (var line in result.Lines ?? [])
+            if (!string.IsNullOrWhiteSpace(line.Text))
+                ReviewedLines.Add(new ReceiptOcrLineViewModel(line.SequenceNumber, line.Text, line.Confidence));
+        if (ReviewedLines.Count == 0 && !string.IsNullOrWhiteSpace(result.Text))
+            ReviewedLines.Add(new ReceiptOcrLineViewModel(1, result.Text, result.Confidence));
+        NotifyReviewChanged();
+    }
+
+    private void ClearReview()
+    {
+        ReviewedLines.Clear();
+        OverallConfidence = null;
+        _reviewReceiptId = null;
+        _reviewStatus = ReceiptOcrStatus.Failed;
+        NotifyReviewChanged();
+    }
+
+    private void OnReviewedLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null) foreach (ReceiptOcrLineViewModel line in e.OldItems) line.PropertyChanged -= OnReviewLinePropertyChanged;
+        if (e.NewItems is not null) foreach (ReceiptOcrLineViewModel line in e.NewItems) line.PropertyChanged += OnReviewLinePropertyChanged;
+        NotifyReviewChanged();
+    }
+
+    private void OnReviewLinePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ReceiptOcrLineViewModel.Text) or nameof(ReceiptOcrLineViewModel.Confidence)) NotifyReviewChanged();
+    }
+
+    private void NotifyReviewChanged()
+    {
+        OnPropertyChanged(nameof(HasOcrResult));
+        OnPropertyChanged(nameof(HasLowConfidence));
+        OnPropertyChanged(nameof(ReviewedRawText));
+        OnPropertyChanged(nameof(ReviewedOcrResult));
     }
 
     private static string? ReadSignature(string path)
