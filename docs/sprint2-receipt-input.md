@@ -1,6 +1,9 @@
-# Receipt Upload: REC-01 to REC-06 and UI-06
+# Receipt Upload and Logging: REC-01 to REC-06, UI-06 and APP-06
 
-**Status:** implemented and running. Receipts are validated, previewed, **saved to local storage**, and handed to OCR. OCR itself is a **temporary stub**, so scanning always reports a failed read until a real `IReceiptOcrProcessor` is registered.
+**Status:** implemented and running.
+- **Receipt upload:** receipts are validated, previewed, **saved to local storage**, and handed to OCR.
+- **Logging (APP-06):** the app writes a rolling log file under `%LOCALAPPDATA%\ProjectPantry\logs`, and any class can log by injecting `ILogger<T>`.
+- **OCR:** a temporary stub stood in until a real `IReceiptOcrProcessor` was registered (see "Temporary OCR stub").
 
 | Ticket | Scope | Delivered by |
 |---|---|---|
@@ -11,8 +14,9 @@
 | REC-05 | Store uploaded receipts locally for later review or reprocessing | `IReceiptStorageService` / `ReceiptStorageService` |
 | REC-06 | Preview the uploaded image before OCR so the user can confirm it | `Preview` image in the drop zone, with Replace, Remove and an explicit Scan |
 | UI-06 | Complete upload and submit interface | `ReceiptUploadPage.xaml` and its states |
+| APP-06 | Add logging framework | `LoggingConfiguration.AddPantryLogging()`, `ILogger<T>` injection, global exception logging |
 
-These tickets overlap heavily, so they share the same files below.
+The REC tickets and UI-06 overlap heavily, so they share the same files below. APP-06 is separate and is described in its own section.
 
 ---
 
@@ -46,28 +50,31 @@ A **Receipts** item in the navigation sidebar opens the upload page, which provi
 |---|---|---|
 | `Views/ReceiptUploadPage.xaml` | App | Layout, instructions, drop zone, preview, buttons, error bar |
 | `Views/ReceiptUploadPage.xaml.cs` | App | WinUI-only plumbing: file picker, drag and drop, preview image, Remove |
-| `Core/ViewModels/ReceiptUploadViewModel.cs` | Core | Validation, state, storage and OCR handoff |
+| `Core/ViewModels/ReceiptUploadViewModel.cs` | Core | Validation, state, storage, OCR handoff and logging |
 | `Core/Helpers/ImageSignature.cs` | Core | Identifies JPEG, PNG and WebP from a file's first bytes (REC-04) |
 | `Core/Services/IReceiptStorageService.cs` | Core | Storage interface and `StoredReceipt` record (REC-05) |
 | `Core/Services/ReceiptStorageService.cs` | Core | Saves, finds, opens and deletes stored receipts (REC-05) |
 | `Core/Services/StubReceiptOcrProcessor.cs` | Core | **Temporary** placeholder OCR (see below) |
+| `Core/Helpers/LoggingConfiguration.cs` | Core | `AddPantryLogging()`: logging setup, the only file that references Serilog (APP-06) |
 
 Tests (Core, xUnit):
 
 | File | Purpose |
 |---|---|
-| `tests/ProjectPantry.Tests/ViewModels/ReceiptUploadViewModelTests.cs` | ViewModel tests using a fake OCR processor, the real storage service and temp folders |
+| `tests/ProjectPantry.Tests/ViewModels/ReceiptUploadViewModelTests.cs` | ViewModel tests using a fake OCR processor, the real storage service, `NullLogger` and temp folders |
 | `tests/ProjectPantry.Tests/ViewModels/FakeReceiptOcrProcessor.cs` | Test double for `IReceiptOcrProcessor` |
 | `tests/ProjectPantry.Tests/Services/ReceiptStorageServiceTests.cs` | Storage service tests against a temp folder |
+| `tests/ProjectPantry.Tests/Helpers/LoggingConfigurationTests.cs` | Logging setup tests against a temp folder (APP-06) |
 
 ## Existing files changed
 
 | File | Change |
 |---|---|
-| `App.xaml.cs` | Added `public static Window MainWindow`, assigned in `OnLaunched` (the file picker needs a window handle). Registered `ReceiptUploadViewModel` (transient), `IReceiptOcrProcessor` to `StubReceiptOcrProcessor` (singleton) and `IReceiptStorageService` to `ReceiptStorageService` (singleton). |
+| `App.xaml.cs` | Added `public static Window MainWindow`, assigned in `OnLaunched` (the file picker needs a window handle). Registered `ReceiptUploadViewModel` (transient), `IReceiptOcrProcessor` (singleton) and `IReceiptStorageService` to `ReceiptStorageService` (singleton). **APP-06:** `services.AddPantryLogging()` as the first line of `ConfigureServices()`, global exception logging registered after the container is built, a "Project Pantry starting" log line, and database-initialization failures in `OnLaunched` now logged instead of written to `Debug.WriteLine`. |
 | `Views/ShellPage.xaml` | Added a **Receipts** `NavigationViewItem` (`Tag="Receipts"`) inside `NavigationView.MenuItems`. |
 | `Views/ShellPage.xaml.cs` | One line mapping the `"Receipts"` tag to `ReceiptUploadViewModel`. |
 | `Services/ViewRegistry.cs` | One line: `navigation.Register<ReceiptUploadViewModel, ReceiptUploadPage>();` |
+| `ProjectPantry.Core.csproj` | **APP-06:** added packages `Serilog.Extensions.Logging`, `Serilog.Sinks.File` and `Serilog.Sinks.Debug`. |
 
 ---
 
@@ -76,14 +83,14 @@ Tests (Core, xUnit):
 Follows the repo split: anything needing `Microsoft.UI.*` is in App, everything else is in Core.
 
 - **App (`ReceiptUploadPage`)** resolves its ViewModel with `App.GetService<ReceiptUploadViewModel>()` *before* `InitializeComponent()` (the sanctioned exception to the DI rules). It owns only the picker, the drag events and the preview image.
-- **Core (`ReceiptUploadViewModel`)** holds all logic. It takes `IReceiptOcrProcessor` and `IReceiptStorageService` through its constructor and is unit-tested with a fake OCR processor and a temp-folder storage service.
+- **Core (`ReceiptUploadViewModel`)** holds all logic. It takes `IReceiptOcrProcessor`, `IReceiptStorageService` and `ILogger<ReceiptUploadViewModel>` through its constructor and is unit-tested with a fake OCR processor, a temp-folder storage service and `NullLogger`.
 - **Navigation** is by ViewModel type through `INavigationService`; the page is a flat one-line registration in `ViewRegistry`.
 
 ### Receipt flow
 
 1. **Select** (Browse or drop). `SetReceiptFile` validates the file, assigns a new `ReceiptId`, and the page shows the preview.
 2. **Confirm.** The user checks the preview and can Replace or Remove. Nothing is saved or processed yet.
-3. **Scan receipt.** The ViewModel copies the file into local storage (REC-05), opens the **stored copy**, validates it against the INT-01 contract, and calls OCR.
+3. **Scan receipt.** The ViewModel copies the file into local storage (REC-05), opens the **stored copy**, validates it against the INT-01 contract, and calls OCR. The outcome is logged.
 4. **Result.** The status or error is shown. The stored copy is kept either way.
 
 ### ViewModel behavior
@@ -118,7 +125,88 @@ Receipts are saved to:
 
 `IReceiptStorageService` offers `SaveAsync`, `Find(receiptId)`, `OpenRead(receipt)` and `Delete(receiptId)`. Later lanes can reprocess a receipt by finding it by `ReceiptId` and passing the stream to `IReceiptOcrProcessor`.
 
-**Checking it by hand:** run the app, pick an image, press **Scan receipt** (it will report a failed read because of the stub), then open `%LOCALAPPDATA%\ProjectPantry\receipts`. One file named after the receipt's ID should appear, and opening it shows the picked image.
+**Checking it by hand:** run the app, pick an image, press **Scan receipt**, then open `%LOCALAPPDATA%\ProjectPantry\receipts`. One file named after the receipt's ID should appear, and opening it shows the picked image.
+
+---
+
+## Logging (APP-06)
+
+### What was added
+
+- **Framework:** `Microsoft.Extensions.Logging` is the abstraction every class uses. **Serilog** provides the file and debugger output, and only `Core/Helpers/LoggingConfiguration.cs` references it, so swapping the backend later means changing that one file.
+- **Registration:** one line, the first in `ConfigureServices()`:
+
+  ```csharp
+  services.AddPantryLogging();
+  ```
+
+- **Usage:** inject `ILogger<T>` through the constructor, like any other dependency. Core only needs the logging abstractions, so it still builds on Linux and in the Docker CI check.
+
+### Where logs go
+
+```
+%LOCALAPPDATA%\ProjectPantry\logs\pantry-YYYYMMDD.log
+```
+
+- A new file each day, **14 days kept**, and a file also rolls at **10 MB**.
+- Lines are written immediately (not buffered), so the last lines survive a crash.
+- Several app instances can write to the same folder.
+- The debugger's **Output** window receives the same lines during development.
+- Open the folder with `explorer "$env:LOCALAPPDATA\ProjectPantry\logs"`.
+
+### Format and levels
+
+```
+2026-10-19 03:50:47.708 -04:00 [INF] ProjectPantry.App.App: Project Pantry starting
+2026-10-19 03:51:03.400 -04:00 [WRN] ProjectPantry.Core.ViewModels.ReceiptUploadViewModel: OCR failed for receipt "<ReceiptId>": <ErrorCode> <message>
+```
+
+Each line has a timestamp with UTC offset, a level, the class that logged it, the message and, if present, the exception with its stack trace.
+
+- The default minimum level is **Information**. Debug lines are not written unless the level is lowered (`AddPantryLogging(minimumLevel: LogEventLevel.Debug)`).
+- Categories starting with `Microsoft` (EF Core and others) are held at **Warning**, because EF Core logs every SQL command at Information and would drown the file.
+
+### Logging must never stop the app
+
+If the log folder can't be created (permissions, a file in the way), `AddPantryLogging` falls back to debugger-only output and writes a warning there, instead of throwing during startup. The DI graph is built in the `App` constructor, where an exception would kill the app with no window.
+
+### Unhandled errors
+
+`App.xaml.cs` records three kinds of failure at Critical or Error level. None of the handlers marks the error as handled, so crash behavior is unchanged and they only record what happened:
+
+- unhandled UI exceptions (`Application.UnhandledException`);
+- unhandled exceptions anywhere in the process (`AppDomain.CurrentDomain.UnhandledException`);
+- unobserved task exceptions (`TaskScheduler.UnobservedTaskException`).
+
+WinUI "stowed exceptions" (an exception thrown inside a `Page` constructor during navigation) may still produce no log line, as CONTRIBUTING describes. Debugging in Visual Studio with CLR exceptions enabled remains the tool for those.
+
+Database initialization failures in `OnLaunched` are now logged at Critical. The `TODO` to show the user an error dialog is separate and still open.
+
+### What `ReceiptUploadViewModel` logs
+
+| Event | Level | Contents |
+|---|---|---|
+| Copy to local storage failed | Error | Exception, `ReceiptId` |
+| Image or OCR result broke the INT-01 contract | Error | `ReceiptId`, validation errors |
+| OCR returned `Failed` | Warning | `ReceiptId`, `ErrorCode`, `ErrorMessage` |
+| Scan finished | Information | `ReceiptId`, OCR status, line count |
+| Scan cancelled | Information | `ReceiptId` |
+| Unexpected exception while scanning | Error | Exception, `ReceiptId` |
+| File selected, saved or rejected | Debug | `ReceiptId`, content type, size, rejection reason |
+
+The `ErrorCode` the user never sees is recorded here, so a failed scan can be diagnosed from the log even though the screen only shows a friendly message.
+
+### Rules for everyone (to add to CONTRIBUTING.md)
+
+- Inject `ILogger<T>`. Don't use `Debug.WriteLine`, `Console.WriteLine` or a static logger.
+- Use **message templates** with named placeholders (`"Receipt {ReceiptId} failed"`), not string interpolation. Pass the exception as the first argument: `LogError(ex, "...")`.
+- Levels: **Debug** = developer detail; **Information** = normal milestones; **Warning** = recoverable or unexpected-but-handled; **Error** = an operation failed; **Critical** = the app can't continue.
+- **Never log** API keys, image bytes, receipt text, or full file paths. Log IDs (`ReceiptId`, `EntryId`) instead. This follows the Sprint 2 contracts, which forbid secrets and image bytes in error logs.
+- Tests pass `NullLogger<T>.Instance`.
+
+### Checking it by hand
+
+Run the app, scan a receipt, and open the logs folder. The file should contain the startup line and one line for the scan result.
 
 ---
 
@@ -142,33 +230,31 @@ Before and after the OCR call the ViewModel checks:
 
 | OCR result | What the user sees |
 |---|---|
-| `Succeeded` | "Receipt scanned." |
-| `PartiallySucceeded` | "Scanned, but some text may be missing." |
-| `Failed` | "We couldn't read that receipt. Try a clearer, well-lit photo." |
+| `Succeeded` | "Receipt scanned. Review or edit the extracted text below." |
+| `PartiallySucceeded` | "Review the highlighted lines before continuing." |
+| `Failed` with `ENGINE_UNAVAILABLE` | "The receipt scanner is unavailable. Please try again after restarting the app." |
+| `Failed` (any other code) | "We couldn't read that receipt. Try a clearer, well-lit photo." |
 | Contract violation | "The scanner returned an unexpected result. Please try again." |
 | Exception | "Something went wrong while scanning." |
 
-`ErrorCode`, `ErrorMessage`, exception text and file paths are never shown to the user.
+`ErrorCode`, `ErrorMessage`, exception text and file paths are never shown to the user. They are written to the log instead.
 
 ---
 
 ## Temporary OCR stub
 
-**No real implementation of `IReceiptOcrProcessor` exists yet.** The INT-01 *contract* is merged, but nothing implements it. A search of the repo finds only the interface and the test fakes. Without a registration, `ValidateOnBuild` would crash the app at startup, because `ReceiptUploadViewModel` depends on it.
-
-So `StubReceiptOcrProcessor` is registered in `ConfigureServices()`:
+The INT-01 *contract* was merged before any implementation of it. To keep the page working end to end, `StubReceiptOcrProcessor` was registered in `ConfigureServices()`. Without a registration, `ValidateOnBuild` would crash the app at startup, because `ReceiptUploadViewModel` depends on it.
 
 ```csharp
 services.AddSingleton<IReceiptOcrProcessor, StubReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
 ```
 
-It always returns a **valid `Failed` result** (`ErrorCode = "NOT_IMPLEMENTED"`), which passes `ValidateOcr`. In the app, pressing **Scan receipt** therefore shows "We couldn't read that receipt." That confirms the picker, validation, storage, stream handling, OCR call and error handling all work end to end. Implementing OCR is outside these tickets.
+It always returns a **valid `Failed` result** (`ErrorCode = "NOT_IMPLEMENTED"`), which passes `ValidateOcr`, so pressing **Scan receipt** exercises the picker, validation, storage, stream handling, OCR call and error handling without a real engine. Implementing OCR is outside these tickets.
 
-**Replacing the stub when real OCR lands:**
+**When a real implementation is registered:**
 
 1. Delete `Core/Services/StubReceiptOcrProcessor.cs`.
-2. Replace the stub registration in `App.xaml.cs` with the real implementation.
-3. Don't leave both registrations, because the last one registered silently wins. If the OCR lane's PR also registers `IReceiptOcrProcessor`, resolve the `App.xaml.cs` merge conflict by keeping theirs, not both.
+2. Make sure only the real implementation is registered in `App.xaml.cs`. If both are present, the last one registered silently wins. If the OCR lane's PR also registers `IReceiptOcrProcessor`, resolve the `App.xaml.cs` merge conflict by keeping theirs, not both.
 
 No ViewModel or page code changes.
 
@@ -176,7 +262,7 @@ No ViewModel or page code changes.
 
 ## Tests
 
-`ReceiptUploadViewModelTests` constructs the ViewModel directly with `FakeReceiptOcrProcessor` and a `ReceiptStorageService` rooted in a per-test temp folder (never the real `%LOCALAPPDATA%` folder). It covers:
+`ReceiptUploadViewModelTests` constructs the ViewModel directly with `FakeReceiptOcrProcessor`, a `ReceiptStorageService` rooted in a per-test temp folder (never the real `%LOCALAPPDATA%` folder) and `NullLogger`. It covers:
 
 - **Selection and validation:** valid types, unsupported types, missing file, size limit at and over the boundary, a text file renamed to `.jpg`, an empty file, and a rejection clearing the previous selection and error.
 - **UI-06 state:** `HasFile`, `IsEmpty` and `FileSizeText` for the initial, accepted, replaced and rejected cases, their `PropertyChanged` notifications, and `Clear()` (resets everything, disables Scan, clears the error and status, works on an empty ViewModel, and lets the same file be picked again with a new `ReceiptId`).
@@ -188,6 +274,8 @@ No ViewModel or page code changes.
 
 `ReceiptStorageServiceTests` covers copying under the ID, folder creation on first use, keeping the original, replacing on a repeated save, no leftover temp files, missing source, cancellation, unsupported content type, empty ID, `Find`, `OpenRead` and `Delete`.
 
+`LoggingConfigurationTests` (APP-06) writes to a temp folder and covers: the default folder location, folder creation and the written level, category and message, typed `ILogger<T>` resolution, Debug suppressed by default but written when the level is lowered, `Microsoft` categories held at Warning, exception type and message written, and the fallback when the log folder can't be created (no exception, logging still works).
+
 Run:
 
 ```powershell
@@ -195,13 +283,14 @@ dotnet build src\ProjectPantry.Core
 dotnet test  tests\ProjectPantry.Tests
 ```
 
-### Manual checks (the picker and drop need the running app)
+### Manual checks (the picker, drop and log file need the running app)
 
 1. **REC-02:** Browse opens in Pictures with thumbnails; `.jpg`, `.jpeg` and `.png` each load a preview.
 2. **REC-03:** dragging an image onto empty space outside the box fills the preview; dragging selected text shows "not allowed".
 3. **REC-04:** a `.txt` renamed to `.jpg`, and a `.gif`, each show an error and no preview.
 4. **REC-05:** after Scan, the image appears in `%LOCALAPPDATA%\ProjectPantry\receipts`.
 5. **REC-06:** the preview shows before Scan; Replace and Remove work; nothing is processed until Scan is pressed.
+6. **APP-06:** after launching and scanning, `%LOCALAPPDATA%\ProjectPantry\logs\pantry-YYYYMMDD.log` exists and contains the startup line and a line for the scan result, with no file paths or receipt text.
 
 ---
 
@@ -209,8 +298,12 @@ dotnet test  tests\ProjectPantry.Tests
 
 - **No handoff yet.** After a successful scan the ViewModel only shows a status. The contracts don't say who receives the `ReceiptOcrResult` or who calls `IReceiptIngredientParser` and `IRetailerIdentifier`. Agree with the review-UI / INT-02 owners (for example `NavigateTo<ReceiptReviewViewModel>(result)`), then add the call at the `// Handoff` comment in `SubmitAsync`.
 - **No database record of stored receipts.** The purchase-history and import-ledger schema belongs to the Sprint 2 migration owner. Files are keyed by `ReceiptId`, so that table can reference them without changes here.
-- **No cleanup or retention policy.** Stored images are never deleted automatically, and picking a new file after a scan leaves the earlier copy on disk. `IReceiptStorageService.Delete` exists for whoever builds a "remove receipt" feature or a retention rule.
-- **Privacy.** Receipts can show names and partial card numbers, and the stored images are plain files in the user's profile, like the database. Don't log stored paths or image contents.
+- **No cleanup or retention policy for stored receipts.** Stored images are never deleted automatically, and picking a new file after a scan leaves the earlier copy on disk. `IReceiptStorageService.Delete` exists for whoever builds a "remove receipt" feature or a retention rule.
+- **Privacy.** Receipts can show names and partial card numbers, and the stored images are plain files in the user's profile, like the database.
+- **Logs are local only.** Log lines never contain receipt text, image bytes or paths, but exception messages written by the framework can include file paths. If a "send logs" feature is ever added, it needs its own privacy review. There is no in-app log viewer.
+- **Serilog choice.** APP-06 uses Serilog behind `Microsoft.Extensions.Logging`. The team should confirm it is acceptable; replacing it only means changing `LoggingConfiguration.cs`.
+- **Logging adoption is per lane.** Only `ReceiptUploadViewModel` and `App.xaml.cs` log so far. Other ViewModels and services should adopt `ILogger<T>` as they are touched.
+- **The user-facing error dialog** for startup failures (the `TODO` in `OnLaunched`) is not part of this work.
 - **Validation checks the format, not decodability.** A corrupted image with a valid header passes. An optional `ImageFailed` handler on the preview could clear the selection and show an error.
 - **Original file name** isn't carried on `ReceiptOcrResult`. If review or history needs it, raise it with those lanes.
 - **5 MB limit** is the upload layer's choice, not part of the engine-neutral OCR contract. Tell the OCR lane.
@@ -222,4 +315,4 @@ dotnet test  tests\ProjectPantry.Tests
 ## Dependencies
 
 - **Depends on:** APP-07 (navigation) and the INT-01 contracts (`IReceiptOcrProcessor`, `ReceiptImageInput`, `ReceiptOcrResult`, `ReceiptContractValidation`).
-- **Blocks:** the review UI and anything waiting on the receipt flow entry point or on stored receipts for reprocessing.
+- **Blocks:** the review UI and anything waiting on the receipt flow entry point or on stored receipts for reprocessing. **APP-06 also affects every lane:** new code should inject `ILogger<T>` and follow the logging rules above.

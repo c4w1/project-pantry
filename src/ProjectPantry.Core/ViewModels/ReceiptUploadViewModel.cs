@@ -8,6 +8,8 @@ using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.Helpers;
 
+using Microsoft.Extensions.Logging;
+
 namespace ProjectPantry.Core.ViewModels;
 
 public partial class ReceiptUploadViewModel : ViewModelBase
@@ -26,15 +28,18 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     private readonly IReceiptOcrProcessor _ocr;
     private readonly IReceiptStorageService _storage;
+    private readonly ILogger<ReceiptUploadViewModel> _logger;
+
     private Guid _receiptId;
     private string? _contentType;
     private Guid? _reviewReceiptId;
     private ReceiptOcrStatus _reviewStatus;
 
-    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage)
+    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, ILogger<ReceiptUploadViewModel> logger)
     {
         _ocr = ocr;
         _storage = storage;
+        _logger = logger;
         ReviewedLines.CollectionChanged += OnReviewedLinesChanged;
     }
 
@@ -105,13 +110,25 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
         string? detected;
         try { detected = ReadSignature(path); }
-        catch (IOException) { return Reject("That file couldn't be read."); }
-        catch (UnauthorizedAccessException) { return Reject("That file couldn't be read."); }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Could not read the selected receipt file");   // LOG
+            return Reject("That file couldn't be read.");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogWarning(ex, "Access denied reading the selected receipt file");   // LOG
+            return Reject("That file couldn't be read.");
+        }
 
-        if (detected is null)
+        if (detected is null) 
+        {
             return Reject("That file isn't a valid JPG, PNG, or WebP image.");
+        }
 
         _receiptId = Guid.NewGuid();
+        _logger.LogDebug("Receipt {ReceiptId} selected: {ContentType}, {Bytes} bytes", _receiptId, detected, length);
+        
         _contentType = detected;          // trust the bytes, not the extension
         SelectedFilePath = path;
         FileName = Path.GetFileName(path);
@@ -147,18 +164,22 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", _receiptId);
                 Status = string.Empty;
                 ErrorMessage = "We couldn't save a copy of that receipt. Check your disk space and try again.";
                 return;
             }
+            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", _receiptId);
 
             Status = "Scanning receipt…";
             await using var stream = _storage.OpenRead(stored);
             var input = new ReceiptImageInput(_receiptId, stream, stored.ContentType, FileName);
 
-            // Our own bug if this fails (empty ID, bad content type), so no user-facing detail.
-            if (ReceiptContractValidation.ValidateImage(input).Count > 0)
+            var imageErrors = ReceiptContractValidation.ValidateImage(input);
+            if (imageErrors.Count > 0)
             {
+                _logger.LogError("Image input for receipt {ReceiptId} failed contract validation: {Errors}",
+                    _receiptId, string.Join("; ", imageErrors));
                 Status = string.Empty;
                 ErrorMessage = "Something went wrong preparing that image.";
                 return;
@@ -166,10 +187,12 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
             var result = await _ocr.ExtractAsync(input, ct);
 
-            // Contract: the result's ReceiptId must match the input. ValidateOcr doesn't check that.
-            if (result.ReceiptId != _receiptId
-                || ReceiptContractValidation.ValidateOcr(result).Count > 0)
+            var ocrErrors = ReceiptContractValidation.ValidateOcr(result);
+            if (result.ReceiptId != _receiptId || ocrErrors.Count > 0)
             {
+                _logger.LogError(
+                    "OCR result for receipt {ReceiptId} violated the contract (result ID {ResultReceiptId}): {Errors}",
+                    _receiptId, result.ReceiptId, string.Join("; ", ocrErrors));
                 Status = string.Empty;
                 ErrorMessage = "The scanner returned an unexpected result. Please try again.";
                 return;
@@ -177,6 +200,8 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
             if (result.Status == ReceiptOcrStatus.Failed)
             {
+                _logger.LogWarning("OCR failed for receipt {ReceiptId}: {ErrorCode} {ErrorMessage}",
+                    _receiptId, result.ErrorCode, result.ErrorMessage);
                 Status = string.Empty;
                 ErrorMessage = result.ErrorCode == "ENGINE_UNAVAILABLE"
                     ? "The receipt scanner is unavailable. Please try again after restarting the app."
@@ -185,13 +210,20 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             }
 
             PopulateReview(result);
+            _logger.LogInformation("Receipt {ReceiptId} scanned with status {OcrStatus} ({LineCount} lines)",
+                _receiptId, result.Status, ReviewedLines.Count);
             Status = result.Status == ReceiptOcrStatus.PartiallySucceeded
                 ? "Review the highlighted lines before continuing."
                 : "Receipt scanned. Review or edit the extracted text below.";
         }
-        catch (OperationCanceledException) { Status = "Scan cancelled."; }
-        catch (Exception)
+        catch (OperationCanceledException)
         {
+            _logger.LogInformation("Scan of receipt {ReceiptId} was cancelled", _receiptId);
+            Status = "Scan cancelled.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", _receiptId);
             Status = string.Empty;
             ErrorMessage = "Something went wrong while scanning.";
         }
@@ -199,6 +231,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     private bool Reject(string message)
     {
+        _logger.LogDebug("Receipt file rejected: {Reason}", message);
         _contentType = null;
         SelectedFilePath = null;
         FileName = NoFileText;

@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +7,9 @@ using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
+using ProjectPantry.Core.Helpers;
 using ProjectPantry.App.Services;     // NavigationService
+using Microsoft.Extensions.Logging;
 
 namespace ProjectPantry.App;
 
@@ -29,6 +30,7 @@ public partial class App : Application
     {
         InitializeComponent();
         Services = ConfigureServices();
+        RegisterGlobalExceptionLogging();
     }
 
     /// <summary>
@@ -53,6 +55,8 @@ public partial class App : Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+
+        services.AddPantryLogging();
 
         // ---- Services (singleton) ------------------------------------------
         services.AddSingleton<IAppInfoService, AppInfoService>();
@@ -134,20 +138,37 @@ public partial class App : Application
         //
         // Awaited before the window is created so no page can query a database
         // whose migrations haven't run yet.
+        GetService<ILogger<App>>().LogInformation("Project Pantry starting");
         try
         {
             await GetService<IDatabaseService>().InitializeAsync();
         }
         catch (Exception ex)
         {
-            // TODO (APP-06): route through the logging framework and surface a
-            // real error dialog. Swallowing this means the app opens against an
-            // uninitialized database and fails later, further from the cause.
-            Debug.WriteLine($"Database initialization failed: {ex}");
+            GetService<ILogger<App>>().LogCritical(ex, "Database initialization failed; continuing against an uninitialized database");
+            // TODO: surface a real error dialog
         }
 
         _window = new MainWindow();
         MainWindow = _window;
         _window.Activate();
+    }
+
+    private void RegisterGlobalExceptionLogging()
+    {
+        var logger = GetService<ILogger<App>>();
+
+        UnhandledException += (_, e) =>
+            logger.LogCritical(e.Exception, "Unhandled UI exception: {Message}", e.Message);
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            logger.LogCritical(e.ExceptionObject as Exception,
+                "Unhandled exception (terminating: {IsTerminating})", e.IsTerminating);
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            logger.LogError(e.Exception, "Unobserved task exception");
+            e.SetObserved();
+        };
     }
 }

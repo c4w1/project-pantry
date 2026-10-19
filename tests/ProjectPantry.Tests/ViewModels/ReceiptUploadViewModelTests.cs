@@ -3,6 +3,7 @@ using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Core.Services;
 using Xunit;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ProjectPantry.Tests.ViewModels;
 
@@ -27,7 +28,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         _dir = Path.Combine(Path.GetTempPath(), "pantry-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _storage = new ReceiptStorageService(Path.Combine(_dir, "stored"));
-        _vm = new ReceiptUploadViewModel(_ocr, _storage);
+        _vm = new ReceiptUploadViewModel(_ocr, _storage, NullLogger<ReceiptUploadViewModel>.Instance);
     }
 
     public void Dispose()
@@ -313,7 +314,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         await SubmitAsync();
 
         Assert.False(_vm.HasError);
-        Assert.Equal("Receipt scanned.", _vm.Status);
+        Assert.StartsWith("Receipt scanned.", _vm.Status);
     }
 
     [Fact]
@@ -326,7 +327,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         await SubmitAsync();
 
         Assert.False(_vm.HasError);
-        Assert.Contains("some text may be missing", _vm.Status);
+        Assert.Contains("highlighted lines", _vm.Status);
     }
 
     [Fact]
@@ -437,7 +438,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         await SubmitAsync();
 
         Assert.False(_vm.HasError);
-        Assert.Equal("Receipt scanned.", _vm.Status);
+        Assert.StartsWith("Receipt scanned.", _vm.Status);
     }
 
     [Fact]
@@ -534,7 +535,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     {
         _vm.SetReceiptFile(CreateFile("receipt.jpg"));
         await SubmitAsync();
-        Assert.Equal("Receipt scanned.", _vm.Status);
+        Assert.StartsWith("Receipt scanned.", _vm.Status);
 
         _vm.Clear();
 
@@ -614,7 +615,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     {
         var blocker = Path.Combine(_dir, "not-a-folder");
         File.WriteAllText(blocker, "x");                      // storage root that is a file => save throws
-        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker));
+        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         await vm.SubmitCommand.ExecuteAsync(null);
