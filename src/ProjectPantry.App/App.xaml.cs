@@ -63,6 +63,8 @@ public partial class App : Application
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
         services.AddSingleton<IAiConnectionService, AiConnectionService>();
         services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
+        services.AddSingleton<IIngredientClassifier, RuleBasedIngredientClassifier>();   // ING-06: swap for an AI classifier here
+        services.AddSingleton<IReceiptIngredientParser, ReceiptIngredientParser>();      // ING-05
 
         // DB-02 / DB-06. One factory, one database, for the life of the process.
         //
