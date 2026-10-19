@@ -106,6 +106,7 @@ public partial class App : Application
         services.AddTransient<ReceiptUploadViewModel>();
         services.AddTransient<ReceiptImportReviewViewModel>();
         services.AddTransient<ReceiptImportConfirmationViewModel>();
+        services.AddTransient<IngredientClassificationViewModel>();   // UI-08
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

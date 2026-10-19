@@ -1,0 +1,119 @@
+<!-- UI-08. Classification review: confirm what each receipt line was matched to before import.
+     All behavior lives in IngredientClassificationViewModel; this file only lays it out. -->
+<Page
+    x:Class="ProjectPantry.App.Views.IngredientClassificationPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}">
+
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Check your ingredients"
+                           Style="{StaticResource PantryPageTitleStyle}" />
+                <TextBlock Text="We matched each receipt item to a pantry ingredient. Confirm anything we weren't sure about before it's added."
+                           Style="{StaticResource PantryPageSubtitleStyle}" />
+            </StackPanel>
+
+            <InfoBar Severity="Error" IsClosable="False"
+                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+            <InfoBar Severity="Warning" IsClosable="False"
+                     IsOpen="{x:Bind ViewModel.NeedsConfirmation, Mode=OneWay}"
+                     Title="{x:Bind ViewModel.ConfirmationTitle, Mode=OneWay}"
+                     Message="Check the suggested ingredient, change it if needed, then Confirm. Exclude anything you don't want in your pantry." />
+
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                              Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                           Style="{StaticResource PantryBodySecondaryStyle}"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}"
+                        Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="No products found"
+                           Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                <TextBlock Text="We couldn't find any purchased items on this receipt. Go back and check the extracted text."
+                           Style="{StaticResource PantryEmptyStateBodyStyle}" />
+            </StackPanel>
+
+            <StackPanel Visibility="{x:Bind ViewModel.HasItems, Mode=OneWay}"
+                        Spacing="{StaticResource StackSpacingDefault}">
+                <TextBlock Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}"
+                           Style="{StaticResource PantryBodyStyle}" TextWrapping="Wrap" />
+
+                <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                          SelectionMode="None"
+                          AutomationProperties.Name="Classified receipt items">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ClassifiedIngredientItemViewModel">
+                            <Border Style="{StaticResource PantryCardStyle}" Margin="{StaticResource StackItemMargin}">
+                                <Grid ColumnSpacing="{StaticResource CardSpacing}" RowSpacing="{StaticResource StackSpacingTight}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="3*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                              IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind CanEditInclusion, Mode=OneWay}"
+                                              AutomationProperties.Name="Add to pantry" />
+
+                                    <StackPanel Grid.Column="1" Spacing="{StaticResource StackSpacingTight}">
+                                        <TextBlock Text="Receipt item" Style="{StaticResource PantryCaptionStyle}" />
+                                        <TextBlock Text="{x:Bind ReceiptDescription}"
+                                                   Style="{StaticResource PantryBodyStyle}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind QuantityText}" Style="{StaticResource PantryCaptionStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" Spacing="{StaticResource StackSpacingTight}">
+                                        <TextBox Header="Pantry ingredient"
+                                                 Style="{StaticResource PantryTextBoxStyle}"
+                                                 Text="{x:Bind IngredientName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{x:Bind IsNameEditable}"
+                                                 PlaceholderText="Enter an ingredient" />
+                                        <!-- The label carries the meaning; the warning colour only reinforces it. -->
+                                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
+                                                   Style="{StaticResource PantryBodyWarningStyle}" TextWrapping="Wrap"
+                                                   Visibility="{x:Bind NeedsDecision, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
+                                                   Style="{StaticResource PantryBodySecondaryStyle}" TextWrapping="Wrap"
+                                                   Visibility="{x:Bind HasNoPendingDecision, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ConfidenceText}" Style="{StaticResource PantryCaptionStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center"
+                                                Spacing="{StaticResource StackSpacingTight}"
+                                                Visibility="{x:Bind NeedsDecision, Mode=OneWay}">
+                                        <Button Content="Confirm" Style="{StaticResource AccentButtonStyle}"
+                                                Command="{x:Bind ConfirmCommand}" HorizontalAlignment="Stretch" />
+                                        <Button Content="Exclude" Style="{StaticResource PantrySubtleButtonStyle}"
+                                                Command="{x:Bind ExcludeCommand}" HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                <Button Content="Back" Style="{StaticResource PantryButtonStyle}"
+                        Command="{x:Bind ViewModel.GoBackCommand}" />
+                <Button Content="Confirm all suggestions" Style="{StaticResource PantryButtonStyle}"
+                        Command="{x:Bind ViewModel.ConfirmAllSuggestionsCommand}"
+                        Visibility="{x:Bind ViewModel.NeedsConfirmation, Mode=OneWay}" />
+                <Button Content="Continue to import" Style="{StaticResource AccentButtonStyle}"
+                        Command="{x:Bind ViewModel.ContinueCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

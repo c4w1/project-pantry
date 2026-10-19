@@ -1,0 +1,204 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.Services;
+
+namespace ProjectPantry.Core.ViewModels;
+
+/// <summary>
+/// UI-08. Classification review: shows what each receipt line was classified as, with its
+/// quantity and confidence, and asks the user to confirm or exclude the lines the classifier
+/// wasn't sure about (ING-08) before handing the entries to the import review page.
+///
+/// Navigate here with the reviewed <see cref="ReceiptOcrResult"/> as the parameter. Continue
+/// navigates to <see cref="ReceiptImportReviewViewModel"/> with a <see cref="ClassifiedReceipt"/>.
+/// </summary>
+public partial class IngredientClassificationViewModel : ViewModelBase, INavigationAware
+{
+    private readonly IReceiptIngredientParser _parser;
+    private readonly INavigationService _navigation;
+    private readonly ILogger<IngredientClassificationViewModel> _logger;
+
+    private Guid _receiptId;
+
+    public IngredientClassificationViewModel(
+        IReceiptIngredientParser parser,
+        INavigationService navigation,
+        ILogger<IngredientClassificationViewModel> logger)
+    {
+        _parser = parser;
+        _navigation = navigation;
+        _logger = logger;
+
+        Title = "Check Ingredients";
+        Items.CollectionChanged += OnItemsChanged;
+    }
+
+    public ObservableCollection<ClassifiedIngredientItemViewModel> Items { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string ErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string StatusMessage { get; set; } = string.Empty;
+
+    /// <summary>True once a load has finished, so the empty state isn't shown before anything ran.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool HasLoaded { get; set; }
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool HasItems => Items.Count > 0;
+    public bool IsEmpty => HasLoaded && !IsBusy && !HasItems && !HasError;
+
+    public int ConfirmationCount => Items.Count(item => item.NeedsDecision);
+    public bool NeedsConfirmation => ConfirmationCount > 0;
+
+    public string ConfirmationTitle => ConfirmationCount == 1
+        ? "1 item needs your confirmation"
+        : $"{ConfirmationCount} items need your confirmation";
+
+    public string SummaryText
+    {
+        get
+        {
+            if (!HasItems) return string.Empty;
+            var adding = Items.Count(item => item.IncludeInInventory);
+            var nonFood = Items.Count(item => item.IsNonFood);
+            var summary = $"{Items.Count} products found. {adding} will be added to your pantry.";
+            return nonFood == 0 ? summary : $"{summary} {nonFood} {(nonFood == 1 ? "isn't" : "aren't")} food.";
+        }
+    }
+
+    public void OnNavigatedTo(object? parameter)
+    {
+        if (parameter is ReceiptOcrResult ocrResult)
+        {
+            _ = LoadCommand.ExecuteAsync(ocrResult);
+            return;
+        }
+
+        _logger.LogWarning("Ingredient classification opened without an OCR result ({ParameterType})",
+            parameter?.GetType().Name ?? "null");
+        ErrorMessage = "There's no scanned receipt to classify. Scan a receipt first.";
+    }
+
+    [RelayCommand]
+    private async Task LoadAsync(ReceiptOcrResult? ocrResult, CancellationToken cancellationToken)
+    {
+        if (ocrResult is null)
+            return;
+
+        Items.Clear();
+        ErrorMessage = string.Empty;
+        HasLoaded = false;
+        _receiptId = ocrResult.ReceiptId;
+
+        try
+        {
+            IsBusy = true;
+            StatusMessage = "Matching receipt items to pantry ingredients…";
+
+            var entries = await _parser.ParseAsync(ocrResult, cancellationToken);
+            foreach (var entry in entries)
+                Items.Add(new ClassifiedIngredientItemViewModel(entry));
+
+            StatusMessage = entries.Count == 0
+                ? string.Empty
+                : NeedsConfirmation
+                    ? "Confirm or exclude the highlighted items, then continue."
+                    : "Everything was matched. Check the list, then continue.";
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("Classification of receipt {ReceiptId} was cancelled", _receiptId);
+            StatusMessage = "Classification cancelled.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Classification of receipt {ReceiptId} failed", _receiptId);
+            StatusMessage = string.Empty;
+            ErrorMessage = "Something went wrong while matching ingredients. Please try again.";
+        }
+        finally
+        {
+            IsBusy = false;
+            HasLoaded = true;
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmAllSuggestions()
+    {
+        foreach (var item in Items.Where(item => item.NeedsDecision && item.HasName))
+            item.ConfirmCommand.Execute(null);
+    }
+
+    private bool CanContinue() => HasItems && !IsBusy && !NeedsConfirmation;
+
+    [RelayCommand(CanExecute = nameof(CanContinue))]
+    private void Continue()
+    {
+        ErrorMessage = string.Empty;
+
+        if (Items.Any(item => item.IncludeInInventory && !item.HasName))
+        {
+            ErrorMessage = "Every item you're adding needs an ingredient name.";
+            return;
+        }
+
+        var entries = Items.Select(item => item.ToEntry()).ToList();
+        var errors = entries.SelectMany(ReceiptContractValidation.ValidateIngredient).ToList();
+        if (errors.Count > 0)
+        {
+            _logger.LogError("Reviewed entries for receipt {ReceiptId} failed INT-02 validation: {Errors}",
+                _receiptId, string.Join("; ", errors));
+            ErrorMessage = "Some items couldn't be prepared for import. Please check them and try again.";
+            return;
+        }
+
+        _logger.LogInformation("Receipt {ReceiptId} classification reviewed: {EntryCount} entries, {SelectedCount} selected",
+            _receiptId, entries.Count, entries.Count(entry => entry.IncludeInInventory));
+        _navigation.NavigateTo<ReceiptImportReviewViewModel>(new ClassifiedReceipt(_receiptId, entries));
+    }
+
+    [RelayCommand]
+    private void GoBack() => _navigation.GoBack();
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy))
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            ContinueCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null) foreach (ClassifiedIngredientItemViewModel item in e.OldItems) item.PropertyChanged -= OnItemPropertyChanged;
+        if (e.NewItems is not null) foreach (ClassifiedIngredientItemViewModel item in e.NewItems) item.PropertyChanged += OnItemPropertyChanged;
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+            OnPropertyChanged(nameof(IsEmpty));
+        NotifySummaryChanged();
+    }
+
+    private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e) => NotifySummaryChanged();
+
+    private void NotifySummaryChanged()
+    {
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(ConfirmationCount));
+        OnPropertyChanged(nameof(NeedsConfirmation));
+        OnPropertyChanged(nameof(ConfirmationTitle));
+        OnPropertyChanged(nameof(SummaryText));
+        ContinueCommand.NotifyCanExecuteChanged();
+    }
+}

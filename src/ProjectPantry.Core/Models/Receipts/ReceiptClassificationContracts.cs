@@ -70,3 +70,10 @@ public sealed record IngredientClassification(
     string? IngredientName = null,
     bool IsNonFood = false,
     IReadOnlyList<string>? Candidates = null);
+
+/// <summary>
+/// UI-08 → import review handoff (navigation parameter): every reviewed INT-02 entry for one
+/// receipt, in receipt order. Unconfirmed or excluded lines are included for purchase history
+/// with IncludeInInventory = false.
+/// </summary>
+public sealed record ClassifiedReceipt(Guid ReceiptId, IReadOnlyList<ReceiptIngredientEntry> Entries);
