@@ -43,4 +43,11 @@
     <ProjectReference Include="..\ProjectPantry.Core\ProjectPantry.Core.csproj" />
   </ItemGroup>
 
+
+  <ItemGroup>
+    <Content Include="Assets\tessdata\eng.traineddata" Link="tessdata\eng.traineddata">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
