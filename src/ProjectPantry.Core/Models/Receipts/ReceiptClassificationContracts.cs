@@ -14,3 +14,24 @@ public sealed record ReceiptLineItem(
     string? Detail = null,
     decimal? LineConfidence = null);
 
+/// <summary>Why ING-02 decided a receipt line is not a purchased product.</summary>
+public enum NonProductLineReason
+{
+    StoreHeader,
+    StoreInfo,
+    DepartmentHeader,
+    Total,
+    Tax,
+    Payment,
+    CardNumber,
+    Loyalty,
+    Discount,
+    Footer
+}
+
+public sealed record RemovedReceiptLine(ReceiptLineItem Line, NonProductLineReason Reason);
+
+/// <summary>ING-02 output: product lines in receipt order, plus every removed line and why.</summary>
+public sealed record ReceiptLineFilterResult(
+    IReadOnlyList<ReceiptLineItem> Products,
+    IReadOnlyList<RemovedReceiptLine> Removed);
