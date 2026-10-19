@@ -55,3 +55,18 @@ public enum IngredientMatchKind
     /// <summary>Nothing in the dictionary matches.</summary>
     None
 }
+
+/// <summary>One purchased product to classify. ProductName is the ING-03 normalized name.</summary>
+public sealed record ProductClassificationRequest(string ReceiptDescription, string ProductName, decimal? OcrLineConfidence = null);
+
+/// <summary>
+/// ING-06 output for one product. IngredientName is the best pantry ingredient (for an ambiguous
+/// match, the best guess; null when nothing matched or the product is non-food). Candidates lists
+/// every ingredient an ambiguous match could mean. Confidence is the ING-09 score.
+/// </summary>
+public sealed record IngredientClassification(
+    IngredientMatchKind MatchKind,
+    decimal Confidence,
+    string? IngredientName = null,
+    bool IsNonFood = false,
+    IReadOnlyList<string>? Candidates = null);
