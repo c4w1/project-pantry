@@ -60,6 +60,7 @@
                                         <ColumnDefinition Width="2*" />
                                         <ColumnDefinition Width="3*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
                                     <CheckBox Grid.Column="0" VerticalAlignment="Center"
@@ -71,7 +72,6 @@
                                         <TextBlock Text="Receipt item" Style="{StaticResource PantryCaptionStyle}" />
                                         <TextBlock Text="{x:Bind ReceiptDescription}"
                                                    Style="{StaticResource PantryBodyStyle}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{x:Bind QuantityText}" Style="{StaticResource PantryCaptionStyle}" />
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="2" Spacing="{StaticResource StackSpacingTight}">
@@ -90,7 +90,24 @@
                                         <TextBlock Text="{x:Bind ConfidenceText}" Style="{StaticResource PantryCaptionStyle}" />
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="3" VerticalAlignment="Center"
+                                    <StackPanel Grid.Column="3" Spacing="{StaticResource StackSpacingTight}">
+                                        <NumberBox Header="Quantity"
+                                                   Style="{StaticResource PantryNumberBoxStyle}"
+                                                   Value="{x:Bind QuantityValue, Mode=TwoWay}"
+                                                   Minimum="0" SmallChange="1"
+                                                   SpinButtonPlacementMode="Compact"
+                                                   PlaceholderText="None" />
+                                        <ComboBox Header="Unit"
+                                                  Style="{StaticResource PantryComboBoxStyle}"
+                                                  ItemsSource="{x:Bind UnitOptions}"
+                                                  SelectedItem="{x:Bind SelectedUnit, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch" />
+                                        <TextBlock Text="{x:Bind QuantityErrorText, Mode=OneWay}"
+                                                   Style="{StaticResource PantryBodyDangerStyle}" TextWrapping="Wrap"
+                                                   Visibility="{x:Bind HasQuantityError, Mode=OneWay}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="4" VerticalAlignment="Center"
                                                 Spacing="{StaticResource StackSpacingTight}"
                                                 Visibility="{x:Bind NeedsDecision, Mode=OneWay}">
                                         <Button Content="Confirm" Style="{StaticResource AccentButtonStyle}"

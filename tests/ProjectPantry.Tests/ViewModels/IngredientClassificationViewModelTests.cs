@@ -62,13 +62,15 @@ public sealed class IngredientClassificationViewModelTests
 
         var cheddar = viewModel.Items[0];
         Assert.Equal("Cheddar Cheese", cheddar.IngredientName);
-        Assert.Equal("8 Ounce", cheddar.QuantityText);
+        Assert.Equal(8d, cheddar.QuantityValue);
+        Assert.Equal(MeasurementUnit.Ounce, cheddar.SelectedUnit.Unit);
         Assert.Equal("85% match", cheddar.ConfidenceText.Replace(" %", "%"));
         Assert.Equal("Matched", cheddar.StatusText);
         Assert.False(cheddar.NeedsDecision);
 
         Assert.Equal("Bell Peppers", viewModel.Items[1].IngredientName);   // suggestion pre-filled
-        Assert.Equal("No quantity on receipt", viewModel.Items[1].QuantityText);
+        Assert.True(double.IsNaN(viewModel.Items[1].QuantityValue));
+        Assert.Null(viewModel.Items[1].SelectedUnit.Unit);
         Assert.True(viewModel.Items[1].NeedsDecision);
         Assert.True(viewModel.Items[2].NeedsDecision);
 
@@ -211,6 +213,20 @@ public sealed class IngredientClassificationViewModelTests
         var entry = Assert.IsType<ClassifiedReceipt>(_navigation.LastParameter).Entries[0];
         Assert.Equal(ReceiptIngredientStatus.Classified, entry.Status);
         Assert.False(entry.IncludeInInventory);
+    }
+
+    [Fact]
+    public async Task A_quantity_without_a_unit_blocks_continue_until_fixed()
+    {
+        var viewModel = await LoadAsync(Cheddar);
+        var item = viewModel.Items[0];
+
+        item.SelectedUnit = item.UnitOptions[0];   // "No unit" while 8 is still entered
+        Assert.True(item.HasQuantityError);
+        Assert.False(viewModel.ContinueCommand.CanExecute(null));
+
+        item.SelectedUnit = item.UnitOptions.Single(option => option.Unit == MeasurementUnit.Pound);
+        Assert.True(viewModel.ContinueCommand.CanExecute(null));
     }
 
     [Fact]

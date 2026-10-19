@@ -139,7 +139,7 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             item.ConfirmCommand.Execute(null);
     }
 
-    private bool CanContinue() => HasItems && !IsBusy && !NeedsConfirmation;
+    private bool CanContinue() => HasItems && !IsBusy && !NeedsConfirmation && !Items.Any(item => item.HasQuantityError);
 
     [RelayCommand(CanExecute = nameof(CanContinue))]
     private void Continue()

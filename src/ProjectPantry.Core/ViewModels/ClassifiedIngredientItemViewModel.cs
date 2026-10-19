@@ -1,17 +1,32 @@
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
+/// <summary>A unit choice for the review screen; Unit is null for "No unit".</summary>
+public sealed record UnitOption(MeasurementUnit? Unit, string Label)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>
 /// UI-08. One classified receipt line. Uncertain and Unresolved lines need a decision (ING-08):
 /// Confirm keeps the shown ingredient name (editable first) and selects it; Exclude leaves it out of
-/// the pantry. Either way the line still goes to purchase history.
+/// the pantry. Either way the line still goes to purchase history. The ingredient name, quantity and
+/// unit can all be corrected; any correction makes the line UserCorrected.
 /// </summary>
 public partial class ClassifiedIngredientItemViewModel : ViewModelBase
 {
+    private static readonly IReadOnlyList<UnitOption> AllUnitOptions =
+    [
+        new UnitOption(null, "No unit"),
+        .. Enum.GetValues<MeasurementUnit>().Select(unit => new UnitOption(unit, Regex.Replace(unit.ToString(), "(?<=[a-z])(?=[A-Z])", " ")))
+    ];
+
     private readonly ReceiptIngredientEntry _entry;
 
     public ClassifiedIngredientItemViewModel(ReceiptIngredientEntry entry)
@@ -20,7 +35,12 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
         _entry = entry;
         IngredientName = entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty;
         IncludeInInventory = entry.IncludeInInventory;
+        QuantityValue = entry.Quantity is { } quantity ? (double)quantity : double.NaN;
+        SelectedUnit = AllUnitOptions.First(option => option.Unit == entry.Unit);
     }
+
+    /// <summary>"No unit" first, then every <see cref="MeasurementUnit"/>.</summary>
+    public IReadOnlyList<UnitOption> UnitOptions => AllUnitOptions;
 
     public Guid EntryId => _entry.EntryId;
     public string ReceiptDescription => _entry.ReceiptDescription;
@@ -28,10 +48,6 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     public bool IsNonFood => _entry.Status == ReceiptIngredientStatus.NonFood;
     public bool IsNameEditable => !IsNonFood;
     public bool RequiresConfirmation => IngredientClassificationPolicy.RequiresConfirmation(_entry.Status);
-
-    public string QuantityText => _entry is { Quantity: { } quantity, Unit: { } unit }
-        ? $"{quantity:0.##} {unit}"
-        : "No quantity on receipt";
 
     public string ConfidenceText => _entry.ClassificationConfidence is decimal confidence
         ? $"{confidence:P0} match"
@@ -46,6 +62,44 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial bool IncludeInInventory { get; set; }
+
+    /// <summary>NaN when there is no quantity, which is how NumberBox shows an empty value.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuantityErrorText))]
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial double QuantityValue { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuantityErrorText))]
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial UnitOption SelectedUnit { get; set; }
+
+    /// <summary>INT-02: quantity and unit are both present or both absent, and a quantity is positive.</summary>
+    public string QuantityErrorText
+    {
+        get
+        {
+            var hasQuantity = !double.IsNaN(QuantityValue);
+            if (hasQuantity && (!double.IsFinite(QuantityValue) || QuantityValue <= 0 || QuantityValue > (double)MaxQuantity))
+                return "Quantity must be more than zero.";
+            var hasUnit = SelectedUnit?.Unit is not null;   // the ComboBox may clear SelectedItem to null
+            if (hasQuantity != hasUnit)
+                return "Enter both a quantity and a unit, or neither.";
+            return string.Empty;
+        }
+    }
+
+    public bool HasQuantityError => QuantityErrorText.Length > 0;
+
+    private const decimal MaxQuantity = 1_000_000m;
+
+    private decimal? EditedQuantity => double.IsFinite(QuantityValue) && QuantityValue > 0 && QuantityValue <= (double)MaxQuantity
+        ? (decimal)QuantityValue
+        : null;
+
+    private bool IsQuantityChanged => EditedQuantity != _entry.Quantity || SelectedUnit?.Unit != _entry.Unit;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsDecision))]
@@ -78,7 +132,7 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
             if (IsConfirmed) return "Confirmed by you";
             if (_entry.Status == ReceiptIngredientStatus.Uncertain) return "Not sure: confirm or change the ingredient";
             if (_entry.Status == ReceiptIngredientStatus.Unresolved) return "No match: enter the ingredient or exclude it";
-            if (IsRenamed) return "Changed by you";
+            if (IsRenamed || IsQuantityChanged) return "Changed by you";
             return IncludeInInventory ? "Matched" : "Matched, not adding to pantry";
         }
     }
@@ -106,17 +160,23 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     /// <summary>ListView uses this as each row's accessible name, so screen readers announce the item, not the type.</summary>
     public override string ToString() => $"{ReceiptDescription}: {StatusText}";
 
-    /// <summary>The reviewed INT-02 entry. A confirmed or renamed line becomes UserCorrected, keeping the machine suggestion.</summary>
+    /// <summary>
+    /// The reviewed INT-02 entry with the edited quantity and unit. A confirmed line, or a matched line
+    /// whose name, quantity or unit was changed, becomes UserCorrected and keeps the machine suggestion.
+    /// Only valid while <see cref="HasQuantityError"/> is false.
+    /// </summary>
     public ReceiptIngredientEntry ToEntry()
     {
+        var reviewed = _entry with { Quantity = EditedQuantity, Unit = EditedQuantity is null ? null : SelectedUnit?.Unit };
+
         if (IsNonFood)
-            return _entry with { IncludeInInventory = false };
+            return reviewed with { IncludeInInventory = false };
 
         var name = IngredientName.Trim();
         var suggestion = _entry.IngredientName ?? _entry.SuggestedIngredientName;
 
         if (name.Length == 0)
-            return _entry with
+            return reviewed with
             {
                 Status = RequiresConfirmation ? _entry.Status : ReceiptIngredientStatus.Unresolved,
                 IngredientName = null,
@@ -124,8 +184,8 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
                 IncludeInInventory = false
             };
 
-        if (IsConfirmed || (!RequiresConfirmation && IsRenamed))
-            return _entry with
+        if (IsConfirmed || (!RequiresConfirmation && (IsRenamed || IsQuantityChanged)))
+            return reviewed with
             {
                 Status = ReceiptIngredientStatus.UserCorrected,
                 IngredientName = name,
@@ -134,6 +194,6 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
             };
 
         // Unconfirmed or excluded uncertain lines keep their status; they can't add stock.
-        return _entry with { IncludeInInventory = !RequiresConfirmation && IncludeInInventory };
+        return reviewed with { IncludeInInventory = !RequiresConfirmation && IncludeInInventory };
     }
 }

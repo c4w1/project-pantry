@@ -1,0 +1,148 @@
+using ProjectPantry.Core.Models;
+using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.ViewModels;
+
+namespace ProjectPantry.Tests.ViewModels;
+
+public sealed class ClassifiedIngredientItemViewModelTests
+{
+    private static readonly ReceiptIngredientEntry Cheddar = new(Guid.NewGuid(), "KRFT SHRD CHDR 8OZ",
+        ReceiptIngredientStatus.Classified, "Cheddar Cheese", "Cheddar Cheese", 8m, MeasurementUnit.Ounce,
+        OcrLineSequenceNumber: 1, ClassificationConfidence: 0.85m, IncludeInInventory: true);
+
+    private static readonly ReceiptIngredientEntry Pepper = new(Guid.NewGuid(), "PEPPER",
+        ReceiptIngredientStatus.Uncertain, SuggestedIngredientName: "Bell Peppers", ClassificationConfidence: 0.60m);
+
+    private static readonly ReceiptIngredientEntry Towels = new(Guid.NewGuid(), "KS PAPER TOWEL 12RL",
+        ReceiptIngredientStatus.NonFood, Quantity: 12m, Unit: MeasurementUnit.Count, ClassificationConfidence: 0.95m);
+
+    [Fact]
+    public void UnitOptions_start_with_no_unit_then_list_every_unit_with_readable_labels()
+    {
+        var options = new ClassifiedIngredientItemViewModel(Cheddar).UnitOptions;
+
+        Assert.Equal(new UnitOption(null, "No unit"), options[0]);
+        Assert.Equal(Enum.GetValues<MeasurementUnit>().Length + 1, options.Count);
+        Assert.Equal("Fluid Ounce", options.Single(option => option.Unit == MeasurementUnit.FluidOunce).ToString());
+    }
+
+    [Fact]
+    public void Quantity_and_unit_start_from_the_receipt()
+    {
+        var withQuantity = new ClassifiedIngredientItemViewModel(Cheddar);
+        var without = new ClassifiedIngredientItemViewModel(Pepper);
+
+        Assert.Equal(8d, withQuantity.QuantityValue);
+        Assert.Equal(MeasurementUnit.Ounce, withQuantity.SelectedUnit.Unit);
+        Assert.True(double.IsNaN(without.QuantityValue));
+        Assert.Null(without.SelectedUnit.Unit);
+        Assert.False(withQuantity.HasQuantityError);
+        Assert.False(without.HasQuantityError);
+        Assert.Same(withQuantity.UnitOptions.Single(option => option.Unit == MeasurementUnit.Ounce), withQuantity.SelectedUnit);
+    }
+
+    [Theory]
+    [InlineData(2.0, null, "Enter both a quantity and a unit, or neither.")]
+    [InlineData(double.NaN, MeasurementUnit.Pound, "Enter both a quantity and a unit, or neither.")]
+    [InlineData(0.0, MeasurementUnit.Pound, "Quantity must be more than zero.")]
+    [InlineData(-1.0, MeasurementUnit.Pound, "Quantity must be more than zero.")]
+    [InlineData(double.PositiveInfinity, MeasurementUnit.Pound, "Quantity must be more than zero.")]
+    [InlineData(2.5, MeasurementUnit.Pound, "")]
+    [InlineData(double.NaN, null, "")]
+    public void Quantity_and_unit_must_be_a_valid_pair(double quantity, MeasurementUnit? unit, string error)
+    {
+        var item = new ClassifiedIngredientItemViewModel(Cheddar);
+
+        item.QuantityValue = quantity;
+        item.SelectedUnit = item.UnitOptions.Single(option => option.Unit == unit);
+
+        Assert.Equal(error, item.QuantityErrorText);
+        Assert.Equal(error.Length > 0, item.HasQuantityError);
+    }
+
+    [Fact]
+    public void A_cleared_unit_selection_is_treated_as_no_unit()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Pepper);
+
+        item.SelectedUnit = null!;   // what a ComboBox can do while its template is recycled
+
+        Assert.False(item.HasQuantityError);
+    }
+
+    [Fact]
+    public void Correcting_the_quantity_of_a_matched_line_records_a_user_correction()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Cheddar);
+        var changed = new List<string?>();
+        item.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        item.QuantityValue = 2;
+        item.SelectedUnit = item.UnitOptions.Single(option => option.Unit == MeasurementUnit.Pound);
+        var entry = item.ToEntry();
+
+        Assert.Equal("Changed by you", item.StatusText);
+        Assert.Contains(nameof(item.HasQuantityError), changed);
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, entry.Status);
+        Assert.Equal("Cheddar Cheese", entry.IngredientName);
+        Assert.Equal("Cheddar Cheese", entry.SuggestedIngredientName);
+        Assert.Equal(2m, entry.Quantity);
+        Assert.Equal(MeasurementUnit.Pound, entry.Unit);
+        Assert.Empty(ReceiptContractValidation.ValidateIngredient(entry));
+    }
+
+    [Fact]
+    public void Clearing_the_quantity_and_unit_removes_them()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Cheddar);
+
+        item.QuantityValue = double.NaN;
+        item.SelectedUnit = item.UnitOptions[0];
+        var entry = item.ToEntry();
+
+        Assert.Null(entry.Quantity);
+        Assert.Null(entry.Unit);
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, entry.Status);
+        Assert.Empty(ReceiptContractValidation.ValidateIngredient(entry));
+    }
+
+    [Fact]
+    public void An_unchanged_matched_line_stays_classified()
+    {
+        var entry = new ClassifiedIngredientItemViewModel(Cheddar).ToEntry();
+
+        Assert.Equal(Cheddar, entry);
+    }
+
+    [Fact]
+    public void Adding_a_quantity_to_an_uncertain_line_still_needs_confirmation()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Pepper);
+        item.QuantityValue = 3;
+        item.SelectedUnit = item.UnitOptions.Single(option => option.Unit == MeasurementUnit.Count);
+
+        Assert.True(item.NeedsDecision);
+        Assert.Equal(ReceiptIngredientStatus.Uncertain, item.ToEntry().Status);
+
+        item.ConfirmCommand.Execute(null);
+        var entry = item.ToEntry();
+
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, entry.Status);
+        Assert.Equal(3m, entry.Quantity);
+        Assert.Equal(MeasurementUnit.Count, entry.Unit);
+    }
+
+    [Fact]
+    public void Correcting_the_quantity_of_a_non_food_line_keeps_it_non_food()
+    {
+        var item = new ClassifiedIngredientItemViewModel(Towels);
+        item.QuantityValue = 6;
+
+        var entry = item.ToEntry();
+
+        Assert.Equal(ReceiptIngredientStatus.NonFood, entry.Status);
+        Assert.Equal(6m, entry.Quantity);
+        Assert.False(entry.IncludeInInventory);
+        Assert.Empty(ReceiptContractValidation.ValidateIngredient(entry));
+    }
+}
