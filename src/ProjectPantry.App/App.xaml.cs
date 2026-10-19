@@ -83,7 +83,7 @@ public partial class App : Application
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
-        services.AddSingleton<IReceiptOcrProcessor, StubReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
+        services.AddSingleton<IReceiptOcrProcessor, TesseractReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
         services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
 
         // ---- ViewModels (transient) ----------------------------------------
