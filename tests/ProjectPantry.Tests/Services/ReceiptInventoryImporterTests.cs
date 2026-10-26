@@ -30,6 +30,7 @@ public sealed class ReceiptInventoryImporterTests
                     IngredientName: "Milk",
                     Quantity: 1m,
                     Unit: MeasurementUnit.Gallon,
+                    OcrLineSequenceNumber: 1,
                     IncludeInInventory: true)
             ],
             PurchaseDate: new DateOnly(2026, 10, 18));
@@ -63,6 +64,13 @@ public sealed class ReceiptInventoryImporterTests
         Assert.Equal(
             MeasurementUnit.Gallon,
             inventoryItem.Unit);
+
+        var history = await db.PurchaseHistory.SingleAsync();
+        Assert.Equal(ingredient.Id, history.IngredientId);
+        Assert.Equal(inventoryItem.Id, history.InventoryItemId);
+        Assert.Equal(1, history.OcrLineSequenceNumber);
+        Assert.Equal(ingredient.Id, result.PurchaseHistoryRecords.Single().IngredientId);
+        Assert.Equal(inventoryItem.Id, result.PurchaseHistoryRecords.Single().InventoryItemId);
     }
 
     [Fact]

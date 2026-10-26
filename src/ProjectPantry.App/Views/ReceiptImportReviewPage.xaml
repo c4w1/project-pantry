@@ -46,6 +46,7 @@
                                 <CheckBox
                                     Grid.Column="0"
                                     IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind CanIncludeInInventory}"
                                     VerticalAlignment="Center" />
 
                                 <StackPanel Grid.Column="1">
@@ -89,8 +90,8 @@
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                                     <ComboBox
-                                        ItemsSource="{Binding DataContext.AvailableUnits, ElementName=RootPage}"
-                                        SelectedItem="{x:Bind Unit, Mode=TwoWay}" />
+                                        ItemsSource="{x:Bind UnitOptions}"
+                                        SelectedItem="{x:Bind SelectedUnit, Mode=TwoWay}" />
                                 </StackPanel>
 
                             </Grid>

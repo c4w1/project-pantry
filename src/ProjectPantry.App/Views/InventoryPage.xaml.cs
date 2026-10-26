@@ -42,7 +42,7 @@ public sealed partial class InventoryPage : Page
         Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         App.GetService<INavigationService>()
-            .NavigateTo<ReceiptImportReviewViewModel>();
+            .NavigateTo<ReceiptUploadViewModel>();
     }
 
     private async void DeleteButton_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

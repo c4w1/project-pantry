@@ -10,6 +10,7 @@ namespace ProjectPantry.Tests.ViewModels;
 public sealed class IngredientClassificationViewModelTests
 {
     private readonly FakeParser _parser = new();
+    private readonly FakeRetailerIdentifier _retailerIdentifier = new();
     private readonly FakeNavigationService _navigation = new();
     private readonly FakeSuggestionService _suggestions = new();
 
@@ -176,6 +177,22 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     [Fact]
+    public async Task Continue_preserves_identified_retailer_for_import_history()
+    {
+        _parser.Entries = [Cheddar];
+        _retailerIdentifier.Result = new RetailerIdentificationResult(
+            RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+        var ocr = new ReceiptOcrResult(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "WALMART SUPERCENTER\nMILK");
+        var viewModel = CreateViewModel();
+
+        await viewModel.LoadCommand.ExecuteAsync(ocr);
+        viewModel.ContinueCommand.Execute(null);
+
+        Assert.Same(ocr, _retailerIdentifier.LastInput);
+        Assert.Equal(_retailerIdentifier.Result, Assert.IsType<ClassifiedReceipt>(_navigation.LastParameter).Retailer);
+    }
+
+    [Fact]
     public async Task Marking_a_non_food_row_as_food_blocks_continue_until_it_is_decided()
     {
         var viewModel = await LoadAsync(Cheddar, Soap);
@@ -330,7 +347,7 @@ public sealed class IngredientClassificationViewModelTests
         var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
         var suggestions = new IngredientSuggestionService(new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(),
             classifier, NullLogger<IngredientSuggestionService>.Instance);
-        var viewModel = new IngredientClassificationViewModel(parser, suggestions, _navigation,
+        var viewModel = new IngredientClassificationViewModel(parser, new RetailerIdentifier(), suggestions, _navigation,
             NullLogger<IngredientClassificationViewModel>.Instance);
 
         await viewModel.LoadCommand.ExecuteAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.NoisyAldi));
@@ -398,7 +415,21 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     private IngredientClassificationViewModel CreateViewModel()
-        => new(_parser, _suggestions, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+        => new(_parser, _retailerIdentifier, _suggestions, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+
+    private sealed class FakeRetailerIdentifier : IRetailerIdentifier
+    {
+        public RetailerIdentificationResult Result { get; set; } = new(RetailerIdentificationStatus.Unrecognized);
+        public ReceiptOcrResult? LastInput { get; private set; }
+
+        public Task<RetailerIdentificationResult> IdentifyAsync(
+            ReceiptOcrResult ocrResult,
+            CancellationToken cancellationToken = default)
+        {
+            LastInput = ocrResult;
+            return Task.FromResult(Result);
+        }
+    }
 
     private sealed class FakeSuggestionService : IIngredientSuggestionService
     {

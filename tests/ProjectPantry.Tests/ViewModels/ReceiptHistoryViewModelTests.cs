@@ -1,5 +1,7 @@
 using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
 
@@ -40,6 +42,39 @@ public sealed class ReceiptHistoryViewModelTests
         Assert.Equal("Large eggs", viewModel.SelectedReceipt.Items[0].ReceiptDescription);
         Assert.Equal("Oat milk", viewModel.SelectedReceipt.Items[1].ReceiptDescription);
         Assert.Equal("Target", viewModel.SelectedReceipt.RetailerDisplay);
+    }
+
+    [Fact]
+    public async Task LoadAsync_DisplaysReceiptImportedIntoInventoryAndPurchaseHistory()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var receiptId = Guid.NewGuid();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+        var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
+            Guid.NewGuid(),
+            receiptId,
+            [new ReceiptIngredientEntry(
+                Guid.NewGuid(), "ORGANIC OAT MILK", ReceiptIngredientStatus.Classified,
+                "Oat milk", Quantity: 2m, Unit: MeasurementUnit.Liter,
+                OcrLineSequenceNumber: 3, IncludeInInventory: true)],
+            new DateOnly(2026, 10, 26),
+            new RetailerIdentificationResult(RetailerIdentificationStatus.Identified, "Walmart")));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, result.Status);
+
+        var viewModel = new ReceiptHistoryViewModel(new PurchaseHistoryRepository(test.Factory));
+        await viewModel.LoadAsync();
+
+        var receipt = Assert.Single(viewModel.Receipts);
+        var item = Assert.Single(receipt.Items);
+        Assert.Equal(receiptId, receipt.ReceiptId);
+        Assert.Equal("Walmart", receipt.RetailerDisplay);
+        Assert.Equal("ORGANIC OAT MILK", item.ReceiptDescription);
+        Assert.Equal("Oat milk", item.IngredientDisplay);
+        Assert.Equal("2 Liter", item.QuantityDisplay);
+        Assert.Equal(3, item.OcrLineSequenceNumber);
+        Assert.Equal(result.PurchaseHistoryRecords.Single().InventoryItemId,
+            (await new PurchaseHistoryRepository(test.Factory).GetAllAsync()).Single().InventoryItemId);
     }
 
     [Fact]

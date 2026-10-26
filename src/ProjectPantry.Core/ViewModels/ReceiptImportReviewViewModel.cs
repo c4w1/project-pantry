@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ProjectPantry.Core.Models;
@@ -7,13 +8,14 @@ using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
-public partial class ReceiptImportReviewViewModel : ViewModelBase
+public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAware
 {
     private readonly IReceiptInventoryImporter _inventoryImporter;
     private readonly INavigationService _navigationService;
 
     private readonly Guid _importId = Guid.NewGuid();
-    private readonly Guid _receiptId = Guid.NewGuid();
+    private Guid _receiptId;
+    private RetailerIdentificationResult? _retailer;
 
     public ReceiptImportReviewViewModel(
         IReceiptInventoryImporter inventoryImporter,
@@ -23,13 +25,7 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
         _navigationService = navigationService;
 
         Title = "Review Receipt Import";
-
-        AvailableUnits = Enum.GetValues<MeasurementUnit>();
-
-        LoadFakeIngredients();
     }
-
-    public IReadOnlyList<MeasurementUnit> AvailableUnits { get; }
 
     public ObservableCollection<ReceiptImportReviewItem> Items { get; } = [];
 
@@ -39,33 +35,23 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsApproved { get; set; }
 
-    private void LoadFakeIngredients()
+    public void OnNavigatedTo(object? parameter)
     {
         Items.Clear();
+        ConfirmationMessage = string.Empty;
+        IsApproved = false;
 
-        Items.Add(new ReceiptImportReviewItem(
-            Guid.NewGuid(),
-            "MOZZARELLA CHEESE",
-            "Cheese",
-            1,
-            MeasurementUnit.Count,
-            true));
+        if (parameter is not ClassifiedReceipt receipt || receipt.ReceiptId == Guid.Empty || receipt.Entries.Count == 0)
+        {
+            _receiptId = Guid.Empty;
+            ConfirmationMessage = "There are no classified receipt items to review. Scan a receipt first.";
+            return;
+        }
 
-        Items.Add(new ReceiptImportReviewItem(
-            Guid.NewGuid(),
-            "PINEAPPLE CHUNKS",
-            "Pineapple",
-            1,
-            MeasurementUnit.Count,
-            true));
-
-        Items.Add(new ReceiptImportReviewItem(
-            Guid.NewGuid(),
-            "WHOLE MILK",
-            "Milk",
-            1,
-            MeasurementUnit.Gallon,
-            true));
+        _receiptId = receipt.ReceiptId;
+        _retailer = receipt.Retailer;
+        foreach (var entry in receipt.Entries)
+            Items.Add(new ReceiptImportReviewItem(entry));
     }
 
     [RelayCommand]
@@ -76,19 +62,16 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
             return;
         }
 
+        if (_receiptId == Guid.Empty || Items.Count == 0)
+        {
+            IsApproved = false;
+            ConfirmationMessage = "There are no classified receipt items to review. Scan a receipt first.";
+            return;
+        }
+
         var selectedItems = Items
             .Where(item => item.IncludeInInventory)
             .ToList();
-
-        if (selectedItems.Count == 0)
-        {
-            IsApproved = false;
-
-            ConfirmationMessage =
-                "Select at least one ingredient before approving the import.";
-
-            return;
-        }
 
         if (selectedItems.Any(item =>
                 string.IsNullOrWhiteSpace(item.IngredientName)))
@@ -98,6 +81,24 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
             ConfirmationMessage =
                 "Every selected item must have an ingredient name.";
 
+            return;
+        }
+
+        if (Items.Any(item => item.HasQuantityError))
+        {
+            IsApproved = false;
+            ConfirmationMessage = "Enter a positive quantity and a unit, or clear both fields.";
+            return;
+        }
+
+        var entries = Items.Select(item => item.ToContract()).ToList();
+        var validationErrors = entries
+            .SelectMany(ReceiptContractValidation.ValidateIngredient)
+            .ToArray();
+        if (validationErrors.Length > 0)
+        {
+            IsApproved = false;
+            ConfirmationMessage = "Some receipt items are invalid. Review the ingredient names and selections.";
             return;
         }
 
@@ -119,17 +120,14 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
             ConfirmationMessage =
                 "Importing ingredients...";
 
-            var entries = Items
-                .Select(item => item.ToContract())
-                .ToList();
-
             var request =
                 new ReceiptInventoryImportRequest(
                     ImportId: _importId,
                     ReceiptId: _receiptId,
                     Entries: entries,
                     PurchaseDate:
-                        DateOnly.FromDateTime(DateTime.Today));
+                        DateOnly.FromDateTime(DateTime.Today),
+                    Retailer: _retailer);
 
             var result =
                 await _inventoryImporter.ImportAsync(request);
@@ -194,12 +192,10 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
                     "The receipt import failed.",
                     result);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             IsApproved = false;
-
-            ConfirmationMessage =
-                $"The receipt import failed: {ex.Message}";
+            ConfirmationMessage = "The receipt import failed. Please try again.";
         }
         finally
         {
@@ -228,61 +224,82 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase
 
 public partial class ReceiptImportReviewItem : ObservableObject
 {
-    private readonly string _originalIngredientName;
+    private static readonly IReadOnlyList<UnitOption> AllUnitOptions =
+    [
+        new UnitOption(null, "No unit"),
+        .. Enum.GetValues<MeasurementUnit>().Select(unit =>
+            new UnitOption(unit, Regex.Replace(unit.ToString(), "(?<=[a-z])(?=[A-Z])", " ")))
+    ];
 
-    public ReceiptImportReviewItem(
-        Guid entryId,
-        string receiptDescription,
-        string ingredientName,
-        double quantity,
-        MeasurementUnit unit,
-        bool includeInInventory)
+    private readonly ReceiptIngredientEntry _entry;
+    private readonly string? _originalIngredientName;
+
+    public ReceiptImportReviewItem(ReceiptIngredientEntry entry)
     {
-        EntryId = entryId;
-        ReceiptDescription = receiptDescription;
-        IngredientName = ingredientName;
-        _originalIngredientName = ingredientName;
-        Quantity = quantity;
-        Unit = unit;
-        IncludeInInventory = includeInInventory;
+        _entry = entry;
+        _originalIngredientName = entry.IngredientName;
+        ReceiptDescription = entry.ReceiptDescription;
+        IngredientName = entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty;
+        Quantity = entry.Quantity is decimal quantity ? (double)quantity : double.NaN;
+        SelectedUnit = AllUnitOptions.Single(option => option.Unit == entry.Unit);
+        IncludeInInventory = entry.IncludeInInventory;
     }
 
-    public Guid EntryId { get; }
+    public Guid EntryId => _entry.EntryId;
 
     public string ReceiptDescription { get; }
+
+    public IReadOnlyList<UnitOption> UnitOptions => AllUnitOptions;
+
+    public bool CanIncludeInInventory => _entry.Status is ReceiptIngredientStatus.Classified or ReceiptIngredientStatus.UserCorrected;
+
+    public bool HasQuantityError
+    {
+        get
+        {
+            var hasQuantity = !double.IsNaN(Quantity);
+            if (hasQuantity && (!double.IsFinite(Quantity) || Quantity <= 0 || Quantity > 1_000_000))
+                return true;
+
+            return hasQuantity != (SelectedUnit?.Unit is not null);
+        }
+    }
 
     [ObservableProperty]
     public partial string IngredientName { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
     public partial double Quantity { get; set; }
 
     [ObservableProperty]
-    public partial MeasurementUnit Unit { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
+    public partial UnitOption SelectedUnit { get; set; }
 
     [ObservableProperty]
     public partial bool IncludeInInventory { get; set; }
 
     public ReceiptIngredientEntry ToContract()
     {
-        var normalizedName =
-            IngredientName.Trim();
+        var normalizedName = IngredientName.Trim();
+        var quantity = double.IsFinite(Quantity) && Quantity > 0 && Quantity <= 1_000_000
+            ? (decimal?)Quantity
+            : null;
+        var unit = quantity.HasValue ? SelectedUnit?.Unit : null;
+        var wasEdited = !string.Equals(normalizedName, _originalIngredientName, StringComparison.OrdinalIgnoreCase)
+            || quantity != _entry.Quantity
+            || unit != _entry.Unit;
+        var status = wasEdited && _entry.Status is ReceiptIngredientStatus.Classified or ReceiptIngredientStatus.UserCorrected
+            ? ReceiptIngredientStatus.UserCorrected
+            : _entry.Status;
 
-        var status =
-            string.Equals(
-                normalizedName,
-                _originalIngredientName,
-                StringComparison.OrdinalIgnoreCase)
-                ? ReceiptIngredientStatus.Classified
-                : ReceiptIngredientStatus.UserCorrected;
-
-        return new ReceiptIngredientEntry(
-            EntryId: EntryId,
-            ReceiptDescription: ReceiptDescription,
-            Status: status,
-            IngredientName: normalizedName,
-            Quantity: (decimal)Quantity,
-            Unit: Unit,
-            IncludeInInventory: IncludeInInventory);
+        return _entry with
+        {
+            Status = status,
+            IngredientName = normalizedName.Length == 0 ? null : normalizedName,
+            Quantity = quantity,
+            Unit = unit,
+            IncludeInInventory = IncludeInInventory
+        };
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 
@@ -15,6 +16,12 @@ public sealed partial class ReceiptImportReviewPage : Page
             App.GetService<ReceiptImportReviewViewModel>();
 
         InitializeComponent();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        ViewModel.OnNavigatedTo(e.Parameter);
     }
 
     private void BackButton_Click(

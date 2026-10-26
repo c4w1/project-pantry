@@ -41,6 +41,6 @@ public sealed partial class ReceiptImportConfirmationPage : Page
         RoutedEventArgs e)
     {
         App.GetService<INavigationService>()
-            .NavigateTo<ReceiptImportReviewViewModel>();
+            .NavigateTo<ReceiptUploadViewModel>();
     }
 }

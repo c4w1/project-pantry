@@ -142,7 +142,8 @@ public sealed class ReceiptInventoryImporter(
                     entry.Quantity,
                     entry.Unit,
                     request.PurchaseDate,
-                    retailerName);
+                    retailerName,
+                    OcrLineSequenceNumber: entry.OcrLineSequenceNumber);
 
                 purchaseHistoryRecords.Add(historyRecord);
 
@@ -163,7 +164,8 @@ public sealed class ReceiptInventoryImporter(
                         Quantity = historyRecord.Quantity,
                         Unit = historyRecord.Unit,
                         PurchaseDate = historyRecord.PurchaseDate,
-                        RetailerName = historyRecord.RetailerName
+                            RetailerName = historyRecord.RetailerName,
+                            OcrLineSequenceNumber = historyRecord.OcrLineSequenceNumber
                     });
 
                 if (entry.Status is
@@ -260,6 +262,20 @@ public sealed class ReceiptInventoryImporter(
 
                 // Generate the inventory row ID for the result contract.
                 await db.SaveChangesAsync(cancellationToken);
+
+                var historyEntity = await db.PurchaseHistory
+                    .SingleAsync(record => record.ImportId == request.ImportId && record.EntryId == entry.EntryId,
+                        cancellationToken);
+                historyEntity.IngredientId = ingredient.Id;
+                historyEntity.InventoryItemId = inventoryItem.Id;
+
+                var historyIndex = purchaseHistoryRecords.FindIndex(record => record.EntryId == entry.EntryId);
+                purchaseHistoryRecords[historyIndex] = historyRecord with
+                {
+                    IngredientId = ingredient.Id,
+                    InventoryItemId = inventoryItem.Id,
+                    OcrLineSequenceNumber = entry.OcrLineSequenceNumber
+                };
 
                 inventoryChanges.Add(
                     new InventoryImportChange(

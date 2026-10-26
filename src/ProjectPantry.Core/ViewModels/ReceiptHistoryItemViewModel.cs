@@ -12,7 +12,7 @@ public sealed class ReceiptHistoryItemViewModel(PurchaseHistoryRecord record)
         ? "Ingredient not identified"
         : record.IngredientName.Trim();
     public string QuantityDisplay { get; } = record.Quantity.HasValue && record.Unit.HasValue
-        ? $"{record.Quantity.Value.ToString(CultureInfo.CurrentCulture)} {record.Unit.Value}"
+        ? $"{record.Quantity.Value.ToString("0.############################", CultureInfo.CurrentCulture)} {record.Unit.Value}"
         : "Quantity unavailable";
     public int? OcrLineSequenceNumber { get; } = record.OcrLineSequenceNumber;
 }

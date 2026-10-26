@@ -20,20 +20,24 @@ namespace ProjectPantry.Core.ViewModels;
 public partial class IngredientClassificationViewModel : ViewModelBase, INavigationAware
 {
     private readonly IReceiptIngredientParser _parser;
+    private readonly IRetailerIdentifier _retailerIdentifier;
     private readonly INavigationService _navigation;
     private readonly IIngredientSuggestionService _suggestions;
     private readonly ILogger<IngredientClassificationViewModel> _logger;
 
     private Guid _receiptId;
+    private RetailerIdentificationResult? _retailer;
     private IReadOnlyList<string>? _knownIngredients;
 
     public IngredientClassificationViewModel(
         IReceiptIngredientParser parser,
+        IRetailerIdentifier retailerIdentifier,
         IIngredientSuggestionService suggestions,
         INavigationService navigation,
         ILogger<IngredientClassificationViewModel> logger)
     {
         _parser = parser;
+        _retailerIdentifier = retailerIdentifier;
         _suggestions = suggestions;
         _navigation = navigation;
         _logger = logger;
@@ -102,13 +106,16 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
         ErrorMessage = string.Empty;
         HasLoaded = false;
         _receiptId = ocrResult.ReceiptId;
+        _retailer = null;
 
         try
         {
             IsBusy = true;
             StatusMessage = "Matching receipt items to pantry ingredients…";
 
+            var retailerTask = IdentifyRetailerAsync(ocrResult, cancellationToken);
             var entries = await _parser.ParseAsync(ocrResult, cancellationToken);
+            _retailer = await retailerTask;
             var knownIngredients = await LoadKnownIngredientsAsync(cancellationToken);
             var candidates = await LoadCandidatesAsync(entries, cancellationToken);
 
@@ -123,11 +130,13 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
         }
         catch (OperationCanceledException)
         {
+            _retailer = null;
             _logger.LogInformation("Classification of receipt {ReceiptId} was cancelled", _receiptId);
             StatusMessage = "Classification cancelled.";
         }
         catch (Exception ex)
         {
+            _retailer = null;
             _logger.LogError(ex, "Classification of receipt {ReceiptId} failed", _receiptId);
             StatusMessage = string.Empty;
             ErrorMessage = "Something went wrong while matching ingredients. Please try again.";
@@ -136,6 +145,21 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
         {
             IsBusy = false;
             HasLoaded = true;
+        }
+    }
+
+    private async Task<RetailerIdentificationResult?> IdentifyRetailerAsync(
+        ReceiptOcrResult ocrResult,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _retailerIdentifier.IdentifyAsync(ocrResult, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Retailer identification is unavailable for receipt {ReceiptId}", _receiptId);
+            return null;
         }
     }
 
@@ -210,7 +234,7 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
 
         _logger.LogInformation("Receipt {ReceiptId} classification reviewed: {EntryCount} entries, {SelectedCount} selected",
             _receiptId, entries.Count, entries.Count(entry => entry.IncludeInInventory));
-        _navigation.NavigateTo<ReceiptImportReviewViewModel>(new ClassifiedReceipt(_receiptId, entries));
+        _navigation.NavigateTo<ReceiptImportReviewViewModel>(new ClassifiedReceipt(_receiptId, entries, _retailer));
     }
 
     [RelayCommand]

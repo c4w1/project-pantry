@@ -76,4 +76,7 @@ public sealed record IngredientClassification(
 /// receipt, in receipt order. Unconfirmed or excluded lines are included for purchase history
 /// with IncludeInInventory = false.
 /// </summary>
-public sealed record ClassifiedReceipt(Guid ReceiptId, IReadOnlyList<ReceiptIngredientEntry> Entries);
+public sealed record ClassifiedReceipt(
+    Guid ReceiptId,
+    IReadOnlyList<ReceiptIngredientEntry> Entries,
+    RetailerIdentificationResult? Retailer = null);
