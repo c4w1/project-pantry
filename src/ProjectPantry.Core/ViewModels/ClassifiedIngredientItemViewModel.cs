@@ -37,20 +37,27 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
 
     private readonly ReceiptIngredientEntry _entry;
     private readonly IReadOnlyList<string> _knownIngredients;
+    private readonly IReadOnlyList<string> _pantryIngredientNames;
 
     /// <param name="knownIngredients">Names offered while the user types (pantry names first).</param>
     /// <param name="candidates">For an ambiguous line, every ingredient it could mean.</param>
     public ClassifiedIngredientItemViewModel(
         ReceiptIngredientEntry entry,
         IReadOnlyList<string>? knownIngredients = null,
-        IReadOnlyList<string>? candidates = null)
+        IReadOnlyList<string>? candidates = null,
+        IReadOnlyList<string>? existingIngredientMatches = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         _entry = entry;
         _knownIngredients = knownIngredients ?? [];
+        _pantryIngredientNames = existingIngredientMatches ?? [];
         Candidates = (candidates ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => new IngredientCandidate(name, new RelayCommand(() => IngredientName = name)))
+            .ToList();
+        PantryCandidates = _pantryIngredientNames
+            .Where(name => !string.Equals(name, entry.IngredientName ?? entry.SuggestedIngredientName, StringComparison.OrdinalIgnoreCase))
             .Select(name => new IngredientCandidate(name, new RelayCommand(() => IngredientName = name)))
             .ToList();
         IngredientName = entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty;
@@ -101,11 +108,28 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
 
     public IReadOnlyList<IngredientCandidate> Candidates { get; }
 
+    public IReadOnlyList<IngredientCandidate> PantryCandidates { get; }
+
+    public string ExistingPantryMatchMessage => HasExistingPantryIngredient
+        ? $"Already tracked as {ExistingPantryIngredientName}. This purchase will use that ingredient."
+        : string.Empty;
+
+    public string? ExistingPantryIngredientName => _pantryIngredientNames
+        .FirstOrDefault(name => string.Equals(name, IngredientName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public bool HasExistingPantryIngredient => ExistingPantryIngredientName is not null;
+
+    public bool HasPantryCandidates => !HasExistingPantryIngredient && PantryCandidates.Count > 0;
+
     /// <summary>Show "Did you mean" choices only while the line still needs a decision.</summary>
     public bool ShowCandidates => Candidates.Count > 0 && NeedsDecision;
 
     partial void OnIngredientNameChanged(string value)
     {
+        OnPropertyChanged(nameof(ExistingPantryIngredientName));
+        OnPropertyChanged(nameof(HasExistingPantryIngredient));
+        OnPropertyChanged(nameof(HasPantryCandidates));
+        OnPropertyChanged(nameof(ExistingPantryMatchMessage));
         var query = value?.Trim() ?? string.Empty;
         NameSuggestions = query.Length == 0
             ? []

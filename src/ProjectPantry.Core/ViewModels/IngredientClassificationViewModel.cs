@@ -118,9 +118,14 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             _retailer = await retailerTask;
             var knownIngredients = await LoadKnownIngredientsAsync(cancellationToken);
             var candidates = await LoadCandidatesAsync(entries, cancellationToken);
+            var pantryMatches = await LoadExistingIngredientMatchesAsync(entries, cancellationToken);
 
             foreach (var entry in entries)
-                Items.Add(new ClassifiedIngredientItemViewModel(entry, knownIngredients, candidates.GetValueOrDefault(entry.EntryId)));
+                Items.Add(new ClassifiedIngredientItemViewModel(
+                    entry,
+                    knownIngredients,
+                    candidates.GetValueOrDefault(entry.EntryId),
+                    pantryMatches.GetValueOrDefault(entry.EntryId)));
 
             StatusMessage = entries.Count == 0
                 ? string.Empty
@@ -198,6 +203,30 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Ingredient candidates are unavailable for receipt {ReceiptId}", _receiptId);
+            return [];
+        }
+    }
+
+    private async Task<Dictionary<Guid, IReadOnlyList<string>>> LoadExistingIngredientMatchesAsync(
+        IReadOnlyList<ReceiptIngredientEntry> entries,
+        CancellationToken cancellationToken)
+    {
+        if (entries.Count == 0)
+            return [];
+
+        try
+        {
+            var names = entries
+                .Select(entry => entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty)
+                .ToList();
+            var matches = await _suggestions.GetExistingIngredientMatchesAsync(names, cancellationToken);
+            return entries
+                .Zip(matches, (entry, pantryNames) => (entry.EntryId, pantryNames))
+                .ToDictionary(pair => pair.EntryId, pair => pair.pantryNames);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Existing pantry matches are unavailable for receipt {ReceiptId}", _receiptId);
             return [];
         }
     }

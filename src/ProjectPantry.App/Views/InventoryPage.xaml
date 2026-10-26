@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ProjectPantry.Core.Data.Entities"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
     DataContext="{x:Bind ViewModel}">
 
     <Grid Padding="24" ColumnSpacing="16" RowSpacing="16">
@@ -17,7 +18,7 @@
         </Grid.ColumnDefinitions>
 
         <TextBlock Grid.Row="0" Grid.Column="0"
-                   Text="Each row is a separate pantry entry. Keep purchases and storage locations separate here."
+               Text="Matching ingredients are shown as totals. Select a group to manage its individual entries."
                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                VerticalAlignment="Center"
                TextWrapping="Wrap" />
@@ -84,18 +85,16 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
-            <!-- PAN-08: read inventory rows from the database and list them here. -->
+            <!-- One row per ingredient and unit; individual purchase entries remain available in details. -->
             <ListView x:Name="InventoryList"
-                      ItemsSource="{Binding InventoryItems}"
-                      SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
-                      SelectionChanged="InventoryList_SelectionChanged">
+                      ItemsSource="{Binding InventoryGroups}"
+                      SelectedItem="{Binding SelectedInventoryGroup, Mode=TwoWay}">
                 <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="data:InventoryItemEntity">
+                    <DataTemplate x:DataType="vm:InventoryGroupViewModel">
                         <StackPanel Margin="0,8,0,8">
-                            <TextBlock Text="{x:Bind Ingredient.Name}" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind Quantity}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind Unit}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind StorageLocation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind IngredientName}" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind TotalQuantityText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind EntryCountText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -112,6 +111,23 @@
             <StackPanel Spacing="12">
                 <TextBlock Text="Pantry Details"
                            Style="{StaticResource SubtitleTextBlockStyle}" />
+                <TextBlock Text="{Binding SelectedGroupDetails}"
+                           TextWrapping="WrapWholeWords" />
+                <ListView ItemsSource="{Binding SelectedInventoryGroup.Entries}"
+                          SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
+                          SelectionMode="Single"
+                          MaxHeight="180"
+                          AutomationProperties.Name="Entries in selected pantry total">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="data:InventoryItemEntity">
+                            <StackPanel Margin="0,4,0,4">
+                                <TextBlock Text="{x:Bind Quantity}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind StorageLocation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{x:Bind Store}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
                 <TextBlock Text="{Binding SelectedIngredientDetails}"
                            TextWrapping="WrapWholeWords" />
                 <TextBlock Text="{Binding ErrorMessage}"

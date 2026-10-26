@@ -346,6 +346,7 @@ public sealed class IngredientClassificationViewModelTests
         var classifier = new RuleBasedIngredientClassifier();
         var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
         var suggestions = new IngredientSuggestionService(new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(),
+            new Services.IngredientSuggestionServiceTests.FakeInventoryRepository(),
             classifier, NullLogger<IngredientSuggestionService>.Instance);
         var viewModel = new IngredientClassificationViewModel(parser, new RetailerIdentifier(), suggestions, _navigation,
             NullLogger<IngredientClassificationViewModel>.Instance);
@@ -380,6 +381,41 @@ public sealed class IngredientClassificationViewModelTests
 
         viewModel.Items[0].IngredientName = "sharp";
         Assert.Equal(["Sharp Cheddar"], viewModel.Items[0].NameSuggestions);
+    }
+
+    [Fact]
+    public async Task Rows_offer_existing_pantry_names_for_descriptor_variants()
+    {
+        var entry = Cheddar with { IngredientName = "Milk", SuggestedIngredientName = "Milk" };
+        _parser.Entries = [entry];
+        _suggestions.PantryMatches = [["Whole Milk"]];
+
+        var viewModel = await LoadAsync(entry);
+        var item = Assert.Single(viewModel.Items);
+        Assert.True(item.HasPantryCandidates);
+        Assert.Equal("Whole Milk", item.PantryCandidates.Single().Name);
+
+        item.PantryCandidates.Single().PickCommand.Execute(null);
+
+        Assert.Equal("Whole Milk", item.IngredientName);
+        Assert.True(item.HasExistingPantryIngredient);
+        Assert.Equal("Whole Milk", item.ExistingPantryIngredientName);
+        Assert.False(item.HasPantryCandidates);
+    }
+
+    [Fact]
+    public async Task Rows_identify_an_exact_existing_pantry_ingredient()
+    {
+        var entry = Cheddar with { IngredientName = "Milk", SuggestedIngredientName = "Milk" };
+        _parser.Entries = [entry];
+        _suggestions.PantryMatches = [["Milk"]];
+
+        var viewModel = await LoadAsync(entry);
+        var item = Assert.Single(viewModel.Items);
+
+        Assert.True(item.HasExistingPantryIngredient);
+        Assert.Equal("Already tracked as Milk. This purchase will use that ingredient.", item.ExistingPantryMatchMessage);
+        Assert.Empty(item.PantryCandidates);
     }
 
     [Fact]
@@ -435,6 +471,7 @@ public sealed class IngredientClassificationViewModelTests
     {
         public IReadOnlyList<string> Names { get; set; } = [];
         public IReadOnlyList<string> Candidates { get; set; } = [];
+        public IReadOnlyList<IReadOnlyList<string>> PantryMatches { get; set; } = [];
         public Exception? Throw { get; set; }
         public int NameLoads { get; private set; }
         public List<string> CandidateRequests { get; } = [];
@@ -454,6 +491,13 @@ public sealed class IngredientClassificationViewModelTests
             IReadOnlyList<IReadOnlyList<string>> result = receiptDescriptions.Select(_ => Candidates).ToList();
             return Task.FromResult(result);
         }
+
+        public Task<IReadOnlyList<IReadOnlyList<string>>> GetExistingIngredientMatchesAsync(
+            IReadOnlyList<string> ingredientNames,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(PantryMatches.Count == ingredientNames.Count
+                ? PantryMatches
+                : (IReadOnlyList<IReadOnlyList<string>>)ingredientNames.Select(_ => (IReadOnlyList<string>)[]).ToList());
     }
 
     private static ReceiptOcrResult Ocr() => new(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "KRFT SHRD CHDR 2.98");

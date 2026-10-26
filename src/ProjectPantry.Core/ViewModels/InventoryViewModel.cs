@@ -31,6 +31,7 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
     private readonly INavigationService _navigation;
     private readonly List<InventoryItemEntity> _allItems = [];
     private bool _isRebuildingCategories;
+    private bool _isRebuildingGroups;
 
     public InventoryViewModel(IInventoryRepository inventoryRepository, INavigationService navigation)
     {
@@ -39,11 +40,15 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
         Title = "Pantry";
         // The view starts empty and fills itself from the database when the page is shown.
         InventoryItems = [];
+        InventoryGroups = [];
         SelectedIngredientDetails = EmptyPantryMessage;
+        SelectedGroupDetails = string.Empty;
     }
 
     [ObservableProperty]
     private ObservableCollection<InventoryItemEntity> inventoryItems;
+
+    public ObservableCollection<InventoryGroupViewModel> InventoryGroups { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EditIngredientCommand))]
@@ -53,6 +58,14 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
 
     [ObservableProperty]
     private string selectedIngredientDetails;
+
+    [ObservableProperty]
+    private string selectedGroupDetails;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EditIngredientCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EditInventoryItemCommand))]
+    private InventoryGroupViewModel? selectedInventoryGroup;
 
     [ObservableProperty]
     private string errorMessage = string.Empty;
@@ -85,10 +98,12 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
             if (_allItems.Count == 0)
                 return string.Empty;
 
-            var noun = _allItems.Count == 1 ? "item" : "items";
-            return InventoryItems.Count == _allItems.Count
-                ? $"{_allItems.Count} pantry {noun}"
-                : $"Showing {InventoryItems.Count} of {_allItems.Count} pantry {noun}";
+            var totalGroups = CountGroups(_allItems);
+            var visibleGroups = InventoryGroups.Count;
+            var noun = totalGroups == 1 ? "item" : "items";
+            return visibleGroups == totalGroups
+                ? $"{totalGroups} pantry {noun}"
+                : $"Showing {visibleGroups} of {totalGroups} pantry {noun}";
         }
     }
 
@@ -254,18 +269,60 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
             _ => visible,
         };
 
+        var visibleItems = visible.ToArray();
         InventoryItems.Clear();
-        foreach (var item in visible)
+        foreach (var item in visibleItems)
             InventoryItems.Add(item);
 
-        // Preserve a still-visible selection by ID; repository refreshes return new object instances.
-        SelectedInventoryItem = selectedId is int id
-            ? InventoryItems.FirstOrDefault(item => item.Id == id) ?? InventoryItems.FirstOrDefault()
-            : InventoryItems.FirstOrDefault();
+        var groups = GroupItems(visibleItems).ToArray();
+        _isRebuildingGroups = true;
+        try
+        {
+            InventoryGroups.Clear();
+            foreach (var group in groups)
+                InventoryGroups.Add(group);
+
+            var selectedItem = selectedId is int id
+                ? visibleItems.FirstOrDefault(item => item.Id == id)
+                : null;
+            SelectedInventoryGroup = selectedItem is null
+                ? InventoryGroups.FirstOrDefault()
+                : InventoryGroups.FirstOrDefault(group => group.Entries.Any(item => item.Id == selectedItem.Id));
+            SelectedInventoryItem = selectedItem ?? SelectedInventoryGroup?.Entries.FirstOrDefault();
+        }
+        finally
+        {
+            _isRebuildingGroups = false;
+        }
 
         RefreshSelectedIngredientDetails();
         OnPropertyChanged(nameof(ResultSummary));
     }
+
+    private IEnumerable<InventoryGroupViewModel> GroupItems(IEnumerable<InventoryItemEntity> items)
+    {
+        var groups = items.GroupBy(item => new { item.IngredientId, item.Unit })
+            .Select(group => new InventoryGroupViewModel(group))
+            .ToArray();
+
+        return SelectedSortOption?.Order switch
+        {
+            InventorySortOrder.QuantityAscending => groups
+                .OrderBy(group => group.TotalQuantity)
+                .ThenBy(group => group.IngredientName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(group => group.Unit),
+            InventorySortOrder.QuantityDescending => groups
+                .OrderByDescending(group => group.TotalQuantity)
+                .ThenBy(group => group.IngredientName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(group => group.Unit),
+            _ => groups
+                .OrderBy(group => group.IngredientName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(group => group.Unit)
+        };
+    }
+
+    private static int CountGroups(IEnumerable<InventoryItemEntity> items)
+        => items.Select(item => (item.IngredientId, item.Unit)).Distinct().Count();
 
     private static bool MatchesCategory(InventoryItemEntity item, string category)
     {
@@ -313,13 +370,35 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
     }
 
     partial void OnSelectedInventoryItemChanged(InventoryItemEntity? value)
-        => RefreshSelectedIngredientDetails();
+    {
+        RefreshSelectedIngredientDetails();
+        if (_isRebuildingGroups || value is null)
+            return;
+
+        SelectedInventoryGroup = InventoryGroups.FirstOrDefault(group =>
+            group.Entries.Any(entry => entry.Id == value.Id));
+    }
+
+    partial void OnSelectedInventoryGroupChanged(InventoryGroupViewModel? value)
+    {
+        if (_isRebuildingGroups)
+            return;
+
+        var selectedId = SelectedInventoryItem?.Id;
+        SelectedInventoryItem = value?.Entries.FirstOrDefault(item => item.Id == selectedId)
+            ?? value?.Entries.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedGroupDetails));
+    }
 
     /// <summary>
     /// Keeps the detail panel in sync with the currently selected inventory row.
     /// </summary>
     private void RefreshSelectedIngredientDetails()
     {
+        SelectedGroupDetails = SelectedInventoryGroup is { } group
+            ? $"{group.IngredientName}\nTotal: {group.TotalQuantityText}\n{group.EntryCountText} across {group.StorageSummary.ToLowerInvariant()}"
+            : string.Empty;
+
         if (SelectedInventoryItem is null)
         {
             SelectedIngredientDetails = _allItems.Count == 0
