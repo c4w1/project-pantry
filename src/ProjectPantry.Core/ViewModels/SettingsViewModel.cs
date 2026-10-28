@@ -10,7 +10,7 @@ namespace ProjectPantry.Core.ViewModels;
 
 public partial class SettingsViewModel : ViewModelBase
 {
-    private const string AiProviderKey = "AiProvider";
+    private const string AiProviderKey = AiProviderNames.SettingKey;
 
     private readonly IUserSettingsRepository _settingsRepository;
     private readonly IApiKeyStorageService _apiKeyStorageService;
@@ -29,7 +29,7 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [ObservableProperty]
-    public partial string SelectedAiProvider { get; set; } = "Anthropic";
+    public partial string SelectedAiProvider { get; set; } = AiProviderNames.Default;
 
     [ObservableProperty]
     public partial string ApiKey { get; set; } = string.Empty;
@@ -232,64 +232,5 @@ public partial class SettingsViewModel : ViewModelBase
         string provider,
         string apiKey,
         out string message)
-    {
-        var trimmedKey = apiKey.Trim();
-
-        if (trimmedKey.Length < 10)
-        {
-            message =
-                "The API key appears to be too short.";
-            return false;
-        }
-
-        if (trimmedKey.Contains(' ') ||
-            trimmedKey.Contains('\t') ||
-            trimmedKey.Contains('\n') ||
-            trimmedKey.Contains('\r'))
-        {
-            message =
-                "API keys cannot contain whitespace.";
-            return false;
-        }
-
-        switch (provider)
-        {
-            case "Anthropic":
-                if (!trimmedKey.StartsWith(
-                        "sk-ant-",
-                        StringComparison.Ordinal))
-                {
-                    message =
-                        "Anthropic API keys should begin with 'sk-ant-'.";
-                    return false;
-                }
-
-                break;
-
-            case "OpenAI":
-                if (!trimmedKey.StartsWith(
-                        "sk-",
-                        StringComparison.Ordinal))
-                {
-                    message =
-                        "The OpenAI API key does not appear to use the expected key format.";
-                    return false;
-                }
-
-                break;
-
-            case "Google Gemini":
-                // Gemini now supports multiple API-key types,
-                // so avoid enforcing a specific prefix.
-                break;
-
-            default:
-                message =
-                    $"Unsupported AI provider: {provider}";
-                return false;
-        }
-
-        message = string.Empty;
-        return true;
-    }
+        => ApiKeyFormatValidator.IsValid(provider, apiKey, out message);
 }
