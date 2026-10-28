@@ -93,6 +93,21 @@ public partial class App : Application
         services.AddSingleton<IReceiptOcrProcessor, TesseractReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
         services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
 
+        // AI-01..10: recipe generation. Provider HTTP stays in these Core services; each client gets its
+        // own HttpClient with the generation timeout (longer than AiConnectionService's 10 s test).
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAiProviderConfigLoader, AiProviderConfigLoader>();
+        services.AddSingleton<IPantrySnapshotBuilder, PantrySnapshotBuilder>();
+        services.AddSingleton<IRecipePromptBuilder, RecipePromptBuilder>();
+        services.AddSingleton<IRecipeResponseParser, RecipeResponseParser>();
+        services.AddSingleton<IRecipeModelClient>(sp => new AnthropicRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<AnthropicRecipeClient>>()));
+        services.AddSingleton<IRecipeModelClient>(sp => new OpenAiRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<OpenAiRecipeClient>>()));
+        services.AddSingleton<IRecipeModelClient>(sp => new GeminiRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<GeminiRecipeClient>>()));
+        services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
+
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
@@ -108,6 +123,7 @@ public partial class App : Application
         services.AddTransient<ReceiptImportReviewViewModel>();
         services.AddTransient<ReceiptImportConfirmationViewModel>();
         services.AddTransient<IngredientClassificationViewModel>();   // UI-08
+        services.AddTransient<RecipeGenerationViewModel>();   // AI-09
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

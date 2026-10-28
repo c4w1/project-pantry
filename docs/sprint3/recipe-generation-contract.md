@@ -36,14 +36,14 @@ Inventory rows with the same name and unit are combined into one item (quantitie
 | `Servings` | No | Target servings. Positive when provided; null lets the AI choose. |
 | `MaxTotalTimeMinutes` | No | Upper bound on prep + cook time. Positive when provided; null means no limit. |
 | `MealType` | Yes (default `Any`) | `Any`, `Breakfast`, `Lunch`, `Dinner`, `Snack`, or `Dessert`. |
-| `RecipeCount` | Yes (default 3) | How many recipes to ask for, from 1 to 10. The AI may return fewer, and the service then returns whatever is valid. |
+| `RecipeCount` | Yes (default 3) | How many recipes to ask for, from 1 to 10. The AI may return fewer, and the service then returns whatever is valid; extras beyond the count are dropped. |
 
 ### `RecipeGenerationRequest`
 
 | Field | Required? | Meaning / validation |
 | --- | --- | --- |
 | `Pantry` | Yes | The snapshot. An empty list (or one with nothing usable) returns `NoUsablePantryData` without calling the AI. |
-| `Options` | Yes | As above. |
+| `Options` | Yes | As above. Out-of-range values are repaired, not rejected: non-positive `Servings` / `MaxTotalTimeMinutes` mean no preference, and `RecipeCount` is clamped to 1..10. |
 
 ## Output Types (AI-04)
 
@@ -78,6 +78,8 @@ There is no recipe ID. Generated recipes are transient until a teammate's save f
 
 **Unit rule:** pantry quantities are stored as an amount plus the `MeasurementUnit` they were entered in (`Gram`, `Cup`, `Count`, …), stored by name. A recipe ingredient's `Unit` uses the same names (`"Gram"`, not `"g"`) whenever one fits, so availability checks and later inventory consumption can compare `Amount`/`Unit` with pantry rows directly (`Enum.TryParse<MeasurementUnit>(unit, ignoreCase: true, ...)`). The parser maps common abbreviations (`g`, `tbsp`, `oz`, …) to these names. A unit with no `MeasurementUnit` equivalent (`"pinch"`, `"clove"`) is kept as free text and should be treated as "can't compare". Countable items use `"Count"` (or null). For pantry items the prompt asks the AI to use the snapshot's unit and not to exceed the quantity on hand, but consumers should still check rather than trust it.
 
+**Parser repairs:** if an ingredient name matches a pantry item case-insensitively, the pantry's spelling is used; if the AI omits `isFromPantry`, it is set from that match. A recipe with no servings gets the requested servings (and is dropped if none were requested). Negative times become 0, an unknown meal type becomes `Any`, a non-positive amount becomes null, and step numbers ("1.", "Step 2:") are stripped from instructions.
+
 ### `RecipeGenerationResult`
 
 | Field | Meaning |
@@ -94,12 +96,12 @@ There is no recipe ID. Generated recipes are transient until a teammate's save f
 | `MissingApiKey` | No provider is selected, the provider isn't supported, or no key is saved for it. | Open Settings and add a key. |
 | `InvalidApiKey` | The key fails the Settings format check, or the provider returns 401/403 (Gemini: 400 for an invalid key). | Fix the key in Settings. |
 | `RateLimited` | The provider returns 429. | Wait and try again. |
-| `Network` | No connection, a timeout, or a provider 5xx. | Check the connection and try again. |
-| `EmptyResponse` | The provider answered but returned no text. | Try again. |
-| `MalformedResponse` | The reply contained no valid recipe, even after one automatic retry. | Try again, or change the options. |
+| `Network` | No connection, a timeout (90 s), a provider 5xx, or any other unexpected HTTP status (e.g. 400/404 when a model is retired). | Check the connection and try again. |
+| `EmptyResponse` | The provider answered but returned no text, or declined the request (Anthropic `stop_reason: "refusal"`, OpenAI `refusal`, Gemini safety block); the message says it was declined. | Try again, or change the options. |
+| `MalformedResponse` | The reply contained no valid recipe, even after one automatic retry (two requests in total). | Try again, or change the options. |
 | `NoUsablePantryData` | The snapshot is empty. No request is sent. | Add pantry items first. |
 
-Partial results are still successes: if the AI returns three recipes and one is missing its instructions, that one is dropped and the other two come back. Cancellation is not a failure value: cancelling the token throws `OperationCanceledException`, the same as in sprint 2.
+Only `MalformedResponse` is retried; every other failure is returned straight away. Partial results are still successes: if the AI returns three recipes and one is missing its instructions, that one is dropped and the other two come back. Cancellation is not a failure value: cancelling the token throws `OperationCanceledException`, the same as in sprint 2.
 
 ## `IRecipeGenerationService`
 
@@ -108,6 +110,30 @@ Task<RecipeGenerationResult> GenerateAsync(RecipeGenerationRequest request, Canc
 ```
 
 The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`) and its key (`IApiKeyStorageService`, backed by Windows Credential Locker) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
+
+## Implementation (Phase 2)
+
+All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xaml.cs`.
+
+| Piece | Type | Notes |
+| --- | --- | --- |
+| Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`) and the Credential Locker key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
+| Snapshot (AI-05) | `IPantrySnapshotBuilder` / `PantrySnapshotBuilder` | `IInventoryRepository.GetAllAsync`, skip non-positive quantities, combine same name + unit, soonest expiry first. |
+| Prompt (AI-06/10) | `IRecipePromptBuilder` / `RecipePromptBuilder` | "AVAILABLE IN PANTRY" (with "use soon" within 3 days and "expired" flags) and "OPTIONAL ADDITIONS" sections, the options, and the JSON Schema. |
+| Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; the key goes only in a header. |
+| Parser (AI-08) | `IRecipeResponseParser` / `RecipeResponseParser` | Strips code fences and surrounding prose, reads each recipe and ingredient on its own, repairs or drops bad items. |
+| Orchestration (AI-01) | `RecipeGenerationService` | Config → pantry check → prompt → provider → parser, with one retry on a malformed reply. |
+| Loading state (AI-09) | `RecipeGenerationViewModel` | `GenerateCommand` / `GenerateCancelCommand`, `IsGenerating` (also drives `IsBusy`), `Recipes`, `ErrorMessage`, `HasError`, `LastFailure`, and the option properties. |
+
+Models and output modes:
+
+| Provider | Model | Output mode |
+| --- | --- | --- |
+| Anthropic | `claude-opus-5-5`, effort `low` | `output_config.format` json_schema, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`), API version `2026-10-21` |
+| OpenAI | `gpt-5-mini`, reasoning effort `low` | Chat Completions `response_format` json_schema, `strict: true` |
+| Google Gemini | `gemini-2.5-flash` | `generationConfig.responseMimeType` `application/json` + `responseJsonSchema` |
+
+The model IDs are constants on each client (`AnthropicRecipeClient.Model` and so on).
 
 ## Example Recipe JSON
 
