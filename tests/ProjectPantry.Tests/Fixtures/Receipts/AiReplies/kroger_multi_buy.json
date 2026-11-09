@@ -1,0 +1,24 @@
+{
+  "lines": [
+    { "index": 1, "raw": "KROGER", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 2, "raw": "1155 E MAIN ST", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 3, "raw": "COLUMBUS OH 43205", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 4, "raw": "-------------------------------------", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 5, "raw": "KRO LARGE EGGS 12CT\n  2 @ 3.49                    6.98  F", "is_food": true, "name": "large eggs", "weight": { "value": 24, "unit": "count" }, "price": 6.98 },
+    { "index": 7, "raw": "YOPLAIT ORIG STRWBRY 6OZ\n  4 @ 0.69                    2.76  F", "is_food": true, "name": "strawberry yogurt", "weight": { "value": 24, "unit": "ounce" }, "price": 2.76 },
+    { "index": 9, "raw": "SIMPLE TRUTH ORG BLUEBERRIES  4.99  F", "is_food": true, "name": "organic blueberries", "weight": null, "price": 4.99 },
+    { "index": 10, "raw": "SC KROGER SAVINGS             1.00-", "is_food": false, "name": null, "weight": null, "price": -1.00 },
+    { "index": 11, "raw": "KRO WHL MLK GAL               3.29  F", "is_food": true, "name": "whole milk", "weight": { "value": 1, "unit": "gallon" }, "price": 3.29 },
+    { "index": 12, "raw": "COCA COLA 12PK 12OZ           7.99  T", "is_food": true, "name": "cola", "weight": { "value": 144, "unit": "fluid_ounce" }, "price": 7.99 },
+    { "index": 13, "raw": "BNLS CHKN THGH                6.42  F", "is_food": true, "name": "boneless chicken thighs", "weight": null, "price": 6.42 },
+    { "index": 14, "raw": "COUPON YOPLAIT                0.50-", "is_food": false, "name": null, "weight": null, "price": -0.50 },
+    { "index": 15, "raw": "-------------------------------------", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 16, "raw": "TAX                           0.56", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 17, "raw": "**** BALANCE                 31.49", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 18, "raw": "MASTERCARD                   31.49", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 19, "raw": "XXXXXXXXXXXX7720", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 20, "raw": "APPROVED  AUTH 551199", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 21, "raw": "KROGER PLUS CUSTOMER SAVINGS  1.50", "is_food": false, "name": null, "weight": null, "price": null }
+  ],
+  "subtotal": null
+}

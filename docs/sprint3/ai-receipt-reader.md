@@ -48,6 +48,19 @@ The smallest contract change that keeps one pipeline: the reader's lines become 
 - **An accepted AI name isn't learned.** Nobody decided anything, and the reader will name the line again next time. A rename is learned, and beats the reader from then on.
 - **Names are title-cased on the way in.** The model is asked for lowercase names, as the brief says, but pantry names are title case, and "whole milk" and "Whole Milk" would otherwise look like two spellings.
 
+## How it's tested
+
+`AnthropicReceiptReaderTests`, `AnthropicReceiptReaderReplyTests` and `AiReceiptReaderEndToEndTests` run the real reader on `FakeHttpMessageHandler`. The end-to-end tests go from the photo to the pantry over a real database, with only the network, the key store, the Windows image decoders and Tesseract replaced.
+
+The replies in `tests/ProjectPantry.Tests/Fixtures/Receipts/AiReplies` are based on the receipt text fixtures, but **they were written by hand in the documented shape, not captured from the API**, because no real key may be used on this branch. They show what the app does with a reply of that shape. They can't show how well Haiku 5.5 reads a receipt, or how closely it follows the naming rules. Replace them with real replies once someone has run the reader with a key.
+
+## Limits
+
+- **The price check only says something is wrong.** It can't say which line, and it can't run on a receipt with no subtotal line. The warning stays on the upload page until the next scan.
+- **Prices go no further than the check.** `ReceiptIngredientEntry` has no price field, so they don't reach the review pages or purchase history.
+- **A JPEG can be re-encoded twice.** The stored copy is prepared for Tesseract first (3,000 px) and then for the model.
+- **A slow reply counts as an outage.** The client gives up after 90 seconds, and the user sees "Couldn't reach Anthropic."
+
 ## What the docs say
 
 Read on 2026-11-09 from `platform.claude.com/docs/en`: `build-with-claude/vision`, `models/haiku-5-5/overview`, `models/haiku-5-5/migration-guide`, `build-with-claude/structured-outputs` and `build-with-claude/effort`.

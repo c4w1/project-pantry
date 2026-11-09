@@ -1,0 +1,28 @@
+{
+  "lines": [
+    { "index": 1, "raw": "ALDI", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 2, "raw": "1250 W ROOSEVELT RD", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 3, "raw": "WHEATON IL 60187", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 4, "raw": "(630) 555-0142", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 5, "raw": "10/24/26  5:42 PM", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 6, "raw": "STORE #96  REG 2  CASHIER 0418", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 7, "raw": "------------------------------------", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 8, "raw": "4011 BANANAS                 1.12 F\n  2.86 lb @ 0.39 /lb", "is_food": true, "name": "bananas", "weight": { "value": 2.86, "unit": "pound" }, "price": 1.12 },
+    { "index": 10, "raw": "BNLS CHKN BRST VALUE PK      6.97 F", "is_food": true, "name": "boneless chicken breast", "weight": null, "price": 6.97 },
+    { "index": 11, "raw": "FRIENDLY FARMS 2% MLK GAL    2.89 F", "is_food": true, "name": "2% milk", "weight": { "value": 1, "unit": "gallon" }, "price": 2.89 },
+    { "index": 12, "raw": "HAPPY FARMS SHRD CHDR 8OZ    1.95 F", "is_food": true, "name": "shredded cheddar", "weight": { "value": 8, "unit": "ounce" }, "price": 1.95 },
+    { "index": 13, "raw": "AVOCADOS HASS                1.00 F\n  4 @ 0.25", "is_food": true, "name": "avocados", "weight": { "value": 4, "unit": "count" }, "price": 1.00 },
+    { "index": 15, "raw": "L'OVEN FRESH WHT BREAD       1.39 F", "is_food": true, "name": "white bread", "weight": null, "price": 1.39 },
+    { "index": 16, "raw": "GRADE A LG EGGS 18CT         3.15 F", "is_food": true, "name": "large eggs", "weight": { "value": 18, "unit": "count" }, "price": 3.15 },
+    { "index": 17, "raw": "RADIANCE DISH SOAP           1.49 T", "is_food": false, "name": "dish soap", "weight": null, "price": 1.49 },
+    { "index": 18, "raw": "------------------------------------", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 19, "raw": "SUBTOTAL                    21.96", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 20, "raw": "TAX                          0.11", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 21, "raw": "TOTAL                       22.07", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 22, "raw": "DEBIT                       22.07", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 23, "raw": "CARD # ************4821", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 24, "raw": "CHANGE                       0.00", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 25, "raw": "THANK YOU FOR SHOPPING AT ALDI", "is_food": false, "name": null, "weight": null, "price": null }
+  ],
+  "subtotal": 21.96
+}
