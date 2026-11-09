@@ -49,8 +49,10 @@ public sealed class AnthropicRecipeClient(HttpClient httpClient, ILogger<Anthrop
     protected override string? DescribeRefusal(JsonNode response) =>
         response["stop_reason"]?.GetValue<string>() == "refusal" ? DeclinedMessage : null;
 
-    /// <summary>Concatenates the text blocks; thinking blocks are skipped.</summary>
-    protected override string? ExtractText(JsonNode response)
+    protected override string? ExtractText(JsonNode response) => ReadText(response);
+
+    /// <summary>Concatenates the text blocks of a Messages API response; thinking blocks are skipped.</summary>
+    internal static string? ReadText(JsonNode response)
     {
         if (response["content"] is not JsonArray blocks)
             return null;

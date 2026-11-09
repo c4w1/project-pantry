@@ -14,6 +14,8 @@ public sealed class FakeReceiptImagePreparer : IReceiptImagePreparer
 
     public (string SourcePath, string ContentType, int MaxLongEdgePixels)? LastCall { get; private set; }
 
+    public VisionImageLimits? LastVisionLimits { get; private set; }
+
     public Task<PreparedReceiptImage> PrepareAsync(
         string sourcePath,
         string contentType,
@@ -21,6 +23,22 @@ public sealed class FakeReceiptImagePreparer : IReceiptImagePreparer
         CancellationToken cancellationToken = default)
     {
         LastCall = (sourcePath, contentType, maxLongEdgePixels);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (Throw is not null)
+            throw Throw;
+
+        return Task.FromResult(Respond?.Invoke(sourcePath)
+            ?? new PreparedReceiptImage(sourcePath, contentType, IsTemporary: false));
+    }
+
+    public Task<PreparedReceiptImage> PrepareForVisionAsync(
+        string sourcePath,
+        string contentType,
+        VisionImageLimits limits,
+        CancellationToken cancellationToken = default)
+    {
+        LastVisionLimits = limits;
         cancellationToken.ThrowIfCancellationRequested();
 
         if (Throw is not null)

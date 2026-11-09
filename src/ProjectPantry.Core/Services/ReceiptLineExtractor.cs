@@ -41,6 +41,9 @@ public static class ReceiptLineExtractor
 
     private static readonly Regex Whitespace = new(@"\s+", Options);
 
+    /// <summary>A weight or multi-buy line printed under an item ("2 @ 3.99"), which belongs to that item.</summary>
+    public static bool IsQuantityLine(string text) => Continuation.IsMatch(Whitespace.Replace(text, " ").Trim());
+
     public static IReadOnlyList<ReceiptLineItem> Extract(ReceiptOcrResult ocrResult)
     {
         ArgumentNullException.ThrowIfNull(ocrResult);
