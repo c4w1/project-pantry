@@ -62,7 +62,8 @@ public partial class App : Application
         // ---- Services (singleton) ------------------------------------------
         services.AddSingleton<IAppInfoService, AppInfoService>();
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
-        services.AddSingleton<IAiConnectionService, AiConnectionService>();
+        services.AddSingleton<IAiConnectionService>(
+            _ => new AiConnectionService(AiConnectionService.CreateHttpClient()));
         services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
         services.AddSingleton<IIngredientClassifier, RuleBasedIngredientClassifier>();   // ING-06: swap for an AI classifier here
         services.AddSingleton<IReceiptIngredientParser, ReceiptIngredientParser>();      // ING-05
