@@ -233,6 +233,85 @@ public sealed class ReceiptInventoryImporterTests
     }
 
     [Fact]
+    public async Task ImportAsync_SameReceiptWithNewImportIdAddsNothing()
+    {
+        // Back from the confirmation page recreates the review ViewModel, so approving again
+        // sends the same receipt under a brand-new ImportId.
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+        var receiptId = Guid.NewGuid();
+
+        ReceiptInventoryImportRequest NewRequest(decimal quantity) => new(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: receiptId,
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    EntryId: Guid.NewGuid(),
+                    ReceiptDescription: "PINEAPPLE CHUNKS",
+                    Status: ReceiptIngredientStatus.Classified,
+                    IngredientName: "Pineapple",
+                    Quantity: quantity,
+                    Unit: MeasurementUnit.Count,
+                    IncludeInInventory: true)
+            ]);
+
+        var firstResult = await importer.ImportAsync(NewRequest(1m));
+        var secondResult = await importer.ImportAsync(NewRequest(2m));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, firstResult.Status);
+        Assert.Equal(ReceiptInventoryImportStatus.AlreadyImported, secondResult.Status);
+        Assert.Empty(secondResult.InventoryChanges);
+        Assert.Empty(secondResult.PurchaseHistoryRecords);
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(1, (await db.InventoryItems.SingleAsync()).Quantity);
+        Assert.Equal(1, await db.PurchaseHistory.CountAsync());
+        Assert.Equal(1, await db.ReceiptImportLedger.CountAsync());
+    }
+
+    [Fact]
+    public async Task ImportAsync_SameImportIdWithDifferentDataStillConflictsEvenForAnImportedReceipt()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importId = Guid.NewGuid();
+        var receiptId = Guid.NewGuid();
+
+        ReceiptInventoryImportRequest NewRequest(decimal quantity) => new(
+            importId,
+            receiptId,
+            [new ReceiptIngredientEntry(
+                Guid.NewGuid(), "MILK", ReceiptIngredientStatus.Classified, "Milk",
+                Quantity: quantity, Unit: MeasurementUnit.Gallon, IncludeInInventory: true)]);
+
+        await importer.ImportAsync(NewRequest(1m));
+        var result = await importer.ImportAsync(NewRequest(2m));
+
+        Assert.Equal(ReceiptInventoryImportStatus.IdempotencyConflict, result.Status);
+    }
+
+    [Fact]
+    public async Task ImportAsync_DifferentReceiptsWithIdenticalItemsAreBothImported()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+
+        ReceiptInventoryImportRequest NewRequest() => new(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [new ReceiptIngredientEntry(
+                Guid.NewGuid(), "MILK", ReceiptIngredientStatus.Classified, "Milk",
+                Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true)]);
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, (await importer.ImportAsync(NewRequest())).Status);
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, (await importer.ImportAsync(NewRequest())).Status);
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(2, await db.InventoryItems.CountAsync());
+    }
+
+    [Fact]
     public async Task ImportAsync_MissingQuantityCreatesHistoryButNoInventory()
     {
         using var test = await TestDatabase.CreateAsync();

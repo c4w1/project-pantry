@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
@@ -10,8 +11,12 @@ namespace ProjectPantry.Core.ViewModels;
 
 public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAware
 {
+    private const string AlreadyImportedMessage =
+        "This receipt has already been imported. Its items are in your pantry and purchase history.";
+
     private readonly IReceiptInventoryImporter _inventoryImporter;
     private readonly INavigationService _navigationService;
+    private readonly ILogger<ReceiptImportReviewViewModel> _logger;
 
     private readonly Guid _importId = Guid.NewGuid();
     private Guid _receiptId;
@@ -19,10 +24,12 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
 
     public ReceiptImportReviewViewModel(
         IReceiptInventoryImporter inventoryImporter,
-        INavigationService navigationService)
+        INavigationService navigationService,
+        ILogger<ReceiptImportReviewViewModel> logger)
     {
         _inventoryImporter = inventoryImporter;
         _navigationService = navigationService;
+        _logger = logger;
 
         Title = "Review Receipt Import";
     }
@@ -35,11 +42,17 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
     [ObservableProperty]
     public partial bool IsApproved { get; set; }
 
+    /// <summary>The receipt is already in the import ledger, so approving again would do nothing.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApproveImportCommand))]
+    public partial bool IsAlreadyImported { get; set; }
+
     public void OnNavigatedTo(object? parameter)
     {
         Items.Clear();
         ConfirmationMessage = string.Empty;
         IsApproved = false;
+        IsAlreadyImported = false;
 
         if (parameter is not ClassifiedReceipt receipt || receipt.ReceiptId == Guid.Empty || receipt.Entries.Count == 0)
         {
@@ -52,12 +65,49 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
         _retailer = receipt.Retailer;
         foreach (var entry in receipt.Entries)
             Items.Add(new ReceiptImportReviewItem(entry));
+
+        _ = CheckAlreadyImportedAsync();
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// Going Back from the confirmation page recreates this page for the same receipt, so
+    /// look the receipt up as soon as it opens rather than waiting for Approve to be refused.
+    /// </summary>
+    public async Task CheckAlreadyImportedAsync(CancellationToken cancellationToken = default)
+    {
+        var receiptId = _receiptId;
+        if (receiptId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _inventoryImporter.IsReceiptImportedAsync(receiptId, cancellationToken)
+                && receiptId == _receiptId)
+            {
+                ShowAlreadyImported();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Approve stays available: the importer repeats this check inside its transaction.
+            _logger.LogWarning(ex, "Could not check whether receipt {ReceiptId} was already imported", receiptId);
+        }
+    }
+
+    private void ShowAlreadyImported()
+    {
+        IsAlreadyImported = true;
+        ConfirmationMessage = AlreadyImportedMessage;
+    }
+
+    private bool CanApproveImport() => !IsAlreadyImported;
+
+    [RelayCommand(CanExecute = nameof(CanApproveImport))]
     private async Task ApproveImportAsync()
     {
-        if (IsBusy)
+        if (IsBusy || IsAlreadyImported)
         {
             return;
         }
@@ -159,8 +209,7 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             if (result.Status ==
                 ReceiptInventoryImportStatus.AlreadyImported)
             {
-                ConfirmationMessage =
-                    "This receipt has already been imported.";
+                ShowAlreadyImported();
 
                 return;
             }

@@ -11,12 +11,25 @@ namespace ProjectPantry.Core.Services;
 
 /// <summary>
 /// Atomically imports reviewed receipt entries into inventory and purchase history.
-/// ImportId provides retry/idempotency protection.
+/// ImportId provides retry/idempotency protection; a ReceiptId already in the ledger
+/// is never imported a second time, whatever ImportId it arrives with.
 /// </summary>
 public sealed class ReceiptInventoryImporter(
     IDbContextFactory<PantryDbContext> contextFactory)
     : IReceiptInventoryImporter
 {
+    public async Task<bool> IsReceiptImportedAsync(
+        Guid receiptId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db =
+            await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await db.ReceiptImportLedger
+            .AsNoTracking()
+            .AnyAsync(x => x.ReceiptId == receiptId, cancellationToken);
+    }
+
     public async Task<ReceiptInventoryImportResult> ImportAsync(
         ReceiptInventoryImportRequest request,
         CancellationToken cancellationToken = default)
@@ -42,33 +55,12 @@ public sealed class ReceiptInventoryImporter(
         await using var db =
             await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var existingImport =
-            await db.ReceiptImportLedger
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.ImportId == request.ImportId,
-                    cancellationToken);
+        var duplicate =
+            await FindDuplicateImportAsync(db, request, fingerprint, cancellationToken);
 
-        if (existingImport is not null)
+        if (duplicate is not null)
         {
-            if (existingImport.Fingerprint == fingerprint)
-            {
-                return new ReceiptInventoryImportResult(
-                    ReceiptInventoryImportStatus.AlreadyImported,
-                    [],
-                    [],
-                    []);
-            }
-
-            return new ReceiptInventoryImportResult(
-                ReceiptInventoryImportStatus.IdempotencyConflict,
-                [],
-                [],
-                [
-                    new ReceiptImportIssue(
-                        ReceiptImportIssueCode.IdempotencyConflict,
-                        "This ImportId was already used for different receipt data.")
-                ]);
+            return duplicate;
         }
 
         await using var transaction =
@@ -78,34 +70,14 @@ public sealed class ReceiptInventoryImporter(
         {
             // Check again after opening the transaction in case another
             // import completed between the first read and this transaction.
-            existingImport =
-                await db.ReceiptImportLedger
-                    .FirstOrDefaultAsync(
-                        x => x.ImportId == request.ImportId,
-                        cancellationToken);
+            duplicate =
+                await FindDuplicateImportAsync(db, request, fingerprint, cancellationToken);
 
-            if (existingImport is not null)
+            if (duplicate is not null)
             {
                 await transaction.RollbackAsync(cancellationToken);
 
-                if (existingImport.Fingerprint == fingerprint)
-                {
-                    return new ReceiptInventoryImportResult(
-                        ReceiptInventoryImportStatus.AlreadyImported,
-                        [],
-                        [],
-                        []);
-                }
-
-                return new ReceiptInventoryImportResult(
-                    ReceiptInventoryImportStatus.IdempotencyConflict,
-                    [],
-                    [],
-                    [
-                        new ReceiptImportIssue(
-                            ReceiptImportIssueCode.IdempotencyConflict,
-                            "This ImportId was already used for different receipt data.")
-                    ]);
+                return duplicate;
             }
 
             var inventoryChanges =
@@ -329,6 +301,51 @@ public sealed class ReceiptInventoryImporter(
                 ]);
         }
     }
+
+    /// <summary>
+    /// The result to return without writing anything, or null if this import is new. The ImportId
+    /// checks come first so reusing an ImportId with different data is still reported as a conflict.
+    /// </summary>
+    private static async Task<ReceiptInventoryImportResult?> FindDuplicateImportAsync(
+        PantryDbContext db,
+        ReceiptInventoryImportRequest request,
+        string fingerprint,
+        CancellationToken cancellationToken)
+    {
+        var existingImport =
+            await db.ReceiptImportLedger
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.ImportId == request.ImportId,
+                    cancellationToken);
+
+        if (existingImport is not null)
+        {
+            return existingImport.Fingerprint == fingerprint
+                ? AlreadyImportedResult()
+                : new ReceiptInventoryImportResult(
+                    ReceiptInventoryImportStatus.IdempotencyConflict,
+                    [],
+                    [],
+                    [
+                        new ReceiptImportIssue(
+                            ReceiptImportIssueCode.IdempotencyConflict,
+                            "This ImportId was already used for different receipt data.")
+                    ]);
+        }
+
+        var receiptAlreadyImported =
+            await db.ReceiptImportLedger
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.ReceiptId == request.ReceiptId,
+                    cancellationToken);
+
+        return receiptAlreadyImported ? AlreadyImportedResult() : null;
+    }
+
+    private static ReceiptInventoryImportResult AlreadyImportedResult() =>
+        new(ReceiptInventoryImportStatus.AlreadyImported, [], [], []);
 
     private static double ConvertQuantity(decimal quantity)
     {

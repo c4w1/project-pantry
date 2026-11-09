@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
+using ProjectPantry.Tests.Data;
 
 namespace ProjectPantry.Tests.ViewModels;
 
@@ -35,7 +38,7 @@ public sealed class ReceiptImportReviewViewModelTests
             RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
         var importer = new FakeImporter();
         var navigation = new FakeNavigationService();
-        var viewModel = new ReceiptImportReviewViewModel(importer, navigation);
+        var viewModel = CreateViewModel(importer, navigation);
 
         viewModel.OnNavigatedTo(new ClassifiedReceipt(receiptId, [entry], retailer));
         await viewModel.ApproveImportCommand.ExecuteAsync(null);
@@ -62,7 +65,7 @@ public sealed class ReceiptImportReviewViewModelTests
     public async Task Invalid_navigation_payload_does_not_import_sample_or_empty_data()
     {
         var importer = new FakeImporter();
-        var viewModel = new ReceiptImportReviewViewModel(importer, new FakeNavigationService());
+        var viewModel = CreateViewModel(importer);
 
         viewModel.OnNavigatedTo(null);
         await viewModel.ApproveImportCommand.ExecuteAsync(null);
@@ -79,7 +82,7 @@ public sealed class ReceiptImportReviewViewModelTests
             Guid.NewGuid(), "DISH SOAP", ReceiptIngredientStatus.NonFood,
             IncludeInInventory: false);
         var importer = new FakeImporter();
-        var viewModel = new ReceiptImportReviewViewModel(importer, new FakeNavigationService());
+        var viewModel = CreateViewModel(importer);
         viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [entry]));
 
         await viewModel.ApproveImportCommand.ExecuteAsync(null);
@@ -95,7 +98,7 @@ public sealed class ReceiptImportReviewViewModelTests
             Guid.NewGuid(), "MYSTERY ITEM", ReceiptIngredientStatus.Uncertain,
             SuggestedIngredientName: "Apples", IncludeInInventory: false);
         var importer = new FakeImporter();
-        var viewModel = new ReceiptImportReviewViewModel(importer, new FakeNavigationService());
+        var viewModel = CreateViewModel(importer);
         viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [entry]));
 
         Assert.False(viewModel.Items.Single().CanIncludeInInventory);
@@ -106,9 +109,112 @@ public sealed class ReceiptImportReviewViewModelTests
         Assert.Equal(ReceiptIngredientStatus.Uncertain, importer.LastRequest.Entries.Single().Status);
     }
 
+    [Fact]
+    public async Task Opening_an_already_imported_receipt_disables_approve_and_says_why()
+    {
+        var receiptId = Guid.NewGuid();
+        var importer = new FakeImporter();
+        importer.ImportedReceipts.Add(receiptId);
+        var viewModel = CreateViewModel(importer);
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(receiptId, [MilkEntry()]));
+        await viewModel.CheckAlreadyImportedAsync();
+
+        Assert.True(viewModel.IsAlreadyImported);
+        Assert.False(viewModel.ApproveImportCommand.CanExecute(null));
+        Assert.Contains("already been imported", viewModel.ConfirmationMessage);
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+        Assert.Null(importer.LastRequest);
+    }
+
+    [Fact]
+    public async Task Opening_a_new_receipt_leaves_approve_enabled()
+    {
+        var viewModel = CreateViewModel(new FakeImporter());
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        await viewModel.CheckAlreadyImportedAsync();
+
+        Assert.False(viewModel.IsAlreadyImported);
+        Assert.True(viewModel.ApproveImportCommand.CanExecute(null));
+        Assert.Empty(viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public async Task A_failed_already_imported_check_leaves_approve_enabled()
+    {
+        var importer = new FakeImporter { LookupFailure = new InvalidOperationException("Storage unavailable.") };
+        var viewModel = CreateViewModel(importer);
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        await viewModel.CheckAlreadyImportedAsync();
+
+        Assert.False(viewModel.IsAlreadyImported);
+        Assert.True(viewModel.ApproveImportCommand.CanExecute(null));
+        Assert.Empty(viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public async Task Approve_refused_as_already_imported_disables_approve()
+    {
+        var importer = new FakeImporter { NextStatus = ReceiptInventoryImportStatus.AlreadyImported };
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsAlreadyImported);
+        Assert.False(viewModel.ApproveImportCommand.CanExecute(null));
+        Assert.Contains("already been imported", viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public async Task Going_back_from_confirmation_and_reopening_the_review_does_not_import_twice()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+        var receipt = new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]);
+
+        var firstVisit = CreateViewModel(importer);
+        firstVisit.OnNavigatedTo(receipt);
+        await firstVisit.CheckAlreadyImportedAsync();
+        await firstVisit.ApproveImportCommand.ExecuteAsync(null);
+
+        // Frame.GoBack builds a new page and ViewModel, with a new ImportId, for the same receipt.
+        var afterGoingBack = CreateViewModel(importer);
+        afterGoingBack.OnNavigatedTo(receipt);
+        await afterGoingBack.CheckAlreadyImportedAsync();
+
+        Assert.True(afterGoingBack.IsAlreadyImported);
+        Assert.False(afterGoingBack.ApproveImportCommand.CanExecute(null));
+        await afterGoingBack.ApproveImportCommand.ExecuteAsync(null);
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(1, await db.InventoryItems.CountAsync());
+        Assert.Equal(1, await db.PurchaseHistory.CountAsync());
+    }
+
+    private static ReceiptIngredientEntry MilkEntry() => new(
+        Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
+        Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true);
+
+    private static ReceiptImportReviewViewModel CreateViewModel(
+        IReceiptInventoryImporter importer,
+        INavigationService? navigation = null)
+        => new(importer, navigation ?? new FakeNavigationService(), NullLogger<ReceiptImportReviewViewModel>.Instance);
+
     private sealed class FakeImporter : IReceiptInventoryImporter
     {
         public ReceiptInventoryImportRequest? LastRequest { get; private set; }
+        public HashSet<Guid> ImportedReceipts { get; } = [];
+        public Exception? LookupFailure { get; init; }
+        public ReceiptInventoryImportStatus NextStatus { get; init; } = ReceiptInventoryImportStatus.Imported;
+
+        public Task<bool> IsReceiptImportedAsync(Guid receiptId, CancellationToken cancellationToken = default)
+            => LookupFailure is null
+                ? Task.FromResult(ImportedReceipts.Contains(receiptId))
+                : Task.FromException<bool>(LookupFailure);
 
         public Task<ReceiptInventoryImportResult> ImportAsync(
             ReceiptInventoryImportRequest request,
@@ -123,8 +229,7 @@ public sealed class ReceiptImportReviewViewModelTests
                     : InventoryImportAction.PurchaseHistoryOnlyUnresolvedOrNonFood,
                 entry.Quantity,
                 entry.Unit)).ToArray();
-            return Task.FromResult(new ReceiptInventoryImportResult(
-                ReceiptInventoryImportStatus.Imported, changes, [], []));
+            return Task.FromResult(new ReceiptInventoryImportResult(NextStatus, changes, [], []));
         }
     }
 
