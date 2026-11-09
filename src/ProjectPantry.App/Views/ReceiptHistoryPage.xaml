@@ -33,23 +33,26 @@
             </StackPanel>
             <Button Grid.Column="1"
                     Content="Refresh"
+                    Style="{StaticResource PantryButtonStyle}"
                     AutomationProperties.Name="Refresh receipt history"
                     IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                     Command="{x:Bind ViewModel.RefreshCommand}" />
         </Grid>
 
         <Grid Grid.Row="1">
-            <StackPanel Orientation="Horizontal" Spacing="8"
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}"
                         Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                 <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-                <TextBlock Text="Loading receipt history..." VerticalAlignment="Center" />
+                <TextBlock Text="Loading receipt history..." Style="{StaticResource PantryBodySecondaryStyle}"
+                           VerticalAlignment="Center" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12"
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}"
                         Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           Style="{StaticResource PantryBodyDangerStyle}"
                            VerticalAlignment="Center" />
-                <Button Content="Try again" Command="{x:Bind ViewModel.RefreshCommand}" />
+                <Button Content="Try again" Style="{StaticResource PantryButtonStyle}"
+                        Command="{x:Bind ViewModel.RefreshCommand}" />
             </StackPanel>
         </Grid>
 
@@ -81,14 +84,16 @@
                               AutomationProperties.Name="Imported receipts">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:ReceiptHistorySummaryViewModel">
-                                <StackPanel Margin="0,8,0,8" Spacing="4">
-                                    <TextBlock Text="{x:Bind ReceiptLabel}" FontWeight="SemiBold" />
+                                <StackPanel Margin="{StaticResource StackItemMargin}"
+                                            Spacing="{StaticResource StackSpacingTight}">
+                                    <TextBlock Text="{x:Bind ReceiptLabel}"
+                                               Style="{StaticResource PantryCardHeadingStyle}" />
                                     <TextBlock Text="{x:Bind PurchaseDateDisplay}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                               Style="{StaticResource PantryBodySecondaryStyle}" />
                                     <TextBlock Text="{x:Bind RetailerDisplay}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                               Style="{StaticResource PantryBodySecondaryStyle}" />
                                     <TextBlock Text="{x:Bind ItemCountDisplay}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                               Style="{StaticResource PantryBodySecondaryStyle}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -107,9 +112,9 @@
                             <TextBlock Text="{Binding SelectedReceipt.ReceiptLabel}"
                                        Style="{StaticResource PantrySectionHeadingStyle}" />
                             <TextBlock Text="{Binding SelectedReceipt.PurchaseDateDisplay}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Style="{StaticResource PantryBodySecondaryStyle}" />
                             <TextBlock Text="{Binding SelectedReceipt.RetailerDisplay}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Style="{StaticResource PantryBodySecondaryStyle}" />
                         </StackPanel>
                         <TextBlock Grid.Row="1" Text="Purchased items" Style="{StaticResource PantryCardHeadingStyle}" />
                         <ListView Grid.Row="2"
@@ -118,12 +123,15 @@
                                   AutomationProperties.Name="Items in selected receipt">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ReceiptHistoryItemViewModel">
-                                    <StackPanel Margin="0,8,0,8" Spacing="4">
-                                        <TextBlock Text="{x:Bind ReceiptDescription}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <StackPanel Margin="{StaticResource StackItemMargin}"
+                                                Spacing="{StaticResource StackSpacingTight}">
+                                        <TextBlock Text="{x:Bind ReceiptDescription}"
+                                                   Style="{StaticResource PantryCardHeadingStyle}"
+                                                   TextWrapping="Wrap" />
                                         <TextBlock Text="{x:Bind IngredientDisplay}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                   Style="{StaticResource PantryBodySecondaryStyle}" />
                                         <TextBlock Text="{x:Bind QuantityDisplay}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                   Style="{StaticResource PantryBodySecondaryStyle}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>

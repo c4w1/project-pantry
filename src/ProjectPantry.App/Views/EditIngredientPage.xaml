@@ -2,47 +2,52 @@
     x:Class="ProjectPantry.App.Views.EditIngredientPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
     <ScrollViewer>
-        <StackPanel Padding="24" Spacing="20" MaxWidth="640" HorizontalAlignment="Left">
-            <StackPanel Spacing="4">
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}"
+                    MaxWidth="{StaticResource FormMaxWidth}"
+                    HorizontalAlignment="Left">
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="{x:Bind ViewModel.Title}"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PantryPageTitleStyle}" />
                 <TextBlock Text="Ingredient details are shared by all pantry entries for this ingredient."
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap" />
+                           Style="{StaticResource PantryPageSubtitleStyle}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Name" />
-                <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Name" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <TextBox Style="{StaticResource PantryTextBoxStyle}"
+                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Category" />
-                <TextBox Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Category" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <TextBox Style="{StaticResource PantryTextBoxStyle}"
+                         Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Default unit for new pantry entries" />
-                <ComboBox ItemsSource="{Binding AvailableUnits}"
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Default unit for new pantry entries" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <ComboBox Style="{StaticResource PantryComboBoxStyle}"
+                          ItemsSource="{Binding AvailableUnits}"
                           SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
                 <TextBlock Text="{Binding DefaultUnitWarning}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap" />
+                           Style="{StaticResource PantryBodyWarningStyle}" />
             </StackPanel>
 
             <TextBlock Text="{Binding ValidationMessage}"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource PantryBodyDangerStyle}" />
             <TextBlock Text="{Binding ErrorMessage}"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource PantryBodyDangerStyle}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Save Changes" Command="{Binding SaveCommand}" />
-                <Button Content="Cancel" Click="CancelButton_Click" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                <Button Content="Save Changes" Style="{StaticResource AccentButtonStyle}"
+                        Command="{Binding SaveCommand}" />
+                <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
+                        Click="CancelButton_Click" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

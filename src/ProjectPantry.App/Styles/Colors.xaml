@@ -39,14 +39,14 @@
             <SolidColorBrush x:Key="PantryTextOnAccentBrush" Color="#FFFFFF" />
 
             <!-- Surfaces -->
-            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#FAF9F7" />
-            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#E2DFDA" />
-            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#E2DFDA" />
+            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#F5EEE5" />
+            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#FFFCF7" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#D8C8B6" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#D8C8B6" />
 
             <!-- Text -->
-            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#1A1612" />
-            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#5C564E" />
+            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#2A2118" />
+            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#665748" />
 
             <!-- Status. Used by the "low in stock" / "expiring soon" summary cards and,
                  later, by PAN-08's list rows. Never used as the only signal: the label
@@ -79,13 +79,13 @@
 
             <!-- Surfaces. Matched to the shell the app already renders (near-black rail,
                  slightly lifted content area) so UI-04 does not visually restyle APP-07. -->
-            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#141414" />
-            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#1E1E1E" />
-            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#2E2E2E" />
-            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#2E2E2E" />
+            <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#1B1713" />
+            <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#28211A" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#4B3B2C" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#4B3B2C" />
 
-            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#F2F0ED" />
-            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#A8A29A" />
+            <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#F5EBDD" />
+            <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#C7B7A4" />
 
             <SolidColorBrush x:Key="PantryWarningBrush" Color="#E3B341" />
             <SolidColorBrush x:Key="PantryDangerBrush"  Color="#F2695C" />

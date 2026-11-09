@@ -4,28 +4,23 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
     <ScrollViewer>
         <StackPanel
-            Padding="24"
-            Spacing="16">
+            Padding="{StaticResource PagePadding}"
+            Spacing="{StaticResource SectionSpacing}">
 
             <TextBlock
                 Text="Review Receipt Import"
-                Style="{StaticResource TitleTextBlockStyle}" />
+                Style="{StaticResource PantryPageTitleStyle}" />
 
             <TextBlock
                 Text="Review the ingredients found on the receipt before adding them to your pantry."
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                TextWrapping="Wrap" />
+                Style="{StaticResource PantryPageSubtitleStyle}" />
 
-            <Border
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
+            <Border Style="{StaticResource PantryCardStyle}">
 
                 <ItemsControl ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
@@ -33,7 +28,7 @@
 
                             <Grid
                                 Padding="0,10"
-                                ColumnSpacing="12">
+                                ColumnSpacing="{StaticResource StackSpacingDefault}">
 
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -51,29 +46,28 @@
                                 <StackPanel Grid.Column="1">
                                     <TextBlock
                                         Text="Receipt item"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        Style="{StaticResource PantryCaptionStyle}" />
 
                                     <TextBlock
                                         Text="{x:Bind ReceiptDescription}"
+                                        Style="{StaticResource PantryBodyStyle}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
                                     <TextBlock
                                         Text="Ingredient"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        Style="{StaticResource PantryCaptionStyle}" />
 
                                     <TextBox
+                                        Style="{StaticResource PantryTextBoxStyle}"
                                         Text="{x:Bind IngredientName, Mode=TwoWay}" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3">
                                     <TextBlock
                                         Text="Quantity"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        Style="{StaticResource PantryCaptionStyle}" />
 
                                     <NumberBox
                                         Minimum="0"
@@ -85,10 +79,10 @@
                                 <StackPanel Grid.Column="4">
                                     <TextBlock
                                         Text="Unit"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        Style="{StaticResource PantryCaptionStyle}" />
 
                                     <ComboBox
+                                        Style="{StaticResource PantryComboBoxStyle}"
                                         ItemsSource="{Binding DataContext.AvailableUnits, ElementName=RootPage}"
                                         SelectedItem="{x:Bind Unit, Mode=TwoWay}" />
                                 </StackPanel>
@@ -103,10 +97,11 @@
 
             <StackPanel
                 Orientation="Horizontal"
-                Spacing="12">
+                Spacing="{StaticResource StackSpacingDefault}">
 
                 <Button
                     Content="Back to Pantry"
+                    Style="{StaticResource PantryButtonStyle}"
                     Click="BackButton_Click" />
 
                 <Button
@@ -119,6 +114,7 @@
 
             <TextBlock
                 Text="{Binding ConfirmationMessage}"
+                Style="{StaticResource PantryBodyStyle}"
                 TextWrapping="Wrap"
                 FontWeight="SemiBold" />
 
