@@ -19,7 +19,7 @@
         <TextBlock Text="1. Take a clear, well-lit photo or screenshot of your receipt."/>
         <TextBlock Text="2. Drag it into the box below, or click Browse."/>
         <TextBlock Text="3. Check the preview, then press Scan receipt."/>
-        <TextBlock Text="Supported: JPG, PNG, WebP, up to 5 MB." Opacity="0.7"/>
+        <TextBlock Text="Supported: JPG, PNG, WebP, HEIC, up to 20 MB." Opacity="0.7"/>
       </StackPanel>
 
       <Border x:Name="DropZone" MinHeight="240" Padding="16"

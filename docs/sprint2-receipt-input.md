@@ -8,7 +8,7 @@
 | Ticket | Scope | Delivered by |
 |---|---|---|
 | REC-01 | Primary page where users upload grocery receipts; clear instructions; entry point for receipt processing | `ReceiptUploadPage`, `ReceiptUploadViewModel`, **Receipts** nav item |
-| REC-02 | File picker for local files; JPG, JPEG and PNG supported | `Browse_Click` (`FileOpenPicker`), filtered to `AllowedExtensions` (WebP also accepted) |
+| REC-02 | File picker for local files; JPG, JPEG and PNG supported | `Browse_Click` (`FileOpenPicker`), filtered to `AllowedExtensions` (WebP, HEIC and HEIF also accepted) |
 | REC-03 | Drag-and-drop upload; dropped files populate the preview | Page-level drop target (`Page_Drop` and related handlers) |
 | REC-04 | Validate image formats; error for unsupported files | Extension check plus file-signature check in `SetReceiptFile` |
 | REC-05 | Store uploaded receipts locally for later review or reprocessing | `IReceiptStorageService` / `ReceiptStorageService` |
@@ -26,7 +26,7 @@ A **Receipts** item in the navigation sidebar opens the upload page, which provi
 
 - Title, short explanation, and three numbered steps (take a clear photo, drag it in or Browse, check the preview and press Scan).
 - A **drop zone**. A receipt image can be dropped **anywhere on the page**, and the box highlights while a file is dragged over.
-- A **Browse** button (file picker) that opens in the Pictures folder with thumbnails, filtered to JPG, JPEG, PNG and WebP.
+- A **Browse** button (file picker) that opens in the Pictures folder with thumbnails, filtered to JPG, JPEG, PNG, WebP, HEIC and HEIF.
 - A **preview** of the chosen image, with file name, file size, **Replace** and **Remove**.
 - A **Scan receipt** button, disabled until a valid file is chosen and while a scan runs. **Nothing is processed until the user presses it**, which is the confirmation step REC-06 asks for.
 - A **Cancel** button and progress ring while scanning.
@@ -39,7 +39,7 @@ A **Receipts** item in the navigation sidebar opens the upload page, which provi
 | Empty | Instructions, drop zone with icon and Browse button, Scan disabled |
 | Dragging over | Drop zone border highlighted (file drags only; text or links show "not allowed") |
 | File chosen | Preview, file name and size, Replace and Remove, Scan enabled |
-| Saving / scanning | Progress ring, "Saving receipt…" then "Scanning receipt…", Cancel, Scan disabled, drops refused |
+| Preparing / saving / scanning | Progress ring, "Preparing image…", "Saving receipt…" then "Scanning receipt…", Cancel, Scan disabled, drops refused |
 | Result / error | Status text, or an error bar with a friendly message |
 
 ---
@@ -51,7 +51,9 @@ A **Receipts** item in the navigation sidebar opens the upload page, which provi
 | `Views/ReceiptUploadPage.xaml` | App | Layout, instructions, drop zone, preview, buttons, error bar |
 | `Views/ReceiptUploadPage.xaml.cs` | App | WinUI-only plumbing: file picker, drag and drop, preview image, Remove |
 | `Core/ViewModels/ReceiptUploadViewModel.cs` | Core | Validation, state, storage, OCR handoff and logging |
-| `Core/Helpers/ImageSignature.cs` | Core | Identifies JPEG, PNG and WebP from a file's first bytes (REC-04) |
+| `Core/Helpers/ImageSignature.cs` | Core | Identifies JPEG, PNG, WebP and HEIC/HEIF from a file's first bytes (REC-04) |
+| `Core/Services/IReceiptImagePreparer.cs` | Core | Interface for converting HEIC and shrinking oversized photos, and the `PreparedReceiptImage` record |
+| `App/Services/WindowsReceiptImagePreparer.cs` | App | Implements it with `Windows.Graphics.Imaging`, which is why it lives in App |
 | `Core/Services/IReceiptStorageService.cs` | Core | Storage interface and `StoredReceipt` record (REC-05) |
 | `Core/Services/ReceiptStorageService.cs` | Core | Saves, finds, opens and deletes stored receipts (REC-05) |
 | `Core/Services/StubReceiptOcrProcessor.cs` | Core | **Temporary** placeholder OCR (see below) |
@@ -63,6 +65,8 @@ Tests (Core, xUnit):
 |---|---|
 | `tests/ProjectPantry.Tests/ViewModels/ReceiptUploadViewModelTests.cs` | ViewModel tests using a fake OCR processor, the real storage service, `NullLogger` and temp folders |
 | `tests/ProjectPantry.Tests/ViewModels/FakeReceiptOcrProcessor.cs` | Test double for `IReceiptOcrProcessor` |
+| `tests/ProjectPantry.Tests/ViewModels/FakeReceiptImagePreparer.cs` | Test double for `IReceiptImagePreparer` |
+| `tests/ProjectPantry.Tests/Helpers/ImageSignatureTests.cs` | File-signature tests, including the HEIC and HEIF brands |
 | `tests/ProjectPantry.Tests/Services/ReceiptStorageServiceTests.cs` | Storage service tests against a temp folder |
 | `tests/ProjectPantry.Tests/Helpers/LoggingConfigurationTests.cs` | Logging setup tests against a temp folder (APP-06) |
 
@@ -90,12 +94,12 @@ Follows the repo split: anything needing `Microsoft.UI.*` is in App, everything 
 
 1. **Select** (Browse or drop). `SetReceiptFile` validates the file, assigns a new `ReceiptId`, and the page shows the preview.
 2. **Confirm.** The user checks the preview and can Replace or Remove. Nothing is saved or processed yet.
-3. **Scan receipt.** The ViewModel copies the file into local storage (REC-05), opens the **stored copy**, validates it against the INT-01 contract, and calls OCR. The outcome is logged.
+3. **Scan receipt.** The ViewModel prepares the image (see "Large photos and HEIC"), saves the result into local storage (REC-05), opens the **stored copy**, validates it against the INT-01 contract, and calls OCR. The outcome is logged.
 4. **Result.** The status or error is shown. The stored copy is kept either way.
 
 ### ViewModel behavior
 
-- **Validation (REC-04), in order:** extension is `.jpg`, `.jpeg`, `.png` or `.webp` (case-insensitive); file exists; size is at most 5 MB; **the file's first bytes match a real JPEG, PNG or WebP**. A text file renamed to `.jpg`, or an empty file, is rejected with "That file isn't a valid JPG, PNG, or WebP image."
+- **Validation (REC-04), in order:** extension is `.jpg`, `.jpeg`, `.png`, `.webp`, `.heic` or `.heif` (case-insensitive); file exists; size is at most 20 MB; **the file's first bytes match a real JPEG, PNG, WebP or HEIC/HEIF**; a HEIC/HEIF file also needs a decoder on this PC. A text file renamed to `.jpg`, or an empty file, is rejected with "That file isn't a valid JPG, PNG, WebP, or HEIC image."
 - **Content type comes from the bytes, not the extension**, so a PNG saved as `.jpg` reaches OCR labeled `image/png`.
 - **Rejections** show a friendly message and clear the previous selection, so a stale preview can't remain.
 - **`ReceiptId`:** a new `Guid` is assigned when a file is accepted and reused if the same file is submitted again.
@@ -103,8 +107,29 @@ Follows the repo split: anything needing `Microsoft.UI.*` is in App, everything 
 - **Only the file name is sent** to OCR, never a path.
 - **Save failure:** if the copy can't be written (disk full, permissions), the user sees "We couldn't save a copy of that receipt. Check your disk space and try again." and OCR is not called.
 - **Cancellation:** Cancel stops the scan and shows "Scan cancelled." with no error.
-- **Remove / `Clear()`:** resets the selection, file name, file size, error and status. The bindable `HasFile` and `IsEmpty` flags drive which parts of the page are visible.
+- **Remove / `Clear()`:** resets the selection, file name, file size, scan, error and status. The bindable `HasFile` and `IsEmpty` flags drive which parts of the page are visible.
+- **Remove and Replace during a scan** stop it. The abandoned scan can't report back over the file that replaced it.
 - **Drops while a scan is running are refused**, so the file can't change underneath an active scan.
+
+---
+
+## Large photos and HEIC
+
+Before anything is saved, `IReceiptImagePreparer.PrepareAsync` gets the image ready for OCR:
+
+| Image | Result |
+|---|---|
+| JPG, PNG or WebP with a long edge of 3000 pixels or less | Used as it is |
+| JPG longer than that | Shrunk to 3000 pixels and kept as JPG |
+| PNG or WebP longer than that | Shrunk to 3000 pixels and written as PNG |
+| HEIC or HEIF | Written as PNG, shrunk as well if longer than 3000 pixels |
+
+- **The stored copy is the prepared image,** so `{ReceiptId}.png` can be the copy of a HEIC photo. The file the user picked is never changed.
+- **EXIF rotation is applied** when an image is rewritten, so the output is upright. An image that isn't rewritten keeps its rotation flag, as it did before this change.
+- **HEIC needs two optional Windows extensions,** the HEIF decoder and the HEVC codec, and `BitmapDecoder` only tells us about the first. With no HEIF decoder the file is refused at selection. If the conversion fails at scan time the user gets the same message: "This PC can't read that HEIC photo. Export it as a JPG and try again."
+- **Any other preparation failure isn't fatal.** Windows only reads WebP with an optional extension, while Tesseract has its own decoders, so a warning is logged and the original image is scanned.
+
+`BitmapTransform` scales the image as stored and EXIF rotation comes afterwards, so the scaled size in `WindowsReceiptImagePreparer` is in stored terms and is swapped for the encoder when the photo is on its side. Getting this wrong doesn't throw, it writes a sheared picture. Core tests can't load this class, because it needs `Windows.*`, so check a rotated phone photo by hand after changing it.
 
 ---
 
@@ -180,7 +205,7 @@ If the log folder can't be created (permissions, a file in the way), `AddPantryL
 
 WinUI "stowed exceptions" (an exception thrown inside a `Page` constructor during navigation) may still produce no log line, as CONTRIBUTING describes. Debugging in Visual Studio with CLR exceptions enabled remains the tool for those.
 
-Database initialization failures in `OnLaunched` are now logged at Critical. The `TODO` to show the user an error dialog is separate and still open.
+Database initialization failures in `OnLaunched` are logged at Critical, and the user gets a dialog offering Retry and Quit (`DatabaseStartup`).
 
 ### What `ReceiptUploadViewModel` logs
 
@@ -264,9 +289,10 @@ No ViewModel or page code changes.
 
 `ReceiptUploadViewModelTests` constructs the ViewModel directly with `FakeReceiptOcrProcessor`, a `ReceiptStorageService` rooted in a per-test temp folder (never the real `%LOCALAPPDATA%` folder) and `NullLogger`. It covers:
 
-- **Selection and validation:** valid types, unsupported types, missing file, size limit at and over the boundary, a text file renamed to `.jpg`, an empty file, and a rejection clearing the previous selection and error.
+- **Selection and validation:** valid types, HEIC with and without a decoder, unsupported types, missing file, size limit at and over the boundary, a text file renamed to `.jpg`, an empty file, and a rejection clearing the previous selection and error.
 - **UI-06 state:** `HasFile`, `IsEmpty` and `FileSizeText` for the initial, accepted, replaced and rejected cases, their `PropertyChanged` notifications, and `Clear()` (resets everything, disables Scan, clears the error and status, works on an empty ViewModel, and lets the same file be picked again with a new `ReceiptId`).
 - **What OCR receives:** content type from the file's bytes (including a PNG saved as `.jpg`), file name only, contract-valid input, and a stream that is readable during the call and disposed after.
+- **Preparation:** OCR reads the prepared image, temporary files are removed, a failed HEIC conversion stops the scan with the export message, and any other failure scans the original.
 - **Storage:** a copy is saved under the `ReceiptId`, kept when OCR fails, and a storage failure shows the save error without calling OCR.
 - **`ReceiptId`:** reused for the same file, changed for a different file.
 - **OCR outcomes:** success, partial, failed (with no diagnostic leak), mismatched `ReceiptId`, empty text, and failed without error info.
@@ -303,12 +329,10 @@ dotnet test  tests\ProjectPantry.Tests
 - **Logs are local only.** Log lines never contain receipt text, image bytes or paths, but exception messages written by the framework can include file paths. If a "send logs" feature is ever added, it needs its own privacy review. There is no in-app log viewer.
 - **Serilog choice.** APP-06 uses Serilog behind `Microsoft.Extensions.Logging`. The team should confirm it is acceptable; replacing it only means changing `LoggingConfiguration.cs`.
 - **Logging adoption is per lane.** Only `ReceiptUploadViewModel` and `App.xaml.cs` log so far. Other ViewModels and services should adopt `ILogger<T>` as they are touched.
-- **The user-facing error dialog** for startup failures (the `TODO` in `OnLaunched`) is not part of this work.
 - **Validation checks the format, not decodability.** A corrupted image with a valid header passes. An optional `ImageFailed` handler on the preview could clear the selection and show an error.
 - **Original file name** isn't carried on `ReceiptOcrResult`. If review or history needs it, raise it with those lanes.
-- **5 MB limit** is the upload layer's choice, not part of the engine-neutral OCR contract. Tell the OCR lane.
+- **The 20 MB and 3000-pixel limits** are the upload layer's choice, not part of the engine-neutral OCR contract. Tell the OCR lane.
 - **Styling:** the page uses default WinUI styles and theme resources. Move to the shared `Styles/` dictionaries when UI-04 lands.
-- **Remove and Replace aren't blocked during a scan** (drops are). Consider disabling both while `SubmitCommand.IsRunning`.
 - **Home page entry point:** a "Scan a receipt" button on the dashboard is optional and belongs to the dashboard lane.
 - **Drops are page-wide only.** A file dropped on the sidebar or another page isn't handled; supporting that would put drop handlers on `ShellPage` and pass the path through `INavigationAware`.
 

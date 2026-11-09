@@ -19,9 +19,11 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     private static readonly byte[] JpegHeader = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0];
     private static readonly byte[] PngHeader  = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
     private static readonly byte[] WebpHeader = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
+    private static readonly byte[] HeicHeader = [0, 0, 0, 0x18, .. "ftypheic"u8];
 
     private readonly string _dir;
     private readonly FakeReceiptOcrProcessor _ocr = new();
+    private readonly FakeReceiptImagePreparer _imagePreparer = new();
     private readonly FakeNavigationService _navigation = new();
     private readonly ReceiptStorageService _storage;
     private readonly ReceiptUploadViewModel _vm;
@@ -31,7 +33,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         _dir = Path.Combine(Path.GetTempPath(), "pantry-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _storage = new ReceiptStorageService(Path.Combine(_dir, "stored"));
-        _vm = new ReceiptUploadViewModel(_ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        _vm = new ReceiptUploadViewModel(_ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
     }
 
     public void Dispose()
@@ -76,7 +78,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     public void ReportFileFailure_LogsTheExceptionAndShowsAFriendlyError()
     {
         var logger = new CapturingLogger<ReceiptUploadViewModel>();
-        var vm = new ReceiptUploadViewModel(_ocr, _storage, _navigation, logger);
+        var vm = new ReceiptUploadViewModel(_ocr, _storage, _imagePreparer, _navigation, logger);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
         var failure = new InvalidOperationException("raw picker text");
 
@@ -117,7 +119,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
 
         Assert.False(accepted);
         Assert.True(_vm.HasError);
-        Assert.Contains("JPG, PNG, or WebP", _vm.ErrorMessage);
+        Assert.Contains("JPG, PNG, WebP, or HEIC", _vm.ErrorMessage);
         Assert.Null(_vm.SelectedFilePath);
         Assert.Equal("No receipt selected", _vm.FileName);
         Assert.False(_vm.SubmitCommand.CanExecute(null));
@@ -145,7 +147,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
 
         Assert.False(accepted);
         Assert.True(_vm.HasError);
-        Assert.Contains("5 MB", _vm.ErrorMessage);
+        Assert.Contains("20 MB", _vm.ErrorMessage);
         Assert.Null(_vm.SelectedFilePath);
         Assert.False(_vm.SubmitCommand.CanExecute(null));
     }
@@ -636,7 +638,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     {
         var blocker = Path.Combine(_dir, "not-a-folder");
         File.WriteAllText(blocker, "x");                      // storage root that is a file => save throws
-        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         await vm.SubmitCommand.ExecuteAsync(null);
@@ -726,6 +728,192 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
     }
 
+    // ---------------------------------------------------------------- large photos and HEIC
+
+    [Fact]
+    public void The_upload_limit_is_20_MB()
+    {
+        Assert.Equal(20 * 1024 * 1024, ReceiptUploadViewModel.MaxBytes);
+    }
+
+    [Fact]
+    public void A_photo_over_the_old_5_MB_limit_is_accepted()
+    {
+        Assert.True(_vm.SetReceiptFile(CreateFile("large.jpg", 6 * 1024 * 1024)));
+        Assert.False(_vm.HasError);
+    }
+
+    [Theory]
+    [InlineData("photo.heic")]
+    [InlineData("photo.heif")]
+    [InlineData("PHOTO.HEIC")]
+    public void SetReceiptFile_HeicWithADecoder_IsAccepted(string fileName)
+    {
+        Assert.True(_vm.SetReceiptFile(CreateFile(fileName, header: HeicHeader)));
+        Assert.False(_vm.HasError);
+        Assert.True(_vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SetReceiptFile_HeicWithoutADecoder_AsksForAJpg()
+    {
+        _imagePreparer.CanReadHeif = false;
+
+        var accepted = _vm.SetReceiptFile(CreateFile("photo.heic", header: HeicHeader));
+
+        Assert.False(accepted);
+        Assert.Contains("Export it as a JPG", _vm.ErrorMessage);
+        Assert.Null(_vm.SelectedFilePath);
+    }
+
+    [Fact]
+    public void SetReceiptFile_HeicRenamedToJpg_StillNeedsADecoder()
+    {
+        _imagePreparer.CanReadHeif = false;
+
+        Assert.False(_vm.SetReceiptFile(CreateFile("photo.jpg", header: HeicHeader)));
+        Assert.Contains("Export it as a JPG", _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public void SetReceiptFile_JpgNamedHeic_NeedsNoDecoder()
+    {
+        _imagePreparer.CanReadHeif = false;
+
+        Assert.True(_vm.SetReceiptFile(CreateFile("photo.heic", header: JpegHeader)));
+    }
+
+    [Fact]
+    public void SetReceiptFile_AnotherFormatNamedHeic_IsRejected()
+    {
+        Assert.False(_vm.SetReceiptFile(CreateFile("video.heic", header: [0, 0, 0, 0x18, .. "ftypisom"u8])));
+        Assert.Contains("valid", _vm.ErrorMessage);
+    }
+
+    [Fact]
+    public void The_file_picker_offers_HEIC()
+    {
+        Assert.Contains(".heic", ReceiptUploadViewModel.AllowedExtensions);
+        Assert.Contains(".heif", ReceiptUploadViewModel.AllowedExtensions);
+    }
+
+    [Fact]
+    public async Task Submit_AsksForTheImageAtTheOcrSizeLimit()
+    {
+        var path = CreateFile("receipt.jpg");
+        _vm.SetReceiptFile(path);
+
+        await SubmitAsync();
+
+        Assert.Equal((path, "image/jpeg", ReceiptUploadViewModel.MaxOcrLongEdgePixels), _imagePreparer.LastCall);
+    }
+
+    [Fact]
+    public async Task Submit_ConvertedHeic_IsStoredAndScannedAsThePng()
+    {
+        var converted = CreateFile("converted.png", length: 64);
+        _imagePreparer.Respond = _ => new PreparedReceiptImage(converted, "image/png", IsTemporary: true);
+        var original = CreateFile("photo.heic", header: HeicHeader);
+        _vm.SetReceiptFile(original);
+
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal("image/png", _ocr.LastInput!.ContentType);
+        var stored = _storage.Find(_ocr.LastInput.ReceiptId);
+        Assert.Equal("image/png", stored!.ContentType);
+        Assert.Equal(64, new FileInfo(stored.Path).Length);
+        Assert.False(File.Exists(converted));
+        Assert.True(File.Exists(original));
+    }
+
+    [Fact]
+    public async Task Submit_ShrunkPhoto_IsStoredInsteadOfTheOriginal()
+    {
+        var shrunk = CreateFile("shrunk.jpg", length: 64);
+        _imagePreparer.Respond = _ => new PreparedReceiptImage(shrunk, "image/jpeg", IsTemporary: true);
+        var original = CreateFile("large.jpg", length: 128);
+        _vm.SetReceiptFile(original);
+
+        await SubmitAsync();
+
+        var stored = _storage.Find(_ocr.LastInput!.ReceiptId);
+        Assert.Equal(64, new FileInfo(stored!.Path).Length);
+        Assert.False(File.Exists(shrunk));
+        Assert.True(File.Exists(original));
+    }
+
+    [Fact]
+    public async Task Submit_ImageNeedingNoChange_LeavesTheUsersFileInPlace()
+    {
+        var path = CreateFile("receipt.jpg");
+        _vm.SetReceiptFile(path);
+
+        await SubmitAsync();
+
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Submit_DeletesTheTemporaryImage_WhenSavingFails()
+    {
+        var blocker = Path.Combine(_dir, "not-a-folder");
+        File.WriteAllText(blocker, "x");
+        var converted = CreateFile("converted.png");
+        _imagePreparer.Respond = _ => new PreparedReceiptImage(converted, "image/png", IsTemporary: true);
+        var vm = new ReceiptUploadViewModel(_ocr, new ReceiptStorageService(blocker), _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("photo.heic", header: HeicHeader));
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Contains("save a copy", vm.ErrorMessage);
+        Assert.False(File.Exists(converted));
+    }
+
+    [Fact]
+    public async Task Submit_HeicThatCannotBeConverted_AsksForAJpgAndNeverCallsOcr()
+    {
+        var failure = new InvalidOperationException("HEVC codec not found");
+        var logger = new CapturingLogger<ReceiptUploadViewModel>();
+        _imagePreparer.Throw = failure;
+        var vm = new ReceiptUploadViewModel(_ocr, _storage, _imagePreparer, _navigation, logger);
+        vm.SetReceiptFile(CreateFile("photo.heic", header: HeicHeader));
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Contains("Export it as a JPG", vm.ErrorMessage);
+        Assert.DoesNotContain("codec", vm.ErrorMessage);
+        Assert.Equal(string.Empty, vm.Status);
+        Assert.Null(_ocr.LastInput);
+        Assert.Same(failure, Assert.Single(logger.Entries, e => e.Level == LogLevel.Error).Exception);
+    }
+
+    [Fact]
+    public async Task Submit_OtherImageThatCannotBePrepared_ScansTheOriginal()
+    {
+        _imagePreparer.Throw = new InvalidOperationException("no WebP decoder");
+        _vm.SetReceiptFile(CreateFile("receipt.webp"));
+
+        await SubmitAsync();
+
+        Assert.False(_vm.HasError);
+        Assert.Equal("image/webp", _ocr.LastInput!.ContentType);
+        Assert.NotNull(_storage.Find(_ocr.LastInput.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Submit_CancelledWhilePreparing_ShowsCancelledAndNeverCallsOcr()
+    {
+        _imagePreparer.Throw = new OperationCanceledException();
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.Equal("Scan cancelled.", _vm.Status);
+        Assert.False(_vm.HasError);
+        Assert.Null(_ocr.LastInput);
+    }
+
     // ---------------------------------------------------------------- coming back, and starting clean
 
     [Fact]
@@ -765,7 +953,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     public async Task Clear_during_a_scan_cancels_it_and_keeps_its_result_off_the_clean_page()
     {
         var ocr = new GatedOcrProcessor();
-        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         var scan = vm.SubmitCommand.ExecuteAsync(null);
@@ -786,7 +974,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     public async Task Failure_of_a_scan_abandoned_by_Clear_is_not_shown()
     {
         var ocr = new GatedOcrProcessor { Failure = new InvalidOperationException("engine fell over") };
-        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         var scan = vm.SubmitCommand.ExecuteAsync(null);
@@ -803,7 +991,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     public async Task Choosing_another_file_during_a_scan_keeps_the_new_file_and_drops_the_old_result()
     {
         var ocr = new GatedOcrProcessor();
-        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("first.jpg"));
 
         var scan = vm.SubmitCommand.ExecuteAsync(null);
@@ -824,7 +1012,7 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     public async Task Cancel_button_still_reports_the_cancelled_scan()
     {
         var ocr = new GatedOcrProcessor();
-        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
         vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         var scan = vm.SubmitCommand.ExecuteAsync(null);

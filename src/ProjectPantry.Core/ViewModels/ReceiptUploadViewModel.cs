@@ -21,13 +21,20 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         {
             [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
             [".png"] = "image/png",  [".webp"] = "image/webp",
+            [".heic"] = "image/heic", [".heif"] = "image/heif",
         };
 
     public static IReadOnlyCollection<string> AllowedExtensions => ContentTypes.Keys;
-    public const long MaxBytes = 5 * 1024 * 1024;   // upload-level limit; OCR lane may want a different one
+    public const long MaxBytes = 20 * 1024 * 1024;   // upload-level limit; phone photos can be this large
+
+    /// <summary>Longer photos are shrunk to this before OCR. Receipt text stays well above the size Tesseract needs.</summary>
+    public const int MaxOcrLongEdgePixels = 3000;
+
+    private const string HeifUnreadableMessage = "This PC can't read that HEIC photo. Export it as a JPG and try again.";
 
     private readonly IReceiptOcrProcessor _ocr;
     private readonly IReceiptStorageService _storage;
+    private readonly IReceiptImagePreparer _imagePreparer;
     private readonly INavigationService _navigation;
     private readonly ILogger<ReceiptUploadViewModel> _logger;
 
@@ -36,11 +43,12 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     private Guid? _reviewReceiptId;
     private ReceiptOcrStatus _reviewStatus;
 
-    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, INavigationService navigation,
-        ILogger<ReceiptUploadViewModel> logger)
+    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, IReceiptImagePreparer imagePreparer,
+        INavigationService navigation, ILogger<ReceiptUploadViewModel> logger)
     {
         _ocr = ocr;
         _storage = storage;
+        _imagePreparer = imagePreparer;
         _navigation = navigation;
         _logger = logger;
         ReviewedLines.CollectionChanged += OnReviewedLinesChanged;
@@ -108,13 +116,13 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
         var ext = Path.GetExtension(path);
         if (!ContentTypes.ContainsKey(ext))
-            return Reject("Please choose a JPG, PNG, or WebP image.");
+            return Reject("Please choose a JPG, PNG, WebP, or HEIC image.");
         if (!File.Exists(path))
             return Reject("That file couldn't be found.");
 
         var length = new FileInfo(path).Length;
         if (length > MaxBytes)
-            return Reject("That image is over 5 MB. Try a smaller photo.");
+            return Reject($"That image is over {MaxBytes / (1024 * 1024)} MB. Try a smaller photo.");
 
         string? detected;
         try { detected = ReadSignature(path); }
@@ -131,8 +139,11 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
         if (detected is null) 
         {
-            return Reject("That file isn't a valid JPG, PNG, or WebP image.");
+            return Reject("That file isn't a valid JPG, PNG, WebP, or HEIC image.");
         }
+
+        if (ImageSignature.IsHeif(detected) && !_imagePreparer.CanReadHeif)
+            return Reject(HeifUnreadableMessage);
 
         _receiptId = Guid.NewGuid();
         _logger.LogDebug("Receipt {ReceiptId} selected: {ContentType}, {Bytes} bytes", _receiptId, detected, length);
@@ -179,31 +190,14 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         var contentType = _contentType!;
         var fileName = FileName;
 
-        void Show(string status, string error = "")
-        {
-            if (_receiptId != receiptId)
-                return;
-
-            Status = status;
-            ErrorMessage = error;
-        }
+        void Show(string status, string error = "") => ShowIfCurrent(receiptId, status, error);
 
         ErrorMessage = string.Empty;
         try
         {
-            StoredReceipt stored;
-            try
-            {
-                Show("Saving receipt…");
-                stored = await _storage.SaveAsync(receiptId, sourcePath, contentType, ct);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", receiptId);
-                Show(string.Empty, "We couldn't save a copy of that receipt. Check your disk space and try again.");
+            var stored = await PrepareAndStoreAsync(receiptId, sourcePath, contentType, ct);
+            if (stored is null)
                 return;
-            }
-            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", receiptId);
 
             Show("Scanning receipt…");
             await using var stream = _storage.OpenRead(stored);
@@ -260,6 +254,75 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", receiptId);
             Show(string.Empty, "Something went wrong while scanning.");
         }
+    }
+
+    /// <summary>
+    /// Converts or shrinks the image if it needs it and saves the result, which is what OCR reads.
+    /// Returns null if that failed, having told the user why.
+    /// </summary>
+    private async Task<StoredReceipt?> PrepareAndStoreAsync(
+        Guid receiptId, string sourcePath, string contentType, CancellationToken ct)
+    {
+        PreparedReceiptImage prepared;
+        try
+        {
+            ShowIfCurrent(receiptId, "Preparing image…");
+            prepared = await _imagePreparer.PrepareAsync(sourcePath, contentType, MaxOcrLongEdgePixels, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (ImageSignature.IsHeif(contentType))
+            {
+                _logger.LogError(ex, "Could not convert HEIC receipt {ReceiptId}", receiptId);
+                ShowIfCurrent(receiptId, string.Empty, HeifUnreadableMessage);
+                return null;
+            }
+
+            // The scanner has its own decoders, and Windows only reads WebP with an optional
+            // extension installed, so the original may well scan even though this failed.
+            _logger.LogWarning(ex, "Could not prepare receipt {ReceiptId}; scanning the original image", receiptId);
+            prepared = new PreparedReceiptImage(sourcePath, contentType, IsTemporary: false);
+        }
+
+        try
+        {
+            ShowIfCurrent(receiptId, "Saving receipt…");
+            var stored = await _storage.SaveAsync(receiptId, prepared.Path, prepared.ContentType, ct);
+            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", receiptId);
+            return stored;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", receiptId);
+            ShowIfCurrent(receiptId, string.Empty, "We couldn't save a copy of that receipt. Check your disk space and try again.");
+            return null;
+        }
+        finally
+        {
+            if (prepared.IsTemporary)
+                TryDelete(prepared.Path);
+        }
+    }
+
+    private void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not delete a temporary receipt image");
+        }
+    }
+
+    private void ShowIfCurrent(Guid receiptId, string status, string error = "")
+    {
+        if (_receiptId != receiptId)
+            return;
+
+        Status = status;
+        ErrorMessage = error;
     }
 
     /// <summary>Called when the page moves on from the current file, so a running scan stops and can't report back.</summary>

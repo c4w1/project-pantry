@@ -94,6 +94,7 @@ public partial class App : Application
 
         services.AddSingleton<IReceiptOcrProcessor, TesseractReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
         services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
+        services.AddSingleton<IReceiptImagePreparer, WindowsReceiptImagePreparer>();
 
         // AI-01..10: recipe generation. Provider HTTP stays in these Core services; each client gets its
         // own HttpClient with the generation timeout (longer than AiConnectionService's 10 s test).
