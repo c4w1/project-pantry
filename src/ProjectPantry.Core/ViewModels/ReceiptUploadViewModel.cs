@@ -101,6 +101,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     public bool SetReceiptFile(string path)
     {
+        AbandonScan();
         ErrorMessage = string.Empty;
         Status = string.Empty;
         ClearReview();
@@ -150,9 +151,13 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         Reject("That file couldn't be opened. Please try again.");
     }
 
-    /// <summary>Removes the chosen receipt and any messages (the Remove button).</summary>
+    /// <summary>
+    /// Removes the chosen receipt, its scan and any messages, stopping a scan that is still running.
+    /// Used by the Remove button and when a new navigation reuses the cached page.
+    /// </summary>
     public void Clear()
     {
+        AbandonScan();
         _contentType = null;
         SelectedFilePath = null;
         FileName = NoFileText;
@@ -167,85 +172,108 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSubmit), IncludeCancelCommand = true)]
     private async Task SubmitAsync(CancellationToken ct)
     {
+        // Clear or a newly chosen file can take over the page during an await. This scan then has
+        // nothing left to report, because what's on the page is no longer the file it is reading.
+        var receiptId = _receiptId;
+        var sourcePath = SelectedFilePath!;
+        var contentType = _contentType!;
+        var fileName = FileName;
+
+        void Show(string status, string error = "")
+        {
+            if (_receiptId != receiptId)
+                return;
+
+            Status = status;
+            ErrorMessage = error;
+        }
+
         ErrorMessage = string.Empty;
         try
         {
             StoredReceipt stored;
             try
             {
-                Status = "Saving receipt…";
-                stored = await _storage.SaveAsync(_receiptId, SelectedFilePath!, _contentType!, ct);
+                Show("Saving receipt…");
+                stored = await _storage.SaveAsync(receiptId, sourcePath, contentType, ct);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", _receiptId);
-                Status = string.Empty;
-                ErrorMessage = "We couldn't save a copy of that receipt. Check your disk space and try again.";
+                _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", receiptId);
+                Show(string.Empty, "We couldn't save a copy of that receipt. Check your disk space and try again.");
                 return;
             }
-            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", _receiptId);
+            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", receiptId);
 
-            Status = "Scanning receipt…";
+            Show("Scanning receipt…");
             await using var stream = _storage.OpenRead(stored);
-            var input = new ReceiptImageInput(_receiptId, stream, stored.ContentType, FileName);
+            var input = new ReceiptImageInput(receiptId, stream, stored.ContentType, fileName);
 
             var imageErrors = ReceiptContractValidation.ValidateImage(input);
             if (imageErrors.Count > 0)
             {
                 _logger.LogError("Image input for receipt {ReceiptId} failed contract validation: {Errors}",
-                    _receiptId, string.Join("; ", imageErrors));
-                Status = string.Empty;
-                ErrorMessage = "Something went wrong preparing that image.";
+                    receiptId, string.Join("; ", imageErrors));
+                Show(string.Empty, "Something went wrong preparing that image.");
                 return;
             }
 
             var result = await _ocr.ExtractAsync(input, ct);
 
+            // The engine only checks the token between lines, so it can finish a cancelled scan.
+            ct.ThrowIfCancellationRequested();
+
             var ocrErrors = ReceiptContractValidation.ValidateOcr(result);
-            if (result.ReceiptId != _receiptId || ocrErrors.Count > 0)
+            if (result.ReceiptId != receiptId || ocrErrors.Count > 0)
             {
                 _logger.LogError(
                     "OCR result for receipt {ReceiptId} violated the contract (result ID {ResultReceiptId}): {Errors}",
-                    _receiptId, result.ReceiptId, string.Join("; ", ocrErrors));
-                Status = string.Empty;
-                ErrorMessage = "The scanner returned an unexpected result. Please try again.";
+                    receiptId, result.ReceiptId, string.Join("; ", ocrErrors));
+                Show(string.Empty, "The scanner returned an unexpected result. Please try again.");
                 return;
             }
 
             if (result.Status == ReceiptOcrStatus.Failed)
             {
                 _logger.LogWarning("OCR failed for receipt {ReceiptId}: {ErrorCode} {ErrorMessage}",
-                    _receiptId, result.ErrorCode, result.ErrorMessage);
-                Status = string.Empty;
-                ErrorMessage = result.ErrorCode == "ENGINE_UNAVAILABLE"
+                    receiptId, result.ErrorCode, result.ErrorMessage);
+                Show(string.Empty, result.ErrorCode == "ENGINE_UNAVAILABLE"
                     ? "The receipt scanner is unavailable. Please try again after restarting the app."
-                    : "We couldn't read that receipt. Try a clearer, well-lit photo.";
+                    : "We couldn't read that receipt. Try a clearer, well-lit photo.");
                 return;
             }
 
             PopulateReview(result);
             _logger.LogInformation("Receipt {ReceiptId} scanned with status {OcrStatus} ({LineCount} lines)",
-                _receiptId, result.Status, ReviewedLines.Count);
-            Status = result.Status == ReceiptOcrStatus.PartiallySucceeded
+                receiptId, result.Status, ReviewedLines.Count);
+            Show(result.Status == ReceiptOcrStatus.PartiallySucceeded
                 ? "Review the highlighted lines before continuing."
-                : "Receipt scanned. Review or edit the extracted text below.";
+                : "Receipt scanned. Review or edit the extracted text below.");
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("Scan of receipt {ReceiptId} was cancelled", _receiptId);
-            Status = "Scan cancelled.";
+            _logger.LogInformation("Scan of receipt {ReceiptId} was cancelled", receiptId);
+            Show("Scan cancelled.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", _receiptId);
-            Status = string.Empty;
-            ErrorMessage = "Something went wrong while scanning.";
+            _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", receiptId);
+            Show(string.Empty, "Something went wrong while scanning.");
         }
+    }
+
+    /// <summary>Called when the page moves on from the current file, so a running scan stops and can't report back.</summary>
+    private void AbandonScan()
+    {
+        _receiptId = Guid.Empty;
+        if (SubmitCommand.IsRunning)
+            SubmitCommand.Cancel();
     }
 
     private bool Reject(string message)
     {
         _logger.LogDebug("Receipt file rejected: {Reason}", message);
+        AbandonScan();
         _contentType = null;
         SelectedFilePath = null;
         FileName = NoFileText;

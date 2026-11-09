@@ -726,6 +726,139 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
     }
 
+    // ---------------------------------------------------------------- coming back, and starting clean
+
+    [Fact]
+    public async Task Edited_lines_are_still_there_after_the_handoff_to_classification()
+    {
+        // The page is cached, so going Back returns to this same ViewModel.
+        RespondWithLines("WALMART", "KRFT SHRD CHDR 2.98 N");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        _vm.ReviewedLines[1].Text = "KRFT SHRD CHDR 8OZ 2.98 N";
+
+        _vm.ClassifyIngredientsCommand.Execute(null);
+
+        Assert.Equal(["WALMART", "KRFT SHRD CHDR 8OZ 2.98 N"], _vm.ReviewedRawText);
+        Assert.Equal("receipt.jpg", _vm.FileName);
+        Assert.True(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Clear_starts_clean_after_a_scan()
+    {
+        RespondWithLines("WALMART", "MILK 3.48");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+
+        _vm.Clear();
+
+        Assert.False(_vm.HasOcrResult);
+        Assert.Empty(_vm.ReviewedLines);
+        Assert.False(_vm.HasFile);
+        Assert.Equal(string.Empty, _vm.Status);
+        Assert.False(_vm.SubmitCommand.CanExecute(null));
+        Assert.False(_vm.ClassifyIngredientsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Clear_during_a_scan_cancels_it_and_keeps_its_result_off_the_clean_page()
+    {
+        var ocr = new GatedOcrProcessor();
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        vm.Clear();
+        Assert.True(ocr.Token.IsCancellationRequested);
+
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.False(vm.HasOcrResult);
+        Assert.Equal(string.Empty, vm.Status);
+        Assert.False(vm.HasError);
+        Assert.False(vm.HasFile);
+    }
+
+    [Fact]
+    public async Task Failure_of_a_scan_abandoned_by_Clear_is_not_shown()
+    {
+        var ocr = new GatedOcrProcessor { Failure = new InvalidOperationException("engine fell over") };
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        vm.Clear();
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.False(vm.HasError);
+        Assert.Equal(string.Empty, vm.Status);
+    }
+
+    [Fact]
+    public async Task Choosing_another_file_during_a_scan_keeps_the_new_file_and_drops_the_old_result()
+    {
+        var ocr = new GatedOcrProcessor();
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("first.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        var accepted = vm.SetReceiptFile(CreateFile("second.jpg"));
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.True(accepted);
+        Assert.Equal("second.jpg", vm.FileName);
+        Assert.False(vm.HasOcrResult);
+        Assert.False(vm.HasError);
+        Assert.Equal(string.Empty, vm.Status);
+        Assert.True(vm.SubmitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Cancel_button_still_reports_the_cancelled_scan()
+    {
+        var ocr = new GatedOcrProcessor();
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        vm.SubmitCancelCommand.Execute(null);
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.Equal("Scan cancelled.", vm.Status);
+        Assert.False(vm.HasOcrResult);
+        Assert.True(vm.HasFile);
+    }
+
+    /// <summary>Holds the scan open and ignores cancellation until released, like an OCR engine mid-page.</summary>
+    private sealed class GatedOcrProcessor : IReceiptOcrProcessor
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken Token { get; private set; }
+        public Exception? Failure { get; init; }
+
+        public async Task<ReceiptOcrResult> ExtractAsync(ReceiptImageInput image, CancellationToken cancellationToken = default)
+        {
+            Token = cancellationToken;
+            Started.TrySetResult();
+            await Release.Task;
+
+            if (Failure is not null)
+                throw Failure;
+
+            return new ReceiptOcrResult(image.ReceiptId, ReceiptOcrStatus.Succeeded, "MILK 3.48", [new ReceiptOcrLine(1, "MILK 3.48")]);
+        }
+    }
+
     private sealed class FakeNavigationService : INavigationService
     {
         public Type? LastTarget { get; private set; }

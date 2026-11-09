@@ -13,6 +13,7 @@
                 IsBackEnabled="False"
                 IsSettingsVisible="False"
                 SelectionChanged="NavView_SelectionChanged"
+                ItemInvoked="NavView_ItemInvoked"
                 BackRequested="NavView_BackRequested">
 
         <NavigationView.MenuItems>

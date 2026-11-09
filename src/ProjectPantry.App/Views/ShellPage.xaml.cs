@@ -53,6 +53,17 @@ public sealed partial class ShellPage : Page
         }
     }
 
+    // SelectionChanged doesn't fire for the item that's already highlighted, which is the case on a
+    // sub-page such as receipt review. A click there should still go to that item's page.
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag } &&
+            TagToViewModel.TryGetValue(tag, out var viewModelType))
+        {
+            _navigation.NavigateTo(viewModelType);
+        }
+    }
+
     private void NavView_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args)
         => _navigation.GoBack();
 

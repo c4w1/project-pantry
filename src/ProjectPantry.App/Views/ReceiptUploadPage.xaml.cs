@@ -1,6 +1,7 @@
 // Views/ReceiptUploadPage.xaml.cs
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using ProjectPantry.Core.ViewModels;
 
 using Windows.ApplicationModel.DataTransfer;
@@ -15,9 +16,23 @@ public sealed partial class ReceiptUploadPage : Page
 
     public ReceiptUploadPage()
     {
+        // Keep the transient ViewModel with this page, so going Back from classification
+        // returns to the scan and the lines the user edited.
+        NavigationCacheMode = NavigationCacheMode.Required;
+
         ViewModel = App.GetService<ReceiptUploadViewModel>();   // before InitializeComponent
         InitializeComponent();
         _idleBrush = DropZone.BorderBrush;                      // after InitializeComponent
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+
+        // A cached page is reused by new navigations too. "Import another" and the
+        // nav item start a clean import; only Back returns to the scan.
+        if (e.NavigationMode == NavigationMode.New)
+            ClearReceipt();
     }
 
     private async void Browse_Click(object sender, RoutedEventArgs e)
@@ -101,7 +116,9 @@ public sealed partial class ReceiptUploadPage : Page
             : null;
     }
 
-    private void Remove_Click(object sender, RoutedEventArgs e)
+    private void Remove_Click(object sender, RoutedEventArgs e) => ClearReceipt();
+
+    private void ClearReceipt()
     {
         ViewModel.Clear();
         Preview.Source = null;
