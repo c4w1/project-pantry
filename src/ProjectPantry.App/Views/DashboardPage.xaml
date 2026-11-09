@@ -33,6 +33,15 @@
                        Style="{StaticResource PantryPageTitleStyle}" />
             <TextBlock Text="Here's what's in your kitchen right now."
                        Style="{StaticResource PantryPageSubtitleStyle}" />
+            <!-- Inside the header so a closed bar adds no empty row to the page's RowSpacing. -->
+            <InfoBar Severity="Error" IsClosable="False"
+                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button Content="Try again" Command="{x:Bind ViewModel.RefreshCommand}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
         </StackPanel>
 
         <!-- Summary region. Three equal columns so the row reads as one unit. -->
@@ -56,7 +65,7 @@
                  only reinforces it, so nothing is communicated by colour alone. -->
             <Border Grid.Column="1" Style="{StaticResource PantryCardStyle}">
                 <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                    <TextBlock Text="Low in stock"
+                    <TextBlock Text="Out of stock"
                                Style="{StaticResource PantryCaptionStyle}" />
                     <TextBlock Text="{x:Bind ViewModel.ItemsLowInStock, Mode=OneWay}"
                                Style="{StaticResource PantryMetricWarningStyle}" />
@@ -87,7 +96,7 @@
                     <TextBlock Text="Your pantry is empty"
                                Style="{StaticResource PantryEmptyStateTitleStyle}" />
                     <TextBlock Style="{StaticResource PantryEmptyStateBodyStyle}"
-                               Text="Add a few ingredients and this page will summarise what you have, what's running low, and what needs using up first." />
+                               Text="Add a few ingredients and this page will summarise what you have, what's run out, and what needs using up first." />
                     <!-- Stock AccentButtonStyle. Colors.xaml's accent overrides make
                          this render in the project orange with contrasting text —
                          no project-specific button style needed. -->
