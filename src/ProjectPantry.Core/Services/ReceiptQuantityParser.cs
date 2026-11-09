@@ -22,6 +22,11 @@ public static class ReceiptQuantityParser
 
     private static readonly Regex LeadingCount = new(@"^\s*(?<count>\d+)\s*[@X]\s+(?=[A-Z])", Options);
 
+    // A multi-buy printed on the item line. ING-01 has already taken the last amount as the price,
+    // so a line with no total arrives as "BANANAS 2 @".
+    private static readonly Regex InlineCount = new(
+        @"(?<![\d.])(?<count>\d+)\s*(?:@|X|AT)\s*\$?\d+\.\d{2}\s*$|(?<![\d.])(?<count>\d+)\s*@\s*$", Options);
+
     private static readonly Regex PackageSize = new(
         @"(?<![A-Z\d.])(?<amount>\d+/\d+|\d+(?:\.\d+)?)\s*(?<unit>FL\.?\s*OZ|OZ|LBS?|KG|GAL|ML|QT|PT|CT|PK|PACK|RL|ROLLS?|DZ|EA|G|L)\b",
         Options);
@@ -38,7 +43,10 @@ public static class ReceiptQuantityParser
         if (weighed.Success && ToQuantity(weighed.Groups["amount"].Value, weighed.Groups["unit"].Value) is { } weight)
             return weight;
 
-        var count = ReadCount(DetailCount.Match(detail)) ?? ReadCount(LeadingCount.Match(item.Description));
+        var count = ReadCount(DetailCount.Match(detail))
+                    ?? ReadCount(DetailCount.Match(item.Description))
+                    ?? ReadCount(LeadingCount.Match(item.Description))
+                    ?? ReadCount(InlineCount.Match(item.Description));
 
         var size = PackageSize.Match(item.Description);
         var package = size.Success ? ToQuantity(size.Groups["amount"].Value, size.Groups["unit"].Value) : null;

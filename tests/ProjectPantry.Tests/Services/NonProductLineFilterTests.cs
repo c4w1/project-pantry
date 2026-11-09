@@ -77,6 +77,57 @@ public sealed class NonProductLineFilterTests
     }
 
     [Fact]
+    public void Filter_keeps_an_item_whose_price_is_on_its_detail_line_before_the_first_priced_item()
+    {
+        var result = Filter("KROGER", "KRO LARGE EGGS 12CT", "  2 @ 3.49    6.98 F", "KRO WHL MLK GAL  3.29 F");
+
+        Assert.Equal(["KRO LARGE EGGS 12CT", "KRO WHL MLK GAL"], result.Products.Select(line => line.Description));
+        Assert.Equal(NonProductLineReason.StoreHeader, Assert.Single(result.Removed).Reason);
+    }
+
+    [Fact]
+    public void Filter_keeps_an_item_with_a_multi_buy_line_that_prints_no_total()
+    {
+        var result = Filter("KROGER", "AVOCADOS", "  4 @ 0.25", "KRO WHL MLK GAL  3.29 F");
+
+        Assert.Equal(["AVOCADOS", "KRO WHL MLK GAL"], result.Products.Select(line => line.Description));
+    }
+
+    // Lines from the receipts recovered with the alias work.
+    [Theory]
+    [InlineData("SUBTOTAL 21.96")]
+    [InlineData("TOTAL 22.07")]
+    [InlineData("**** BALANCE 21.37")]
+    [InlineData("TAX 0.11")]
+    [InlineData("TAX 1  6.500 % 0.58")]
+    [InlineData("CHANGE DUE 0.00")]
+    [InlineData("CASH TEND 40.00")]
+    [InlineData("VISA CREDIT **** **** **** 4417")]
+    [InlineData("CARD # ************4821")]
+    [InlineData("DEBIT 22.07")]
+    [InlineData("APPROVAL # 08812Z")]
+    [InlineData("DIGITAL COUPON 1.00-")]
+    [InlineData("SC KROGER SAVINGS 0.50-")]
+    [InlineData("COUPON YOPLAIT 0.50-")]
+    [InlineData("FUEL POINTS EARNED TODAY 21")]
+    [InlineData("ST# 05260 OP# 009044 TE# 44 TR# 01962")]
+    [InlineData("(630) 555-0142")]
+    [InlineData("1250 W ROOSEVELT RD")]
+    [InlineData("WHEATON IL 60187")]
+    [InlineData("10/24/26  5:42 PM")]
+    [InlineData("0 78742 01234 5")]
+    [InlineData("629000123456")]
+    [InlineData("# ITEMS SOLD 9")]
+    [InlineData("THANK YOU FOR SHOPPING AT ALDI")]
+    public void Filter_drops_a_non_item_line_wherever_it_is_printed(string nonItem)
+    {
+        // Last, so only the line-level rules can remove it (the footer rule needs a total above it).
+        var result = Filter("GV PEANUT BUTTER 2.18 N", "GV HONEY 12OZ 3.84 N", nonItem);
+
+        Assert.Equal(["GV PEANUT BUTTER", "GV HONEY 12OZ"], result.Products.Select(line => line.Description));
+    }
+
+    [Fact]
     public void Filter_without_any_prices_keeps_every_plain_line()
     {
         var result = Filter("Cheddar cheese", "Pineapple chunks", "TOTAL");

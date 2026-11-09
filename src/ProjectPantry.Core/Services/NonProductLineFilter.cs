@@ -72,10 +72,11 @@ public static class NonProductLineFilter
 
         // Lines before the first priced product are the store header (name, slogan, address).
         // Only applied when prices exist, so hand-typed text without prices is never discarded wholesale.
+        // A store header never has a weight or multi-buy line under it, so such a line also marks a product.
         var firstProduct = -1;
         for (var i = 0; i < lines.Count; i++)
         {
-            if (reasons[i] is null && lines[i].Price is > 0)
+            if (reasons[i] is null && (lines[i].Price is > 0 || lines[i].Detail is not null))
             {
                 firstProduct = i;
                 break;

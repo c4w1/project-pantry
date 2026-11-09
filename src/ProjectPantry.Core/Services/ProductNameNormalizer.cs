@@ -11,6 +11,8 @@ namespace ProjectPantry.Core.Services;
 /// </summary>
 public static class ProductNameNormalizer
 {
+    public const int MaxAliasKeyLength = 200;   // IngredientAliasEntity.NormalizedKey
+
     private const RegexOptions Options = RegexOptions.CultureInvariant;
 
     private static readonly Regex OcrDigitInWord = new(@"(?<=[A-Z])[015](?=[A-Z])", Options);
@@ -25,8 +27,29 @@ public static class ProductNameNormalizer
 
     private static readonly HashSet<string> UnitWords = new(StringComparer.Ordinal)
     {
-        "OZ", "FL", "LB", "LBS", "KG", "GAL", "ML", "QT", "PT", "CT", "PK", "EA", "DZ", "RL"
+        "OZ", "FL", "LB", "LBS", "KG", "GAL", "ML", "QT", "PT", "CT", "PK", "EA", "DZ", "RL", "QTY"
     };
+
+    // Alias keys keep the printed words and take off only what changes from one purchase to the next.
+    private const RegexOptions KeyOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private const string KeyMoney = @"\$?\d{1,5}\.\d{2}";
+    private const string KeyWeightUnit = "(?:LBS?|KG|OZ)";
+
+    private static readonly Regex KeyWeighed = new(
+        $@"\d+(?:\.\d+)?\s*{KeyWeightUnit}\s*@\s*(?:1\s*{KeyWeightUnit}\s*/\s*)?(?:{KeyMoney})?(?:\s*/\s*{KeyWeightUnit})?(?:\s+{KeyMoney})?",
+        KeyOptions);
+
+    private static readonly Regex KeyMultiBuy = new(
+        $@"(?<![\d.])\d+\s*(?:@|X|AT)\s*{KeyMoney}(?:\s*/\s*EA)?(?:\s+{KeyMoney})?|(?<![\d.])\d+\s*@\s*$",
+        KeyOptions);
+
+    private static readonly Regex KeyQuantity = new(@"\bQTY\s*:?\s*\d+", KeyOptions);
+    private static readonly Regex KeyLeadingCount = new(@"^\s*\d+\s*[@X]\s+(?=[A-Z])", KeyOptions);
+    private static readonly Regex KeyItemCode = new(@"(?<![\w.])\d{4,}(?![\w.%])", KeyOptions);
+    private static readonly Regex KeyLowerLInUpperWord = new(@"(?<=[A-Z])l(?=[A-Z]|\b)", Options);
+    private static readonly Regex KeyTaxFlags = new(@"(?:\s+(?:KF|NF|FT|TF|TX|FN|F|N|X|T))+$", KeyOptions);
+    private static readonly Regex KeyNoise = new(@"[^A-Z0-9%/.&' ]+", KeyOptions);
+    private static readonly Regex KeySpaces = new(@"\s+", KeyOptions);
 
     // Store and national brands that say nothing about the ingredient. Matched as whole token runs.
     private static readonly string[][] BrandPhrases = new[]
@@ -90,6 +113,33 @@ public static class ProductNameNormalizer
         return string.Join(' ', tokens
             .SelectMany(token => token.Split(' '))
             .Select(TitleCase));
+    }
+
+    /// <summary>
+    /// The key a printed line is learned under (<see cref="Data.Entities.IngredientAliasEntity"/>): the same
+    /// product prints the same key at every store and on every scan. Case, spacing, item codes, prices,
+    /// counts, weights, tax flags and common OCR swaps are removed. Brands and package sizes stay, so
+    /// "MILK 2% GAL" and "MILK 1% GAL" can be learned separately. Empty when the line has no letters.
+    /// </summary>
+    public static string AliasKey(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+            return string.Empty;
+
+        var text = KeyLowerLInUpperWord.Replace(description.Normalize(NormalizationForm.FormKC), "I").ToUpperInvariant();
+        text = KeyWeighed.Replace(text, " ");
+        text = KeyMultiBuy.Replace(text, " ");
+        text = KeyQuantity.Replace(text, " ");
+        text = KeyLeadingCount.Replace(text, " ");
+        text = KeyItemCode.Replace(text, " ");
+        text = OcrDigitInWord.Replace(text, match => match.Value switch { "0" => "O", "1" => "I", _ => "S" });
+        text = KeyNoise.Replace(text, " ");
+        text = KeySpaces.Replace(text, " ").Trim(' ', '.', '/', '&', '\'');
+        text = KeyTaxFlags.Replace(text, string.Empty);
+
+        if (!text.Any(char.IsLetter))
+            return string.Empty;
+        return text.Length <= MaxAliasKeyLength ? text : text[..MaxAliasKeyLength].TrimEnd();
     }
 
     private static List<string> RemoveBrands(string[] tokens)

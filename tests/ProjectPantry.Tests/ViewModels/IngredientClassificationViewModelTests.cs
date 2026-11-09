@@ -193,6 +193,43 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     [Fact]
+    public async Task Load_gives_the_parser_the_identified_retailer()
+    {
+        _retailerIdentifier.Result = new RetailerIdentificationResult(
+            RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+
+        await CreateViewModel().LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Equal("Walmart", _parser.LastStore);
+    }
+
+    [Fact]
+    public async Task Load_parses_without_a_store_when_the_retailer_is_not_recognized()
+    {
+        _parser.Entries = [Cheddar];
+
+        var viewModel = CreateViewModel();
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Null(_parser.LastStore);
+        Assert.Single(viewModel.Items);
+    }
+
+    [Fact]
+    public async Task Load_still_parses_when_identifying_the_retailer_fails()
+    {
+        _parser.Entries = [Cheddar];
+        _retailerIdentifier.Throw = new InvalidOperationException("identifier failed");
+
+        var viewModel = CreateViewModel();
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Null(_parser.LastStore);
+        Assert.Single(viewModel.Items);
+        Assert.Empty(viewModel.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Marking_a_non_food_row_as_food_blocks_continue_until_it_is_decided()
     {
         var viewModel = await LoadAsync(Cheddar, Soap);
@@ -344,7 +381,8 @@ public sealed class IngredientClassificationViewModelTests
     public async Task Works_end_to_end_with_the_real_parser_on_a_fixture()
     {
         var classifier = new RuleBasedIngredientClassifier();
-        var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
+        var parser = new ReceiptIngredientParser(classifier, new FakeAliasRepository(),
+            new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(), NullLogger<ReceiptIngredientParser>.Instance);
         var suggestions = new IngredientSuggestionService(new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(),
             new Services.IngredientSuggestionServiceTests.FakeInventoryRepository(),
             classifier, NullLogger<IngredientSuggestionService>.Instance);
@@ -456,6 +494,7 @@ public sealed class IngredientClassificationViewModelTests
     private sealed class FakeRetailerIdentifier : IRetailerIdentifier
     {
         public RetailerIdentificationResult Result { get; set; } = new(RetailerIdentificationStatus.Unrecognized);
+        public Exception? Throw { get; set; }
         public ReceiptOcrResult? LastInput { get; private set; }
 
         public Task<RetailerIdentificationResult> IdentifyAsync(
@@ -463,6 +502,7 @@ public sealed class IngredientClassificationViewModelTests
             CancellationToken cancellationToken = default)
         {
             LastInput = ocrResult;
+            if (Throw is not null) throw Throw;
             return Task.FromResult(Result);
         }
     }
@@ -510,11 +550,14 @@ public sealed class IngredientClassificationViewModelTests
         public Task<IReadOnlyList<ReceiptIngredientEntry>>? Respond { get; set; }
         public Exception? Throw { get; set; }
         public ReceiptOcrResult? LastInput { get; private set; }
+        public string? LastStore { get; private set; }
         public Task Called => _called.Task;
 
-        public async Task<IReadOnlyList<ReceiptIngredientEntry>> ParseAsync(ReceiptOcrResult ocrResult, CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<ReceiptIngredientEntry>> ParseAsync(
+            ReceiptOcrResult ocrResult, string? store = null, CancellationToken cancellationToken = default)
         {
             LastInput = ocrResult;
+            LastStore = store;
             try
             {
                 if (Throw is not null) throw Throw;

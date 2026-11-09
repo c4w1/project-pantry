@@ -1,3 +1,4 @@
+using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Models.Receipts;
 
@@ -24,6 +25,16 @@ public interface IAliasRepository
     /// When a key appears more than once, the last item wins.
     /// </summary>
     Task UpsertAsync(
+        IReadOnlyList<ConfirmedReceiptItem> items,
+        string? store,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Same as <see cref="UpsertAsync"/>, but tracks the rows in the supplied context without saving or
+    /// committing, so a transaction-owning importer can commit aliases together with the import.
+    /// </summary>
+    Task StageUpsertAsync(
+        PantryDbContext context,
         IReadOnlyList<ConfirmedReceiptItem> items,
         string? store,
         CancellationToken cancellationToken = default);

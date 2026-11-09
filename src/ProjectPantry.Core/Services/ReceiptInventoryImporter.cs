@@ -5,21 +5,27 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Entities;
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 
 namespace ProjectPantry.Core.Services;
 
 /// <summary>
-/// Atomically imports reviewed receipt entries into inventory and purchase history.
+/// Atomically imports reviewed receipt entries into inventory and purchase history, and learns
+/// the names the user decided (<see cref="IngredientClassificationPolicy.IsUserNameDecision"/>)
+/// as aliases for that store. All of it commits or rolls back together.
 /// ImportId provides retry/idempotency protection; a ReceiptId already in the ledger
 /// is never imported a second time, whatever ImportId it arrives with.
 /// </summary>
 public sealed class ReceiptInventoryImporter(
     IDbContextFactory<PantryDbContext> contextFactory,
-    ILogger<ReceiptInventoryImporter> logger)
+    ILogger<ReceiptInventoryImporter> logger,
+    IAliasRepository? aliases = null)
     : IReceiptInventoryImporter
 {
+    private readonly IAliasRepository _aliases = aliases ?? new AliasRepository(contextFactory);
+
     public async Task<bool> IsReceiptImportedAsync(
         Guid receiptId,
         CancellationToken cancellationToken = default)
@@ -94,6 +100,16 @@ public sealed class ReceiptInventoryImporter(
                     ? request.Retailer.NormalizedName?.Trim()
                     : null;
 
+            // Same-name matching only: nobody reviews a name after this point.
+            var knownNames =
+                await db.Ingredients
+                    .AsNoTracking()
+                    .Select(x => x.Name)
+                    .ToListAsync(cancellationToken);
+
+            var learnedItems =
+                new List<ConfirmedReceiptItem>();
+
             foreach (var entry in request.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -102,8 +118,20 @@ public sealed class ReceiptInventoryImporter(
                     entry.Status is
                         ReceiptIngredientStatus.Classified or
                         ReceiptIngredientStatus.UserCorrected
-                        ? entry.IngredientName?.Trim()
+                        ? ReuseKnownName(entry.IngredientName, knownNames)
                         : null;
+
+                var aliasKey =
+                    ProductNameNormalizer.AliasKey(entry.ReceiptDescription);
+
+                if (aliasKey.Length > 0 &&
+                    IngredientClassificationPolicy.IsUserNameDecision(entry))
+                {
+                    learnedItems.Add(
+                        new ConfirmedReceiptItem(
+                            aliasKey,
+                            normalizedIngredientName!));
+                }
 
                 var historyRecord = new PurchaseHistoryRecord(
                     request.ImportId,
@@ -262,6 +290,12 @@ public sealed class ReceiptInventoryImporter(
                         inventoryItem.Id));
             }
 
+            await _aliases.StageUpsertAsync(
+                db,
+                learnedItems,
+                retailerName,
+                cancellationToken);
+
             db.ReceiptImportLedger.Add(
                 new ReceiptImportLedgerEntity
                 {
@@ -356,6 +390,28 @@ public sealed class ReceiptInventoryImporter(
 
     private static ReceiptInventoryImportResult AlreadyImportedResult() =>
         new(ReceiptInventoryImportStatus.AlreadyImported, [], [], []);
+
+    /// <summary>
+    /// The stored spelling of this name, so "chicken breasts" lands on "Chicken Breast". A name seen
+    /// for the first time joins the list, so two spellings on one receipt become one ingredient.
+    /// </summary>
+    private static string? ReuseKnownName(string? name, List<string> knownNames)
+    {
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return trimmed;
+        }
+
+        var known = IngredientNameMatcher.MatchSameName(trimmed, knownNames);
+        if (known is not null)
+        {
+            return known;
+        }
+
+        knownNames.Add(trimmed);
+        return trimmed;
+    }
 
     private static double ConvertQuantity(decimal quantity)
     {

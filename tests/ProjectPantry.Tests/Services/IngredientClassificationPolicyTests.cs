@@ -22,6 +22,36 @@ public sealed class IngredientClassificationPolicyTests
         Assert.Equal(IngredientMatchKind.Phrase, phrase.MatchKind);
     }
 
+    [Theory]
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Whole Milk", "Milk", 0.95, IngredientMatchKind.Phrase, true)]     // renamed a confident match
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Oat Milk", "Milk", 1.0, IngredientMatchKind.Learned, true)]       // corrected an earlier correction
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Milk", "Milk", 0.55, IngredientMatchKind.Fuzzy, true)]            // confirmed a low-confidence guess
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Bell Peppers", "Bell Peppers", 0.8, IngredientMatchKind.Ambiguous, true)]
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Rotel Orig", "Rotel Orig", 0.75, IngredientMatchKind.None, true)]  // confirmed an unmatched line
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Paper Plates", null, 0.9, IngredientMatchKind.Exact, true)]       // "This is food", then named it
+    [InlineData(ReceiptIngredientStatus.UserCorrected, "Milk", "milk", 0.95, IngredientMatchKind.Exact, false)]           // changed only the quantity
+    [InlineData(ReceiptIngredientStatus.Classified, "Milk", "Milk", 0.95, IngredientMatchKind.Exact, false)]              // untouched
+    [InlineData(ReceiptIngredientStatus.Classified, "Milk", "Milk", 1.0, IngredientMatchKind.Learned, false)]             // already learned
+    [InlineData(ReceiptIngredientStatus.Uncertain, null, "Milk", 0.55, IngredientMatchKind.Fuzzy, false)]                 // excluded
+    [InlineData(ReceiptIngredientStatus.NonFood, null, null, 0.9, IngredientMatchKind.Exact, false)]
+    [InlineData(ReceiptIngredientStatus.UserCorrected, " ", "Milk", 0.55, IngredientMatchKind.Fuzzy, false)]
+    public void IsUserNameDecision_is_true_only_when_the_user_decided_the_name(
+        ReceiptIngredientStatus status, string? name, string? suggestion, double confidence, IngredientMatchKind kind, bool expected)
+    {
+        var entry = new ReceiptIngredientEntry(Guid.NewGuid(), "GV WHL MLK", status, name, suggestion,
+            ClassificationConfidence: (decimal)confidence, MatchKind: kind);
+
+        Assert.Equal(expected, IngredientClassificationPolicy.IsUserNameDecision(entry));
+    }
+
+    [Fact]
+    public void IsUserNameDecision_treats_a_correction_with_no_recorded_confidence_as_a_decision()
+    {
+        var entry = new ReceiptIngredientEntry(Guid.NewGuid(), "GV WHL MLK", ReceiptIngredientStatus.UserCorrected, "Milk", "Milk");
+
+        Assert.True(IngredientClassificationPolicy.IsUserNameDecision(entry));
+    }
+
     private static readonly ReceiptLineItem Line =
         new(4, "KRFT SHRD CHDR 002100061183 F 2.98 N", "KRFT SHRD CHDR", 2.98m, "002100061183");
 

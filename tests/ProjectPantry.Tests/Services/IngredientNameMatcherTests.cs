@@ -53,6 +53,33 @@ public sealed class IngredientNameMatcherTests
         => Assert.Equal("Mozarella Cheese",
             IngredientNameMatcher.Match("mozarella cheese", ["Mozzarella Cheese", "Mozarella Cheese"]));
 
+    [Theory]
+    [InlineData("chicken breast", "Chicken Breast")]
+    [InlineData("chicken breasts", "Chicken Breast")]
+    [InlineData("  BROCCOLI ", "Broccoli")]
+    [InlineData("Red-Onions", "Red Onion")]
+    [InlineData("PeanutButter", "Peanut Butter")]
+    public void MatchSameName_FindsTheSameIngredientSpelledDifferently(string name, string expected)
+        => Assert.Equal(expected, IngredientNameMatcher.MatchSameName(name, Pantry));
+
+    [Theory]
+    [InlineData("Mozarella Cheese")]
+    [InlineData("Brocolli")]
+    [InlineData("Beet")]
+    [InlineData("")]
+    [InlineData("%%")]
+    public void MatchSameName_DoesNotAcceptMisspellings(string name)
+        => Assert.Null(IngredientNameMatcher.MatchSameName(name, Pantry));
+
+    [Theory]
+    [InlineData("Custard", "Mustard")]
+    [InlineData("Butter", "Batter")]
+    public void Only_the_same_name_tier_keeps_similar_ingredients_apart(string name, string known)
+    {
+        Assert.Equal(known, IngredientNameMatcher.Match(name, [known]));   // why Match is only for names a person checks
+        Assert.Null(IngredientNameMatcher.MatchSameName(name, [known]));
+    }
+
     [Fact]
     public void Match_ReturnsNothingWithoutKnownNames()
         => Assert.Null(IngredientNameMatcher.Match("Milk", []));

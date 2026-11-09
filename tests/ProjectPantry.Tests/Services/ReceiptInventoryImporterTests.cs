@@ -547,4 +547,231 @@ public sealed class ReceiptInventoryImporterTests
         Assert.Single(
             await db.InventoryItems.ToListAsync());
     }
+
+    [Fact]
+    public async Task ImportAsync_StoresAPluralSpellingUnderTheExistingIngredient()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await AddIngredientAsync(test, "Chicken Breast");
+
+        var result = await Importer(test).ImportAsync(Request(
+            Entry("BNLS CHKN", ReceiptIngredientStatus.UserCorrected, "chicken breasts", "Chicken")));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, result.Status);
+        Assert.Equal("Chicken Breast", Assert.Single(result.PurchaseHistoryRecords).IngredientName);
+        Assert.Equal("Chicken Breast", Assert.Single(result.InventoryChanges).IngredientName);
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal("Chicken Breast", (await db.Ingredients.SingleAsync()).Name);
+        Assert.Equal("Chicken Breast", (await db.PurchaseHistory.SingleAsync()).IngredientName);
+        Assert.Equal(1, await db.InventoryItems.CountAsync());
+    }
+
+    [Fact]
+    public async Task ImportAsync_MergesTwoSpellingsOnOneReceipt()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(
+            Entry("TOMATOES", ReceiptIngredientStatus.Classified, "Tomatoes"),
+            Entry("ROMA TOMATO", ReceiptIngredientStatus.Classified, "tomato")));
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal("Tomatoes", (await db.Ingredients.SingleAsync()).Name);
+        Assert.Equal(2, await db.InventoryItems.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("Custard", "Mustard")]
+    [InlineData("Brocolli", "Broccoli")]
+    public async Task ImportAsync_DoesNotMergeASimilarNameNobodyReviews(string imported, string existing)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await AddIngredientAsync(test, existing);
+
+        await Importer(test).ImportAsync(Request(Entry("SOMETHING", ReceiptIngredientStatus.Classified, imported)));
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(new[] { existing, imported }.Order(), (await db.Ingredients.Select(x => x.Name).ToListAsync()).Order());
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsACorrectedNameForTheStore()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("4011 BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact)));
+
+        var alias = Assert.Single(await AliasesAsync(test));
+        Assert.Equal("BANANAS", alias.NormalizedKey);
+        Assert.Equal("Plantains", alias.IngredientName);
+        Assert.Equal("Walmart", alias.Store);
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsAConfirmedGuess()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("MlLK 2% GAL", ReceiptIngredientStatus.UserCorrected, "Milk", "Milk", 0.55m, IngredientMatchKind.Fuzzy)));
+
+        var alias = Assert.Single(await AliasesAsync(test));
+        Assert.Equal("MILK 2% GAL", alias.NormalizedKey);
+        Assert.Equal("Milk", alias.IngredientName);
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsTheStoredSpellingOfTheName()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await AddIngredientAsync(test, "Chicken Breast");
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BNLS CHKN", ReceiptIngredientStatus.UserCorrected, "chicken breasts", "Chicken", 0.95m, IngredientMatchKind.Phrase)));
+
+        Assert.Equal("Chicken Breast", Assert.Single(await AliasesAsync(test)).IngredientName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(RetailerIdentificationStatus.Unrecognized)]
+    public async Task ImportAsync_LearnsWithoutAStoreWhenTheRetailerIsUnknown(RetailerIdentificationStatus? status)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var retailer = status is { } known ? new RetailerIdentificationResult(known) : null;
+
+        await Importer(test).ImportAsync(Request(retailer,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact)));
+
+        Assert.Null(Assert.Single(await AliasesAsync(test)).Store);
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsANameEvenWhenTheLineAddsNoStock()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact) with { IncludeInInventory = false },
+            Entry("GV HONEY", ReceiptIngredientStatus.UserCorrected, "Clover Honey", "Honey", 0.95m, IngredientMatchKind.Exact) with { Quantity = null, Unit = null }));
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(0, await db.InventoryItems.CountAsync());
+        Assert.Equal(2, (await AliasesAsync(test)).Count);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ReplacesAnEarlierCorrectionAtTheSameStore()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact)));
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Cavendish Bananas", "Plantains", 1m, IngredientMatchKind.Learned)));
+
+        Assert.Equal("Cavendish Bananas", Assert.Single(await AliasesAsync(test)).IngredientName);
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsNothingFromUntouchedLinesOrQuantityOnlyCorrections()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.Classified, "Bananas", "Bananas", 0.95m, IngredientMatchKind.Exact),
+            Entry("GV HONEY", ReceiptIngredientStatus.UserCorrected, "Honey", "Honey", 0.95m, IngredientMatchKind.Exact),
+            Entry("MILK", ReceiptIngredientStatus.Uncertain, null, "Milk", 0.55m, IngredientMatchKind.Fuzzy) with { IncludeInInventory = false, Quantity = null, Unit = null }));
+
+        Assert.Empty(await AliasesAsync(test));
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsNothingWhenTheLineHasNoLetters()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        var result = await Importer(test).ImportAsync(Request(Walmart,
+            Entry("4011", ReceiptIngredientStatus.UserCorrected, "Bananas", "Plantains", 0.95m, IngredientMatchKind.Exact)));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, result.Status);
+        Assert.Empty(await AliasesAsync(test));
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsNothingWhenTheImportRollsBack()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        using (var db = test.Factory.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER FailLedgerInsert BEFORE INSERT ON ReceiptImportLedger BEGIN SELECT RAISE(ABORT, 'failed'); END;");
+        }
+
+        var result = await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact)));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Failed, result.Status);
+        Assert.Empty(await AliasesAsync(test));
+    }
+
+    [Fact]
+    public async Task ImportAsync_LearnsNothingWhenTheReceiptWasAlreadyImported()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var receiptId = Guid.NewGuid();
+        await Importer(test).ImportAsync(Request(Walmart, Entry("BANANAS", ReceiptIngredientStatus.Classified, "Bananas")) with { ReceiptId = receiptId });
+
+        var second = await Importer(test).ImportAsync(Request(Walmart,
+            Entry("BANANAS", ReceiptIngredientStatus.UserCorrected, "Plantains", "Bananas", 0.95m, IngredientMatchKind.Exact)) with { ReceiptId = receiptId });
+
+        Assert.Equal(ReceiptInventoryImportStatus.AlreadyImported, second.Status);
+        Assert.Empty(await AliasesAsync(test));
+    }
+
+    private static readonly RetailerIdentificationResult Walmart =
+        new(RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+
+    private static ReceiptInventoryImporter Importer(TestDatabase test)
+        => new(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
+
+    private static ReceiptInventoryImportRequest Request(params ReceiptIngredientEntry[] entries)
+        => new(Guid.NewGuid(), Guid.NewGuid(), entries);
+
+    private static ReceiptInventoryImportRequest Request(RetailerIdentificationResult? retailer, params ReceiptIngredientEntry[] entries)
+        => new(Guid.NewGuid(), Guid.NewGuid(), entries, Retailer: retailer);
+
+    private static ReceiptIngredientEntry Entry(
+        string description,
+        ReceiptIngredientStatus status,
+        string? name,
+        string? suggestion = null,
+        decimal? confidence = null,
+        IngredientMatchKind? kind = null)
+        => new(
+            Guid.NewGuid(),
+            description,
+            status,
+            name,
+            suggestion ?? name,
+            Quantity: 1m,
+            Unit: MeasurementUnit.Count,
+            ClassificationConfidence: confidence ?? 0.95m,
+            MatchKind: kind,
+            IncludeInInventory: status is ReceiptIngredientStatus.Classified or ReceiptIngredientStatus.UserCorrected);
+
+    private static async Task AddIngredientAsync(TestDatabase test, string name)
+    {
+        using var db = test.Factory.CreateDbContext();
+        db.Ingredients.Add(new IngredientEntity { Name = name, DefaultUnit = MeasurementUnit.Count });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<List<IngredientAliasEntity>> AliasesAsync(TestDatabase test)
+    {
+        using var db = test.Factory.CreateDbContext();
+        return await db.IngredientAliases.AsNoTracking().ToListAsync();
+    }
 }

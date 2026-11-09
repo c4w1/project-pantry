@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.Data.Repositories;
 
@@ -8,8 +9,8 @@ namespace ProjectPantry.Core.Data.Repositories;
 public sealed class AliasRepository(IDbContextFactory<PantryDbContext> contextFactory, TimeProvider? timeProvider = null)
     : IAliasRepository
 {
-    private const int MaxKeyLength = 200;
-    private const int MaxNameLength = 100;
+    private const int MaxKeyLength = ProductNameNormalizer.MaxAliasKeyLength;
+    private const int MaxNameLength = IngredientClassificationPolicy.MaxIngredientNameLength;
     private const int MaxStoreLength = 100;
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -48,6 +49,20 @@ public sealed class AliasRepository(IDbContextFactory<PantryDbContext> contextFa
     {
         ArgumentNullException.ThrowIfNull(items);
 
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await StageUpsertAsync(db, items, store, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task StageUpsertAsync(
+        PantryDbContext context,
+        IReadOnlyList<ConfirmedReceiptItem> items,
+        string? store,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(items);
+
         var latest = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in items)
         {
@@ -58,15 +73,12 @@ public sealed class AliasRepository(IDbContextFactory<PantryDbContext> contextFa
             return;
 
         store = NormalizeStore(store);
-        if (store?.Length > MaxStoreLength)
-            throw new ArgumentException($"Store names are at most {MaxStoreLength} characters.", nameof(store));
 
         var keys = latest.Keys.ToList();
         var now = _time.GetUtcNow().UtcDateTime;
 
-        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         // Store uses NOCASE collation, so this matches the store case-insensitively (and NULL to NULL).
-        var existing = await db.IngredientAliases
+        var existing = await context.IngredientAliases
             .Where(alias => keys.Contains(alias.NormalizedKey) && alias.Store == store)
             .ToDictionaryAsync(alias => alias.NormalizedKey, StringComparer.Ordinal, cancellationToken);
 
@@ -79,7 +91,7 @@ public sealed class AliasRepository(IDbContextFactory<PantryDbContext> contextFa
             }
             else
             {
-                db.IngredientAliases.Add(new IngredientAliasEntity
+                context.IngredientAliases.Add(new IngredientAliasEntity
                 {
                     NormalizedKey = key,
                     IngredientName = ingredientName,
@@ -89,12 +101,16 @@ public sealed class AliasRepository(IDbContextFactory<PantryDbContext> contextFa
                 });
             }
         }
-
-        await db.SaveChangesAsync(cancellationToken);
     }
 
+    // A store name only chooses between aliases, so an over-long one is cut rather than failing an import.
     private static string? NormalizeStore(string? store)
-        => string.IsNullOrWhiteSpace(store) ? null : store.Trim();
+    {
+        var trimmed = store?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return null;
+        return trimmed.Length <= MaxStoreLength ? trimmed : trimmed[..MaxStoreLength].TrimEnd();
+    }
 
     private static string Required(string? value, int maxLength, string parameterName)
     {

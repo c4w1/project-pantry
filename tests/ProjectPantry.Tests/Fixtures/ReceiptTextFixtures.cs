@@ -1,8 +1,8 @@
 namespace ProjectPantry.Tests.Fixtures;
 
 /// <summary>
-/// Raw OCR text receipts for the ingestion pipeline (<c>Fixtures/Receipts/Text/*.txt</c>), copied to the
-/// test output folder. Expected results live in the tests.
+/// Raw OCR text receipts (<c>Fixtures/Receipts/Text/*.txt</c>), copied to the test output folder.
+/// Expected results live in the tests.
 /// </summary>
 public static class ReceiptTextFixtures
 {

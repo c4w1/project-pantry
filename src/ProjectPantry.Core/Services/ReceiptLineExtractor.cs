@@ -14,8 +14,8 @@ public static class ReceiptLineExtractor
 {
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    // Single letters printed beside a price to mark tax/food-stamp status (Walmart N/F/X, Target NF/T, Costco A/E).
-    private const string TaxFlag = "(?:NF|FT|TF|TX|FN|N|F|T|X|A|E|B|S)";
+    // Letters printed beside a price to mark tax/food-stamp status (Walmart N/F/X/KF, Target NF/T, Costco A/E).
+    private const string TaxFlag = "(?:KF|NF|FT|TF|TX|FN|N|F|T|X|A|E|B|S)";
 
     private static readonly Regex TrailingPrice = new(
         $@"(?:^|\s+)(?:{TaxFlag}\s+)?(?<neg>-)?\$?(?<amount>\d{{1,5}}\.\d{{2}})(?<trailingNeg>-)?(?:\s+{TaxFlag})?\s*$",
@@ -23,6 +23,14 @@ public static class ReceiptLineExtractor
 
     // UPCs, PLUs and store item numbers: a standalone run of 5-14 digits.
     private static readonly Regex ItemCode = new(@"(?<![\w.,])\d{5,14}(?![\w.,%])", Options);
+
+    // A tax flag left behind an item code once OCR has moved the price to a line of its own.
+    private static readonly Regex FlagAfterItemCode = new($@"(?<=(?<![\w.,])\d{{5,14}})\s+{TaxFlag}\s*$", Options);
+
+    // The amount printed after a unit price is what the item cost: "2 @ 3.49 6.98", "2.13 LB @ $0.59 /LB 1.26".
+    private static readonly Regex DetailTotal = new(
+        @"(?:@|X|AT)\s*(?:1\s*[A-Z]+\s*/\s*)?\$?\d+\.\d{2}(?:\s*/\s*[A-Z]+)?\s+\$?(?<total>\d{1,5}\.\d{2})",
+        Options);
 
     // Costco prints a one-letter flag before the item number ("E 1234567 KS WATER").
     private static readonly Regex LeadingItemFlag = new(@"^[EA]\s+(?=\d{4,}\b)", Options);
@@ -36,20 +44,9 @@ public static class ReceiptLineExtractor
     public static IReadOnlyList<ReceiptLineItem> Extract(ReceiptOcrResult ocrResult)
     {
         ArgumentNullException.ThrowIfNull(ocrResult);
-        return Extract(SourceLines(ocrResult));
-    }
 
-    /// <summary>Plain OCR text, one printed line per text line; sequence numbers start at 1.</summary>
-    public static IReadOnlyList<ReceiptLineItem> Extract(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return Extract(TextLines(text));
-    }
-
-    private static IReadOnlyList<ReceiptLineItem> Extract(IEnumerable<(int SequenceNumber, string Text, decimal? Confidence)> sourceLines)
-    {
         var items = new List<ReceiptLineItem>();
-        foreach (var (sequenceNumber, rawText, confidence) in sourceLines)
+        foreach (var (sequenceNumber, rawText, confidence) in SourceLines(ocrResult))
         {
             var text = Whitespace.Replace(rawText, " ").Trim();
             if (!text.Any(char.IsLetterOrDigit))
@@ -61,6 +58,7 @@ public static class ReceiptLineExtractor
                 items[^1] = previous with
                 {
                     Detail = previous.Detail is null ? text : $"{previous.Detail}\n{text}",
+                    Price = previous.Price ?? ReadDetailTotal(text),
                     LineConfidence = MinConfidence(previous.LineConfidence, confidence)
                 };
                 continue;
@@ -91,11 +89,10 @@ public static class ReceiptLineExtractor
                 .Select(line => (line.SequenceNumber, line.Text ?? string.Empty, line.Confidence));
 
         // Lines are optional in INT-01; Text is the common fallback.
-        return TextLines(ocrResult.Text ?? string.Empty);
+        return (ocrResult.Text ?? string.Empty)
+            .Split('\n')
+            .Select((line, index) => (index + 1, line.TrimEnd('\r'), (decimal?)null));
     }
-
-    private static IEnumerable<(int SequenceNumber, string Text, decimal? Confidence)> TextLines(string text)
-        => text.Split('\n').Select((line, index) => (index + 1, line.TrimEnd('\r'), (decimal?)null));
 
     private static (string Description, decimal? Price, string? Identifier) Split(string text)
     {
@@ -110,6 +107,7 @@ public static class ReceiptLineExtractor
         }
 
         text = LeadingItemFlag.Replace(text, string.Empty);
+        text = FlagAfterItemCode.Replace(text, string.Empty);
 
         string? identifier = null;
         text = ItemCode.Replace(text, match =>
@@ -120,6 +118,12 @@ public static class ReceiptLineExtractor
 
         var description = Whitespace.Replace(text, " ").Trim(' ', '*', '-', ':', '#', '.', '$');
         return (description, price, identifier);
+    }
+
+    private static decimal? ReadDetailTotal(string detail)
+    {
+        var total = DetailTotal.Match(detail);
+        return total.Success ? decimal.Parse(total.Groups["total"].Value, CultureInfo.InvariantCulture) : null;
     }
 
     private static decimal? MinConfidence(decimal? first, decimal? second)

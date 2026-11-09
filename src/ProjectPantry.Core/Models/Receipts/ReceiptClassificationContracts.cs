@@ -73,6 +73,9 @@ public sealed record IngredientClassification(
     bool IsNonFood = false,
     IReadOnlyList<string>? Candidates = null);
 
+/// <summary>A printed line the user named in review, saved as a learned alias. NormalizedKey is the AliasKey of the line.</summary>
+public sealed record ConfirmedReceiptItem(string NormalizedKey, string IngredientName);
+
 /// <summary>
 /// UI-08 → import review handoff (navigation parameter): every reviewed INT-02 entry for one
 /// receipt, in receipt order. Unconfirmed or excluded lines are included for purchase history

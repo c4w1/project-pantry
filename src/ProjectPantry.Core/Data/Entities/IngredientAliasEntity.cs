@@ -2,7 +2,7 @@ namespace ProjectPantry.Core.Data.Entities;
 
 /// <summary>
 /// A receipt line the user confirmed, so the same line resolves without classification next time
-/// (table: IngredientAliases). Keyed by <see cref="Services.ReceiptLineFilter.NormalizedKey"/> and
+/// (table: IngredientAliases). Keyed by <see cref="Services.ProductNameNormalizer.AliasKey"/> and
 /// optional store; at most one row per (key, store), and one store-less row per key.
 /// IngredientName is a name rather than a foreign key, because the user may confirm an ingredient
 /// that the importer has not created yet.

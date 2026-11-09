@@ -3,14 +3,16 @@ using ProjectPantry.Core.Helpers;
 namespace ProjectPantry.Core.Services;
 
 /// <summary>
-/// Ingestion stage 4b. Finds the existing pantry ingredient a returned name means, so a classifier's
-/// "tomatoes" reuses the existing "Tomato" instead of creating a near-duplicate. In order:
+/// Finds the existing pantry ingredient a name means, so "chicken breasts" reuses the existing
+/// "Chicken Breast" instead of creating a near-duplicate. In order:
 /// 1. the same name ignoring case and outer whitespace;
 /// 2. the same words after <see cref="IngredientAliasDictionary.Tokenize"/> (case, plurals, punctuation),
 ///    or the same letters when only the spacing differs ("Chickenbreast");
 /// 3. the same number of words where the differing words are misspelled: one edit in a word of
 ///    6+ letters, two in a word of 8+. Shorter words must match exactly, because one letter turns
 ///    one short ingredient into another ("Beef" / "Beet"). A tie between two ingredients is no match.
+/// Step 3 still joins some different ingredients ("Mustard" / "Custard"), so <see cref="Match"/> is only for
+/// names a person is about to check. Anything nobody reviews afterwards uses <see cref="MatchSameName"/>.
 /// Pure, no I/O.
 /// </summary>
 public static class IngredientNameMatcher
@@ -18,8 +20,8 @@ public static class IngredientNameMatcher
     private const int MinFuzzyWordLength = 6;
     private const int TwoEditWordLength = 8;
 
-    /// <summary>The matching name from <paramref name="knownNames"/>, spelled as stored; null when none matches.</summary>
-    public static string? Match(string name, IReadOnlyCollection<string> knownNames)
+    /// <summary>Steps 1 and 2: the same ingredient spelled differently, as stored; null when none matches.</summary>
+    public static string? MatchSameName(string name, IReadOnlyCollection<string> knownNames)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(knownNames);
@@ -38,12 +40,28 @@ public static class IngredientNameMatcher
         if (words.Count == 0)
             return null;
 
-        var known = candidates.Select(candidate => (Name: candidate, Words: IngredientAliasDictionary.Tokenize(candidate))).ToList();
+        return candidates.FirstOrDefault(candidate =>
+        {
+            var candidateWords = IngredientAliasDictionary.Tokenize(candidate);
+            return candidateWords.SequenceEqual(words) || string.Concat(candidateWords) == string.Concat(words);
+        });
+    }
 
-        var folded = known.FirstOrDefault(candidate => candidate.Words.SequenceEqual(words)
-                                                       || string.Concat(candidate.Words) == string.Concat(words));
-        if (folded.Name is not null)
-            return folded.Name;
+    /// <summary>All three steps: the matching name from <paramref name="knownNames"/>, spelled as stored; null when none matches.</summary>
+    public static string? Match(string name, IReadOnlyCollection<string> knownNames)
+    {
+        var sameName = MatchSameName(name, knownNames);
+        if (sameName is not null)
+            return sameName;
+
+        var words = IngredientAliasDictionary.Tokenize(name);
+        if (words.Count == 0)
+            return null;
+
+        var known = knownNames
+            .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
+            .Select(candidate => (Name: candidate, Words: IngredientAliasDictionary.Tokenize(candidate)))
+            .ToList();
 
         string? best = null;
         var bestDistance = int.MaxValue;

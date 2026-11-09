@@ -13,7 +13,7 @@ These contracts define platform-independent boundaries for receipt intelligence.
 | Inventory integration and purchase history (INT-04) | `ReceiptInventoryImportResult` | Reviewed entries plus optional retailer/date; writes to local SQLite |
 | Review UI | Updated `ReceiptIngredientEntry` values | OCR, ingredient, and retailer outputs; passes the user's confirmation to INT-04 |
 
-Dependency flow: upload -> OCR -> parsing and retailer identification (independent parallel consumers) -> review -> inventory import. INT-02 and INT-03 both depend only on the OCR output, not on each other. INT-04 depends on reviewed INT-02 entries and optionally INT-03 output. There is no reverse dependency from the core contracts to UI or persistence entities.
+Dependency flow: upload -> OCR -> retailer identification -> parsing -> review -> inventory import. INT-02 and INT-03 both read the OCR output. INT-02 also takes INT-03's normalized name, when there is one, as an optional store that only chooses which learned aliases win. INT-04 depends on reviewed INT-02 entries and optionally INT-03 output. There is no reverse dependency from the core contracts to UI or persistence entities.
 
 ## INT-01 — OCR Output Contract
 
@@ -95,7 +95,7 @@ var pineapple = new ReceiptIngredientEntry(
     IncludeInInventory: true);
 ```
 
-A mock parser may return entries directly without OCR infrastructure. INT-02 consumes INT-01 output and produces the reviewed data consumed by INT-04; it does not depend on retailer identification.
+A mock parser may return entries directly without OCR infrastructure. INT-02 consumes INT-01 output and produces the reviewed data consumed by INT-04. `ParseAsync(ocrResult, store, cancellationToken)` takes the INT-03 normalized name as an optional store, used only to prefer that store's learned aliases. With no store (`null`, because the retailer wasn't identified or identification failed), parsing works the same and uses aliases learned anywhere.
 
 ## INT-03 — Retailer Output Contract
 
@@ -131,7 +131,7 @@ var unknown = new RetailerIdentificationResult(
     OriginalText: "LOCAL MARKET");
 ```
 
-INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependency on INT-02 or purchase history storage.
+INT-03 consumes INT-01 output and optionally supplies INT-02 (the store for learned aliases) and INT-04. It has no dependency on INT-02 or purchase history storage.
 
 ## INT-04 — Inventory Import Contract
 
@@ -159,9 +159,11 @@ INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependen
 
 Validation failure makes no database changes and returns `ValidationFailed` with issues. An unexpected storage failure returns `Failed`; it must roll back all writes. A request with null quantity/unit can still create purchase history, but cannot add current pantry stock. A line not selected for stock or unresolved/non-food similarly stays out of inventory. Missing retailer/date do not block history.
 
-**Inventory matching and non-overwrite rule:** Match `IngredientName` to `IngredientEntity.Name` using the existing case-insensitive exact-name semantics (trim outer whitespace; do not fuzzy-match or merge different names). Reuse an exact existing ingredient row without changing its category, default unit, or other details. If no ingredient exists, the import adapter may create the minimal ingredient row for the selected normalized name, subject to the existing unique-name constraint. Create a new `InventoryItemEntity` row for each selected receipt line with known quantity and unit, using purchase date, expiration date and normalized retailer name when present; do not merge into or overwrite existing inventory rows. This preserves separate purchases and avoids silently changing existing inventory details. The current persistence entity stores quantity as `double`, while domain-facing models and this contract use `decimal`; the adapter must perform a checked/range-validated conversion at that boundary.
+**Inventory matching and non-overwrite rule:** Match `IngredientName` to `IngredientEntity.Name` by same name: ignoring case, outer whitespace, plurals, punctuation and spacing (`IngredientNameMatcher.MatchSameName`), so "chicken breasts" is the existing "Chicken Breast". Do not fuzzy-match or merge different names: misspellings are not tolerated here, because nobody reviews the result. The matched spelling is what history and inventory record, and two spellings on one receipt resolve to the first. Reuse an existing ingredient row without changing its category, default unit, or other details. If no ingredient exists, the import adapter may create the minimal ingredient row for the selected normalized name, subject to the existing unique-name constraint. Create a new `InventoryItemEntity` row for each selected receipt line with known quantity and unit, using purchase date, expiration date and normalized retailer name when present; do not merge into or overwrite existing inventory rows. This preserves separate purchases and avoids silently changing existing inventory details. The current persistence entity stores quantity as `double`, while domain-facing models and this contract use `decimal`; the adapter must perform a checked/range-validated conversion at that boundary.
 
 **Atomicity and idempotency:** Current repositories open independent contexts and the schema has no purchase-history table or import ledger, so their methods alone cannot implement this contract safely. INT-04 must use one SQLite/EF Core context and transaction to commit ingredient resolution/creation, new inventory rows, purchase-history rows, and an import ledger together. The Sprint 2 persistence work must add the minimal purchase-history and import-ledger schema (migration). Enforce a unique key on `ImportId` and unique `(ImportId, EntryId)` history rows. Store a deterministic fingerprint of the canonical request (receipt ID, purchase date, retailer result, and sorted reviewed entries). Same `ImportId` plus same fingerprint returns `AlreadyImported` without adding rows or quantities; same ID with a different fingerprint returns `IdempotencyConflict` without writes. A transaction rollback leaves no ledger marker, so a genuine retry can safely try again. Do not use a new ID per retry.
+
+**Learned aliases:** the same transaction saves one alias per line where `IngredientClassificationPolicy.IsUserNameDecision` is true, under the matched spelling and the identified retailer's normalized name (no store otherwise). A rollback or an `AlreadyImported` result learns nothing. `ReceiptInventoryImporter`'s new `IAliasRepository` constructor parameter is optional and last.
 
 **One import per receipt:** a `ReceiptId` already in the ledger also returns `AlreadyImported` under a new `ImportId`, without writing anything. The `ImportId` checks run first, so reusing an `ImportId` with different data is still `IdempotencyConflict`. This covers the review page being recreated for the same receipt, for example by going Back from the confirmation page. `IReceiptInventoryImporter.IsReceiptImportedAsync(receiptId)` lets the review page find this out when it opens and disable Approve. The ledger's `ReceiptId` index stays non-unique on purpose: databases from before this rule can hold the duplicates it now prevents, and a unique index would make their migration fail. The check runs inside the import transaction, so it is still race-free. Scanning the same photo again creates a new `ReceiptId`, so this does not detect that case.
 
@@ -191,7 +193,7 @@ var request = new ReceiptInventoryImportRequest(
 ## Team Decisions Before Implementation
 
 1. Agree whether selected receipt lines with a missing quantity are always history-only, as this contract defines, or whether the review UI should permit the user to explicitly enter a quantity.
-2. Agree on the normalization policy for generalized ingredient and retailer names (trim/case handling is specified; synonym/fuzzy matching is not).
+2. Agree on the normalization policy for generalized ingredient and retailer names. Trim, case, plurals, punctuation and spacing are now specified for ingredient names at import; synonym and fuzzy matching at import are not.
 3. Confirm whether creating a missing ingredient with only its normalized name is acceptable or should require a separate user-confirmed ingredient creation step.
 4. Assign the Sprint 2 migration owner for purchase-history/import-ledger tables and implement the transaction-backed importer; the existing repository API and schema do not yet supply those capabilities.
 5. Confirm `MeasurementUnit` is sufficient for receipt/package quantities in Sprint 2 and define conversions separately. No conversion should be inferred during import.

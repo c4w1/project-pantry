@@ -113,9 +113,10 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             IsBusy = true;
             StatusMessage = "Matching receipt items to pantry ingredients…";
 
-            var retailerTask = IdentifyRetailerAsync(ocrResult, cancellationToken);
-            var entries = await _parser.ParseAsync(ocrResult, cancellationToken);
-            _retailer = await retailerTask;
+            // The retailer comes first because it chooses which learned aliases win. A failed
+            // identification is null here and parsing carries on without a store.
+            _retailer = await IdentifyRetailerAsync(ocrResult, cancellationToken);
+            var entries = await _parser.ParseAsync(ocrResult, _retailer?.NormalizedName, cancellationToken);
             var knownIngredients = await LoadKnownIngredientsAsync(cancellationToken);
             var candidates = await LoadCandidatesAsync(entries, cancellationToken);
             var pantryMatches = await LoadExistingIngredientMatchesAsync(entries, cancellationToken);
