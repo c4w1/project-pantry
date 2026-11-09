@@ -17,6 +17,48 @@ namespace ProjectPantry.Core.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
 
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.IngredientAliasEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ConfirmedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IngredientName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<string>("NormalizedKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Store")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_IngredientAliases_NormalizedKey_NoStore")
+                        .HasFilter("\"Store\" IS NULL");
+
+                    b.HasIndex("NormalizedKey", "Store")
+                        .IsUnique()
+                        .HasFilter("\"Store\" IS NOT NULL");
+
+                    b.ToTable("IngredientAliases", (string)null);
+                });
+
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.IngredientEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -162,11 +204,11 @@ namespace ProjectPantry.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PurchaseDate");
-
                     b.HasIndex("IngredientId");
 
                     b.HasIndex("InventoryItemId");
+
+                    b.HasIndex("PurchaseDate");
 
                     b.HasIndex("ReceiptId");
 

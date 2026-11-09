@@ -23,6 +23,9 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
     public DbSet<ReceiptImportLedgerEntity> ReceiptImportLedger =>
         Set<ReceiptImportLedgerEntity>();
 
+    public DbSet<IngredientAliasEntity> IngredientAliases =>
+        Set<IngredientAliasEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<IngredientEntity>(e =>
@@ -134,6 +137,35 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
                 .HasMaxLength(64);
 
             e.HasIndex(x => x.ReceiptId);
+        });
+
+        modelBuilder.Entity<IngredientAliasEntity>(e =>
+        {
+            e.ToTable("IngredientAliases");
+            e.HasKey(x => x.Id);
+
+            e.Property(x => x.NormalizedKey)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            e.Property(x => x.IngredientName)
+                .IsRequired()
+                .HasMaxLength(100)
+                .UseCollation("NOCASE");
+
+            e.Property(x => x.Store)
+                .HasMaxLength(100)
+                .UseCollation("NOCASE");
+
+            // SQLite treats NULLs as distinct in a unique index, so store-less rows need their own index.
+            e.HasIndex(x => new { x.NormalizedKey, x.Store })
+                .IsUnique()
+                .HasFilter("\"Store\" IS NOT NULL");
+
+            e.HasIndex(x => x.NormalizedKey)
+                .IsUnique()
+                .HasFilter("\"Store\" IS NULL")
+                .HasDatabaseName("IX_IngredientAliases_NormalizedKey_NoStore");
         });
     }
 

@@ -191,3 +191,79 @@ docker build -t pantry-tests .
 - **The user's own pantry names are only offered as suggestions.** The classifier itself doesn't match against existing `IngredientEntity` names yet; doing so would be a good next step.
 - **Back loses the OCR edits.** UI-08's Back returns to a new upload page (view models are transient), so the scan and edits must be redone. Keeping that state belongs to the navigation and presentation owners.
 - **The upload → classify step needs a manual check.** The file picker and drag-and-drop can't be driven by UI Automation here, so this hop is covered by unit tests. To check by hand: scan a receipt, edit a line, press **Classify ingredients**, and confirm the page lists that edited line.
+
+---
+
+## Receipt ingestion pipeline (LLM-ready)
+
+A second, self-contained path from raw OCR text to pantry items, built for an AI classifier and for learning from the user's corrections. It sits beside the UI-08 flow above and changes none of it. There is no DI registration and no App code yet.
+
+```
+string ocrText
+  → ReceiptLineFilter                 extractor + non-product filter, price, quantity as printed, NormalizedKey
+  → IAliasRepository.LookupAsync      one query; confirmed lines resolve here (Source = Alias, confidence 1)
+  → IReceiptLineClassifier            ONE call per receipt, only distinct unresolved lines + existing pantry names;
+                                      skipped entirely when every line has an alias
+  → ReceiptClassificationValidator    pair results to lines by echoed text; drop isFood=false; reject malformed
+  → IngredientNameMatcher             reuse an existing ingredient's spelling (case, plurals, small typos)
+  → IReadOnlyList<ParsedReceiptItem>  receipt order, duplicates kept; Source = Alias | Classifier | Unresolved
+IReceiptIngestor.ConfirmItemsAsync → IAliasRepository.UpsertAsync
+```
+
+Entry point: `IReceiptIngestor` / `ReceiptIngestor` (`IngestAsync(ocrText, store)`, `ConfirmItemsAsync(items, store)`).
+
+- **Quantities are as printed.** "1.32 lb @ 2.99/lb" gives 1.32 Pound and "2 @ 3.49" gives 2 Count.
+  - Unlike `ReceiptQuantityParser`, nothing is multiplied or converted. "1 DZ" gives no quantity.
+  - A printed quantity beats the classifier's. The classifier's amount is used only when nothing was printed.
+- **NormalizedKey** is the alias identity:
+  - upper-case, with prices, UPC/PLU codes, printed quantities and Walmart's F/KF flags removed
+  - common OCR swaps fixed (BROCC0LI, MlLK), whitespace collapsed
+  - package sizes ("32OZ") kept
+
+  As a result, `bnls chkn brst` at ALDI and `BNLS CHKN BRST` at Walmart share a key.
+- **Rejected or missing classifier results are kept as `Unresolved`** (no name, confidence 0) so the review UI can show them. Only non-food lines are dropped.
+  - Rejection reasons: confidence outside 0..1, blank or over-100-char name, amount ≤ 0, amount without a unit or a unit without an amount, unknown unit, duplicate result.
+  - A classifier exception, other than cancellation, leaves every line it was given `Unresolved`.
+- **Name matching** checks, in order:
+  1. exact match ignoring case
+  2. same words after `IngredientAliasDictionary.Tokenize` (plurals, punctuation), or same letters ignoring spaces
+  3. the same word count with misspellings: 1 edit in words of 6+ letters, 2 edits in words of 8+
+
+  Shorter words must match exactly ("Beef" ≠ "Beet"), and a tie between two ingredients is no match. The importer still matches names exactly (INT-04), so this is what prevents near-duplicates.
+
+### Alias table (`IngredientAliases`, migration `AddIngredientAliases`)
+
+| Column | Notes |
+|---|---|
+| `NormalizedKey` | max 200 |
+| `IngredientName` | max 100, NOCASE. A name rather than a foreign key, because the user may confirm an ingredient the importer hasn't created yet (Team Decision #3) |
+| `Store` | nullable, max 100, NOCASE |
+| `CreatedAt`, `ConfirmedAt` | UTC |
+
+- Two filtered unique indexes allow one row per `(key, store)` plus one store-less row per key, since SQLite treats NULLs as distinct.
+- Lookup prefers the receipt's store, then the most recently confirmed row for that key from any store.
+- Upsert keeps `CreatedAt` and moves `ConfirmedAt` forward.
+
+### The real LLM classifier (not built)
+
+Only the test fake implements `IReceiptLineClassifier`. The `TODO(LLM)` block in `IReceiptLineClassifier.cs` lists the requirements:
+- one structured-output request per receipt, echoing `raw`
+- the API key read through `IApiKeyStorageService` at call time, never stored in SQLite and never logged
+- counts-only logging
+- a timeout and cancellation
+- an empty result on failure
+
+Registering it, with `IReceiptIngestor` and `IAliasRepository`, belongs to the DI owner.
+
+### Tests
+
+| File | Covers |
+|---|---|
+| `Fixtures/Receipts/Text/*.txt` | Six raw receipts: `aldi_weekly`, `kroger_meat_produce`, `kroger_multi_buy`, `walmart_supercenter`, `walmart_neighborhood`, `aldi_noisy_ocr` |
+| `Services/ReceiptLineFilterTests` | Exact lines per fixture; each non-item category; weighed, multi-buy and inline quantities; no conversion; key normalization and stability |
+| `Data/AliasRepositoryTests` | Insert and update timestamps, store preference and fallback, store-less uniqueness (including the raw schema), validation |
+| `Services/ReceiptClassificationValidatorTests` | Each rejection reason, pairing by text, duplicates, unit names |
+| `Services/IngredientNameMatcherTests` | Case, plurals, punctuation, spacing, typos, short-word guard, ties |
+| `Services/ReceiptIngestorTests` | End to end over in-memory SQLite with `FakeReceiptLineClassifier`: one classifier call per receipt, non-food dropped, unresolved kept, **confirmed lines resolve by alias on the next ingest without calling the classifier**, classifier failure, malformed output, cancellation |
+
+`Data/InMemoryTestDatabase` keeps one open `:memory:` connection and runs the real migrations.

@@ -36,9 +36,20 @@ public static class ReceiptLineExtractor
     public static IReadOnlyList<ReceiptLineItem> Extract(ReceiptOcrResult ocrResult)
     {
         ArgumentNullException.ThrowIfNull(ocrResult);
+        return Extract(SourceLines(ocrResult));
+    }
 
+    /// <summary>Plain OCR text, one printed line per text line; sequence numbers start at 1.</summary>
+    public static IReadOnlyList<ReceiptLineItem> Extract(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Extract(TextLines(text));
+    }
+
+    private static IReadOnlyList<ReceiptLineItem> Extract(IEnumerable<(int SequenceNumber, string Text, decimal? Confidence)> sourceLines)
+    {
         var items = new List<ReceiptLineItem>();
-        foreach (var (sequenceNumber, rawText, confidence) in SourceLines(ocrResult))
+        foreach (var (sequenceNumber, rawText, confidence) in sourceLines)
         {
             var text = Whitespace.Replace(rawText, " ").Trim();
             if (!text.Any(char.IsLetterOrDigit))
@@ -80,10 +91,11 @@ public static class ReceiptLineExtractor
                 .Select(line => (line.SequenceNumber, line.Text ?? string.Empty, line.Confidence));
 
         // Lines are optional in INT-01; Text is the common fallback.
-        return (ocrResult.Text ?? string.Empty)
-            .Split('\n')
-            .Select((line, index) => (index + 1, line.TrimEnd('\r'), (decimal?)null));
+        return TextLines(ocrResult.Text ?? string.Empty);
     }
+
+    private static IEnumerable<(int SequenceNumber, string Text, decimal? Confidence)> TextLines(string text)
+        => text.Split('\n').Select((line, index) => (index + 1, line.TrimEnd('\r'), (decimal?)null));
 
     private static (string Description, decimal? Price, string? Identifier) Split(string text)
     {
