@@ -1,0 +1,30 @@
+# AI Receipt Reader
+
+An opt-in receipt reader that sends the photo to Claude Haiku 5.5 instead of using Tesseract. It is off by default, because OCR is MJ's lane, and Tesseract stays the fallback.
+
+## What the docs say
+
+Read on 2026-11-09 from `platform.claude.com/docs/en`: `build-with-claude/vision`, `models/haiku-5-5/overview`, `models/haiku-5-5/migration-guide`, `build-with-claude/structured-outputs` and `build-with-claude/effort`.
+
+| Question | The docs | What the reader does |
+| --- | --- | --- |
+| Model | `claude-haiku-5-5`: "a fixed model ID with no date suffix and no separate alias". Takes text and images. | Sends that ID. It doesn't use the recipe model chosen in Settings. |
+| Image formats | JPEG, PNG, GIF and WebP. | Sends JPEG, PNG or WebP, which are all an upload can become. |
+| Largest image | Haiku 5.5 is in the high-resolution tier: 2,576 px on the long edge and 4,784 visual tokens, where an image costs `⌈width / 28⌉ × ⌈height / 28⌉`. Larger images are downscaled by the API. | Downscales to both limits first, so nothing is uploaded only to be shrunk. |
+| Largest upload | 10 MB per image, base64-encoded, on the Claude API. 8000 × 8000 px is the hard limit on dimensions. | Rewrites an oversized image as JPEG. Refuses anything still over 7.5 MB, which is 10 MB once encoded, without calling the API. |
+| Image metadata | "Claude does not parse or receive any metadata from images". | Applies EXIF rotation by rewriting the image, because a sideways phone photo would otherwise arrive sideways. |
+| Image placement | Claude "works best when images come before text". | Puts the image block first. |
+| Structured outputs | `claude-haiku-5-5` is listed. The schema goes in `output_config.format` with `type: "json_schema"`, and the reply is a normal `text` block. | Reads the reply from the `text` block, selecting blocks by type because a thinking block can come first. |
+| Schema rules | Every object needs `additionalProperties: false`. No `minimum`, `maximum`, `minLength` or `maxLength`. At most 24 optional parameters and 16 union-typed parameters across a request. | Every property is required, nullable ones use `["type", "null"]`, and there are four unions. |
+| Sampling parameters | "Omit `temperature`, `top_p`, and `top_k`". The migration guide says the same, so what the docs said in October still holds. | Sends none of them. |
+| Effort | Haiku 5.5 supports all five levels and `medium` is the default. | Doesn't send it. Reading every line is a job where accuracy matters, so the default is the right one, and the cost difference at Haiku's prices is a fraction of a cent. |
+| Thinking | Adaptive thinking is on by default, and its tokens count toward `max_tokens`. | Leaves it on and allows 16,000 tokens, so a long receipt can't run out after thinking. |
+| Refusals | Haiku 5.5 "has no server-side fallback". A refusal is `stop_reason: "refusal"` with a 200 status, and its output might not match the schema. | Sends no `fallbacks`. Checks `stop_reason` before parsing and treats a refusal as a failed read. |
+| Running out of tokens | `stop_reason: "max_tokens"`: "The output might be incomplete and not match your schema." | Treats it as a failed read. |
+| Other restrictions | Prefill returns a 400 on Haiku 5.5. Citations can't be combined with `output_config.format`. | Uses neither. |
+| Price | $0.10 per million input tokens and $0.50 per million output tokens, for prompts up to 100,000 tokens. | A worst-case image is 4,784 tokens, about $0.0005. I estimate about $0.002 for a 40-line receipt. That's calculated from these prices, not measured. |
+
+What this check couldn't settle:
+
+- **The fetch tool returned only the first part of the structured outputs page word for word.** The schema limits, refusal behaviour and citations rule above came through its summary. They agree with the same page as read for the recipe model settings.
+- **Nothing in the docs says images and `output_config.format` work together, or that they don't.** The structured outputs page doesn't mention images, and the vision page doesn't mention structured outputs. No real key was used on this branch, so the combination has never been run against the real API. Try it with a real key before relying on it.
