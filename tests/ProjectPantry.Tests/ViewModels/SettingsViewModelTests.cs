@@ -75,6 +75,171 @@ public class SettingsViewModelTests
         Assert.Equal("Settings saved. Stored API key removed.", vm.StatusMessage);
     }
 
+    [Fact]
+    public async Task LoadAsync_WithNothingSaved_SelectsTheLowestCostModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal(AiModelCatalog.ForProvider("Anthropic"), vm.AvailableModels);
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public void A_new_ViewModel_already_lists_the_default_providers_models()
+    {
+        // The ComboBox binds as soon as the page sets its DataContext, before LoadAsync has finished.
+        var vm = new SettingsViewModel(
+            new ThrowingSettingsRepository(new InvalidOperationException()), new FakeApiKeyStorage(),
+            new FakeAiConnectionService(), NullLogger<SettingsViewModel>.Instance);
+
+        Assert.NotEmpty(vm.AvailableModels);
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ThenLoadInNewViewModel_RestoresTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var first = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        first.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+
+        await first.SaveAsync();
+
+        Assert.Equal(
+            "claude-opus-5-5",
+            await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+
+        var second = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await second.LoadAsync();
+
+        Assert.Equal("claude-opus-5-5", second.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task Changing_provider_offers_that_providers_models_and_each_keeps_its_own_choice()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await vm.LoadAsync();
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-sonnet-5-5");
+        await vm.SaveAsync();
+
+        vm.SelectedAiProvider = "OpenAI";
+
+        Assert.Equal(AiModelCatalog.ForProvider("OpenAI"), vm.AvailableModels);
+        Assert.Equal("gpt-6-luna", vm.SelectedAiModel!.Id);
+
+        vm.SelectedAiModel = ModelOf("OpenAI", "gpt-6.1-sol");
+        await vm.SaveAsync();
+
+        vm.SelectedAiProvider = "Anthropic";
+        Assert.Equal("claude-sonnet-5-5", vm.SelectedAiModel!.Id);
+
+        vm.SelectedAiProvider = "OpenAI";
+        Assert.Equal("gpt-6.1-sol", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task Changing_provider_discards_an_unsaved_model_choice()
+    {
+        // The same as an unsaved API key, which a provider change also reloads from storage.
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await vm.LoadAsync();
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+
+        vm.SelectedAiProvider = "OpenAI";
+        vm.SelectedAiProvider = "Anthropic";
+
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task LoadAsync_SavedModelNoLongerOffered_SelectsTheDefault()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await new UserSettingsRepository(test.Factory).SetAsync(AiModelCatalog.SettingKey("OpenAI"), "gpt-5-mini");
+        await new UserSettingsRepository(test.Factory).SetAsync("AiProvider", "OpenAI");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal("gpt-6-luna", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task A_saved_provider_Settings_no_longer_offers_shows_no_models()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await new UserSettingsRepository(test.Factory).SetAsync("AiProvider", "Mistral");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+        await vm.SaveAsync();
+
+        Assert.Empty(vm.AvailableModels);
+        Assert.Null(vm.SelectedAiModel);
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Mistral")));
+    }
+
+    [Fact]
+    public async Task A_ComboBox_clearing_the_provider_or_model_does_not_throw()
+    {
+        // Two-way bindings can push null back when a ComboBox has no matching item.
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        vm.SelectedAiModel = null;
+        vm.SelectedAiProvider = null!;
+
+        Assert.Empty(vm.AvailableModels);
+        Assert.Null(vm.SelectedAiModel);
+    }
+
+    [Fact]
+    public async Task SaveAsync_BlankKey_StillSavesTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-sonnet-5-5");
+
+        await vm.SaveAsync();
+
+        Assert.Equal(
+            "claude-sonnet-5-5",
+            await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+    }
+
+    [Fact]
+    public async Task SaveAsync_InvalidKey_DoesNotSaveTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+        vm.ApiKey = "short";
+
+        await vm.SaveAsync();
+
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+    }
+
+    [Fact]
+    public async Task SaveAsync_NeverPutsTheApiKeyInUserSettings()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ApiKey = AnthropicKey;
+
+        await vm.SaveAsync();
+
+        var saved = await new UserSettingsRepository(test.Factory).GetAllAsync();
+        Assert.NotEmpty(saved);
+        Assert.DoesNotContain(AnthropicKey, saved.Values);
+    }
+
     [Theory]
     [InlineData("Anthropic", "short", "The API key appears to be too short.")]
     [InlineData("Anthropic", "sk-ant-has space", "API keys cannot contain whitespace.")]
@@ -316,6 +481,9 @@ public class SettingsViewModelTests
         var (feedback, _) = Assert.Single(raised);
         Assert.Equal(new ConnectionTestFeedback(false, "Connection not tested", expectedMessage), feedback);
     }
+
+    private static AiModelOption ModelOf(string provider, string id) =>
+        AiModelCatalog.ForProvider(provider).Single(model => model.Id == id);
 
     /// <summary>Records each ConnectionTested event and whether IsBusy was still set when it fired.</summary>
     private static List<(ConnectionTestFeedback Feedback, bool WasBusy)> CaptureFeedback(SettingsViewModel vm)

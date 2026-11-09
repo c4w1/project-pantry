@@ -4,10 +4,10 @@ using ProjectPantry.Core.Models.Recipes;
 
 namespace ProjectPantry.Core.Services;
 
-/// <summary>The provider and key to call it with. ToString never prints the key.</summary>
-public sealed record AiProviderConfig(string Provider, string ApiKey)
+/// <summary>The provider, its key and the model to ask for. ToString never prints the key.</summary>
+public sealed record AiProviderConfig(string Provider, string ApiKey, AiModelOption Model)
 {
-    public override string ToString() => $"AiProviderConfig {{ Provider = {Provider} }}";
+    public override string ToString() => $"AiProviderConfig {{ Provider = {Provider}, Model = {Model.Id} }}";
 }
 
 /// <summary>Either a usable <see cref="Config"/>, or the failure to report instead of calling a provider.</summary>
@@ -16,7 +16,7 @@ public sealed record AiProviderConfigResult(
     RecipeGenerationFailure? Failure = null,
     string? Message = null);
 
-/// <summary>AI-02: reads the provider chosen in Settings and its saved key, and checks the key's format.</summary>
+/// <summary>AI-02: reads the provider and model chosen in Settings and the saved key, and checks the key's format.</summary>
 public interface IAiProviderConfigLoader
 {
     Task<AiProviderConfigResult> LoadAsync(CancellationToken cancellationToken = default);
@@ -29,12 +29,10 @@ public sealed class AiProviderConfigLoader(
     ILogger<AiProviderConfigLoader> logger)
     : IAiProviderConfigLoader
 {
-    private static readonly string[] SupportedProviders =
-        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini];
-
     public async Task<AiProviderConfigResult> LoadAsync(CancellationToken cancellationToken = default)
     {
         string provider;
+        AiModelOption? model;
         string? apiKey;
 
         try
@@ -42,7 +40,9 @@ public sealed class AiProviderConfigLoader(
             var saved = await settingsRepository.GetAsync(AiProviderNames.SettingKey, cancellationToken);
             provider = string.IsNullOrWhiteSpace(saved) ? AiProviderNames.Default : saved.Trim();
 
-            if (!SupportedProviders.Contains(provider, StringComparer.Ordinal))
+            var savedModel = await settingsRepository.GetAsync(AiModelCatalog.SettingKey(provider), cancellationToken);
+            model = AiModelCatalog.Resolve(provider, savedModel);
+            if (model is null)
             {
                 return Missing($"{provider} isn't a supported AI provider. Choose a provider in Settings.");
             }
@@ -73,7 +73,7 @@ public sealed class AiProviderConfigLoader(
                 $"Your saved {provider} API key doesn't look right: {message} Update it in Settings.");
         }
 
-        return new AiProviderConfigResult(new AiProviderConfig(provider, apiKey.Trim()));
+        return new AiProviderConfigResult(new AiProviderConfig(provider, apiKey.Trim(), model));
     }
 
     private static AiProviderConfigResult Missing(string message) =>

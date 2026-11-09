@@ -17,6 +17,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IApiKeyStorageService _apiKeyStorageService;
     private readonly IAiConnectionService _aiConnectionService;
     private readonly ILogger<SettingsViewModel> _logger;
+    private readonly Dictionary<string, string?> _savedModels = [];
 
     public SettingsViewModel(
         IUserSettingsRepository settingsRepository,
@@ -30,10 +31,18 @@ public partial class SettingsViewModel : ViewModelBase
         _logger = logger;
 
         Title = "Settings";
+        ShowModelsForSelectedProvider();
     }
 
     [ObservableProperty]
     public partial string SelectedAiProvider { get; set; } = AiProviderNames.Default;
+
+    /// <summary>The models the selected provider offers.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<AiModelOption> AvailableModels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial AiModelOption? SelectedAiModel { get; set; }
 
     [ObservableProperty]
     public partial string ApiKey { get; set; } = string.Empty;
@@ -50,12 +59,30 @@ public partial class SettingsViewModel : ViewModelBase
     /// </summary>
     public event EventHandler<ConnectionTestFeedback>? ConnectionTested;
 
+    partial void OnSelectedAiProviderChanged(string value) => ShowModelsForSelectedProvider();
+
+    private void ShowModelsForSelectedProvider()
+    {
+        // The list goes first: replacing it makes the ComboBox clear its selection, and the two-way
+        // binding copies that back here. A ComboBox with no match can also send a null provider.
+        AvailableModels = AiModelCatalog.ForProvider(SelectedAiProvider);
+        SelectedAiModel = AiModelCatalog.Resolve(
+            SelectedAiProvider,
+            _savedModels.GetValueOrDefault(SelectedAiProvider ?? string.Empty));
+    }
+
     [RelayCommand]
     public async Task LoadAsync()
     {
         try
         {
             IsBusy = true;
+
+            foreach (var provider in AiModelCatalog.Providers)
+            {
+                _savedModels[provider] =
+                    await _settingsRepository.GetAsync(AiModelCatalog.SettingKey(provider));
+            }
 
             var savedProvider =
                 await _settingsRepository.GetAsync(AiProviderKey);
@@ -65,6 +92,8 @@ public partial class SettingsViewModel : ViewModelBase
                 SelectedAiProvider = savedProvider;
             }
 
+            // Even if the provider didn't change, its saved model has only just arrived.
+            ShowModelsForSelectedProvider();
             LoadApiKeyForSelectedProvider();
 
             StatusMessage = string.Empty;
@@ -121,6 +150,15 @@ public partial class SettingsViewModel : ViewModelBase
             await _settingsRepository.SetAsync(
                 AiProviderKey,
                 SelectedAiProvider);
+
+            if (SelectedAiModel is { } model)
+            {
+                await _settingsRepository.SetAsync(
+                    AiModelCatalog.SettingKey(SelectedAiProvider),
+                    model.Id);
+
+                _savedModels[SelectedAiProvider] = model.Id;
+            }
 
             if (string.IsNullOrWhiteSpace(ApiKey))
             {

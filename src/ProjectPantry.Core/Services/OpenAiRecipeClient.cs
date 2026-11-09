@@ -8,16 +8,14 @@ public sealed class OpenAiRecipeClient(HttpClient httpClient, ILogger<OpenAiReci
     : RecipeModelClient(httpClient, logger)
 {
     public const string Endpoint = "https://api.openai.com/v1/chat/completions";
-    public const string Model = "gpt-5-mini";
 
     public override string Provider => AiProviderNames.OpenAi;
 
-    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey)
+    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model)
     {
         var body = new JsonObject
         {
-            ["model"] = Model,
-            ["reasoning_effort"] = "low",
+            ["model"] = model.Id,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = prompt.SystemText },
                 new JsonObject { ["role"] = "user", ["content"] = prompt.UserText }),
@@ -32,6 +30,8 @@ public sealed class OpenAiRecipeClient(HttpClient httpClient, ILogger<OpenAiReci
                 }
             }
         };
+        if (model.Effort is { } effort)
+            body["reasoning_effort"] = effort;
 
         var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent(body) };
         request.Headers.Authorization = new("Bearer", apiKey);

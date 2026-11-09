@@ -96,7 +96,7 @@ There is no recipe ID. Generated recipes are transient until a teammate's save f
 | `MissingApiKey` | No provider is selected, the provider isn't supported, or no key is saved for it. | Open Settings and add a key. |
 | `InvalidApiKey` | The key fails the Settings format check, or the provider returns 401/403 (Gemini: 400 for an invalid key). | Fix the key in Settings. |
 | `RateLimited` | The provider returns 429. | Wait and try again. |
-| `Network` | No connection, a timeout (90 s), a provider 5xx, or any other unexpected HTTP status (e.g. 400/404 when a model is retired). | Check the connection and try again. |
+| `Network` | No connection, a timeout (90 s), a provider 5xx, or any other unexpected HTTP status (e.g. 400/404 when a model is retired or the key can't use it). | Check the connection and try again, or choose another model in Settings. |
 | `EmptyResponse` | The provider answered but returned no text, or declined the request (Anthropic `stop_reason: "refusal"`, OpenAI `refusal`, Gemini safety block); the message says it was declined. | Try again, or change the options. |
 | `MalformedResponse` | The reply contained no valid recipe, even after one automatic retry (two requests in total). | Try again, or change the options. |
 | `NoUsablePantryData` | The snapshot is empty. No request is sent. | Add pantry items first. |
@@ -109,7 +109,7 @@ Only `MalformedResponse` is retried; every other failure is returned straight aw
 Task<RecipeGenerationResult> GenerateAsync(RecipeGenerationRequest request, CancellationToken cancellationToken = default);
 ```
 
-The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`) and its key (`IApiKeyStorageService`, backed by Windows Credential Locker) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
+The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`), that provider's model (`UserSettings` key `AiModel.<provider>`) and its key (`IApiKeyStorageService`, backed by Windows Credential Locker) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
 
 ## Implementation (Phase 2)
 
@@ -117,7 +117,7 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 
 | Piece | Type | Notes |
 | --- | --- | --- |
-| Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`) and the Credential Locker key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
+| Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`), `AiModel.<provider>` (default: that provider's lowest-cost model) and the Credential Locker key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
 | Snapshot (AI-05) | `IPantrySnapshotBuilder` / `PantrySnapshotBuilder` | `IInventoryRepository.GetAllAsync`, skip non-positive quantities, combine same name + unit, soonest expiry first. |
 | Prompt (AI-06/10) | `IRecipePromptBuilder` / `RecipePromptBuilder` | "AVAILABLE IN PANTRY" (with "use soon" within 3 days and "expired" flags) and "OPTIONAL ADDITIONS" sections, the options, and the JSON Schema. |
 | Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; the key goes only in a header. |
@@ -125,15 +125,39 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 | Orchestration (AI-01) | `RecipeGenerationService` | Config → pantry check → prompt → provider → parser, with one retry on a malformed reply. |
 | Loading state (AI-09) | `RecipeGenerationViewModel` | `GenerateCommand` / `GenerateCancelCommand`, `IsGenerating` (also drives `IsBusy`), `Recipes`, `ErrorMessage`, `HasError`, `LastFailure`, and the option properties. |
 
-Models and output modes:
+### Models
 
-| Provider | Model | Output mode |
+Users pay for requests with their own keys, so Settings lets them choose a model per provider and defaults to the cheapest. The choice is stored in `UserSettings` under `AiModel.<provider>`; it isn't a secret. `AiModelCatalog` holds the list below. A saved model that's no longer offered falls back to the provider's default.
+
+Checked against each provider's docs on 2026-11-09. Every model below supports structured outputs. No request has been sent to a real provider, so the model IDs and request shapes come from the docs and from `FakeHttpMessageHandler` tests.
+
+| Provider | Model | Effort sent | Price per million tokens (input / output) |
+| --- | --- | --- | --- |
+| Anthropic | `claude-haiku-5-5` (default) | `low` | $0.10 / $0.50 |
+| Anthropic | `claude-sonnet-5-5` | `low` | $2 / $10 |
+| Anthropic | `claude-opus-5-5` | `low` | $4 / $20 |
+| OpenAI | `gpt-6-luna` (default) | `low` | $0.10 / $0.50 |
+| OpenAI | `gpt-6.1-terra` | `low` | $1 / $5 |
+| OpenAI | `gpt-6.1-sol` | `low` | $2 / $10 |
+| Google Gemini | `gemini-3.5-flash-lite` (default) | None | $0.30 / $2.50 |
+| Google Gemini | `gemini-3.6-flash` | None | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 |
+
+Request shape per provider:
+
+| Provider | Output mode | Notes |
 | --- | --- | --- |
-| Anthropic | `claude-opus-5-5`, effort `low` | `output_config.format` json_schema, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`), API version `2026-10-21` |
-| OpenAI | `gpt-5-mini`, reasoning effort `low` | Chat Completions `response_format` json_schema, `strict: true` |
-| Google Gemini | `gemini-2.5-flash` | `generationConfig.responseMimeType` `application/json` + `responseJsonSchema` |
+| Anthropic | `output_config.format` json_schema, API version `2026-10-21` | `output_config.effort` carries the effort. Sonnet and Opus also send `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`). Haiku 5.5 sends neither: it has no server-side fallback, so a declined request stays declined and a list of fallback models is a 400. No model gets `temperature`, `top_p` or `top_k`. |
+| OpenAI | Chat Completions `response_format` json_schema, `strict: true` | Top-level `reasoning_effort` carries the effort. |
+| Google Gemini | `generationConfig.responseMimeType` `application/json` + `responseJsonSchema` | Gemini has no effort parameter. The nearest setting, `thinkingConfig.thinkingLevel`, isn't sent: Flash-Lite already defaults to its lowest level (`minimal`), and 3.6 Flash stays at its default (`medium`). |
 
-The model IDs are constants on each client (`AnthropicRecipeClient.Model` and so on).
+Two models this feature used to send are on their way out, so they're no longer offered:
+
+- `gpt-5-mini` is deprecated and shuts down on 2026-12-11. OpenAI lists `gpt-5.6-terra` as its replacement; the app offers the current GPT-6 models instead, because `gpt-6-luna` is the cheapest.
+- `gemini-2.5-flash` is deprecated. Google limits the 2.5 models to existing users, and from 2026-12-01 routes their requests to `gemini-3.5-flash-lite`, which is the new default at the same price.
+
+Google's guides now lead with the Interactions API. `generateContent`, which the app uses, is still documented and isn't marked deprecated.
+
+Sources: Anthropic [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [effort](https://platform.claude.com/docs/en/build-with-claude/effort), [models](https://platform.claude.com/docs/en/about-claude/models/overview) and [refusals and fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback). OpenAI [models](https://developers.openai.com/api/docs/models), [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs) and [deprecations](https://developers.openai.com/api/docs/deprecations). Gemini [models](https://aistudio.google.com/docs/models), [structured output](https://aistudio.google.com/docs/structured-output), [thinking](https://aistudio.google.com/docs/thinking), [pricing](https://aistudio.google.com/docs/pricing) and [deprecations](https://aistudio.google.com/docs/deprecations).
 
 ## Example Recipe JSON
 

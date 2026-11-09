@@ -27,6 +27,11 @@ public sealed class RecipeModelClientTests
         };
     }
 
+    private static AiModelOption DefaultModel(string provider) => AiModelCatalog.ForProvider(provider)[0];
+
+    private static AiModelOption AnthropicModel(string id) =>
+        AiModelCatalog.ForProvider(AiProviderNames.Anthropic).Single(model => model.Id == id);
+
     private static string KeyFor(string provider) => provider switch
     {
         AiProviderNames.Anthropic => RecipeReplies.AnthropicKey,
@@ -46,7 +51,7 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
 
-        var result = await Client(AiProviderNames.Anthropic, handler).CompleteAsync(Prompt, RecipeReplies.AnthropicKey);
+        var result = await Client(AiProviderNames.Anthropic, handler).CompleteAsync(Prompt, RecipeReplies.AnthropicKey, DefaultModel(AiProviderNames.Anthropic));
 
         Assert.Equal(RecipeReplies.ValidJson, result.Text);
         var sent = Assert.Single(handler.Requests);
@@ -54,16 +59,89 @@ public sealed class RecipeModelClientTests
         Assert.Equal(AnthropicRecipeClient.Endpoint, sent.Uri.ToString());
         Assert.Equal(RecipeReplies.AnthropicKey, sent.Headers["x-api-key"]);
         Assert.Equal(AnthropicRecipeClient.ApiVersion, sent.Headers["anthropic-version"]);
-        Assert.Equal(AnthropicRecipeClient.FallbackBeta, sent.Headers["anthropic-beta"]);
 
         var body = JsonNode.Parse(sent.Body)!;
-        Assert.Equal(AnthropicRecipeClient.Model, body["model"]!.GetValue<string>());
+        Assert.Equal("claude-haiku-5-5", body["model"]!.GetValue<string>());
         Assert.Equal("system text", body["system"]!.GetValue<string>());
         Assert.Equal("user text", body["messages"]![0]!["content"]!.GetValue<string>());
         Assert.Equal("json_schema", body["output_config"]!["format"]!["type"]!.GetValue<string>());
         Assert.NotNull(body["output_config"]!["format"]!["schema"]!["properties"]!["recipes"]);
-        Assert.Equal("default", body["fallbacks"]!.GetValue<string>());
+        Assert.Equal("low", body["output_config"]!["effort"]!.GetValue<string>());
         Assert.Null(body["temperature"]);
+        Assert.Null(body["top_p"]);
+        Assert.Null(body["top_k"]);
+    }
+
+    [Fact]
+    public async Task Haiku_request_leaves_out_fallbacks_because_it_has_no_server_side_fallback()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+
+        await Client(AiProviderNames.Anthropic, handler)
+            .CompleteAsync(Prompt, RecipeReplies.AnthropicKey, AnthropicModel("claude-haiku-5-5"));
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Null(JsonNode.Parse(sent.Body)!["fallbacks"]);
+        Assert.False(sent.Headers.ContainsKey("anthropic-beta"));
+    }
+
+    [Theory]
+    [InlineData("claude-sonnet-5-5")]
+    [InlineData("claude-opus-5-5")]
+    public async Task Sonnet_and_Opus_requests_ask_for_the_server_side_fallback(string modelId)
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+
+        await Client(AiProviderNames.Anthropic, handler)
+            .CompleteAsync(Prompt, RecipeReplies.AnthropicKey, AnthropicModel(modelId));
+
+        var sent = Assert.Single(handler.Requests);
+        var body = JsonNode.Parse(sent.Body)!;
+        Assert.Equal(modelId, body["model"]!.GetValue<string>());
+        Assert.Equal("default", body["fallbacks"]!.GetValue<string>());
+        Assert.Equal(AnthropicRecipeClient.FallbackBeta, sent.Headers["anthropic-beta"]);
+    }
+
+    [Theory]
+    [InlineData(AiProviderNames.Anthropic)]
+    [InlineData(AiProviderNames.OpenAi)]
+    public async Task A_model_without_an_effort_setting_sends_no_effort(string provider)
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, Envelope(provider, RecipeReplies.ValidJson));
+
+        await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), new AiModelOption("some-model", "Some model"));
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal("some-model", JsonNode.Parse(sent.Body)!["model"]!.GetValue<string>());
+        Assert.DoesNotContain("effort", sent.Body);
+    }
+
+    public static TheoryData<string, string> EveryOfferedModel()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var provider in AiModelCatalog.Providers)
+        {
+            foreach (var model in AiModelCatalog.ForProvider(provider))
+                data.Add(provider, model.Id);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryOfferedModel))]
+    public async Task Every_offered_model_is_the_one_requested(string provider, string modelId)
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, Envelope(provider, RecipeReplies.ValidJson));
+        var model = AiModelCatalog.ForProvider(provider).Single(option => option.Id == modelId);
+
+        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), model);
+
+        Assert.Equal(RecipeReplies.ValidJson, result.Text);
+        var sent = Assert.Single(handler.Requests);
+        var requested = provider == AiProviderNames.Gemini
+            ? sent.Uri.AbsolutePath
+            : JsonNode.Parse(sent.Body)!["model"]!.GetValue<string>();
+        Assert.Contains(modelId, requested);
     }
 
     [Fact]
@@ -71,7 +149,7 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(RecipeReplies.ValidJson));
 
-        var result = await Client(AiProviderNames.OpenAi, handler).CompleteAsync(Prompt, RecipeReplies.OpenAiKey);
+        var result = await Client(AiProviderNames.OpenAi, handler).CompleteAsync(Prompt, RecipeReplies.OpenAiKey, DefaultModel(AiProviderNames.OpenAi));
 
         Assert.Equal(RecipeReplies.ValidJson, result.Text);
         var sent = Assert.Single(handler.Requests);
@@ -79,6 +157,8 @@ public sealed class RecipeModelClientTests
         Assert.Equal($"Bearer {RecipeReplies.OpenAiKey}", sent.Headers["Authorization"]);
 
         var body = JsonNode.Parse(sent.Body)!;
+        Assert.Equal("gpt-6-luna", body["model"]!.GetValue<string>());
+        Assert.Equal("low", body["reasoning_effort"]!.GetValue<string>());
         Assert.Equal("system", body["messages"]![0]!["role"]!.GetValue<string>());
         Assert.Equal("user text", body["messages"]![1]!["content"]!.GetValue<string>());
         Assert.Equal("json_schema", body["response_format"]!["type"]!.GetValue<string>());
@@ -91,11 +171,13 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Gemini(RecipeReplies.ValidJson));
 
-        var result = await Client(AiProviderNames.Gemini, handler).CompleteAsync(Prompt, RecipeReplies.GeminiKey);
+        var result = await Client(AiProviderNames.Gemini, handler).CompleteAsync(Prompt, RecipeReplies.GeminiKey, DefaultModel(AiProviderNames.Gemini));
 
         Assert.Equal(RecipeReplies.ValidJson, result.Text);
         var sent = Assert.Single(handler.Requests);
-        Assert.Equal(GeminiRecipeClient.Endpoint, sent.Uri.ToString());
+        Assert.Equal(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+            sent.Uri.ToString());
         Assert.Equal(RecipeReplies.GeminiKey, sent.Headers["x-goog-api-key"]);
         Assert.DoesNotContain("key=", sent.Uri.Query);
 
@@ -104,6 +186,8 @@ public sealed class RecipeModelClientTests
         Assert.Equal("user text", body["contents"]![0]!["parts"]![0]!["text"]!.GetValue<string>());
         Assert.Equal("application/json", body["generationConfig"]!["responseMimeType"]!.GetValue<string>());
         Assert.NotNull(body["generationConfig"]!["responseJsonSchema"]!["properties"]!["recipes"]);
+        Assert.DoesNotContain("effort", sent.Body);
+        Assert.Null(body["generationConfig"]!["thinkingConfig"]);
     }
 
     [Theory]
@@ -112,7 +196,7 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, Envelope(provider, RecipeReplies.ValidJson));
 
-        await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider));
+        await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
 
         var sent = Assert.Single(handler.Requests);
         Assert.DoesNotContain(KeyFor(provider), sent.Uri.ToString());
@@ -141,12 +225,25 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Returns(status, """{"error":{"message":"nope"}}""");
 
-        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider));
+        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
 
         Assert.Null(result.Text);
         Assert.Equal(expected, result.Failure);
         Assert.False(string.IsNullOrWhiteSpace(result.Message));
         Assert.DoesNotContain(KeyFor(provider), result.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task A_rejected_model_points_the_user_at_the_model_setting(string provider)
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.NotFound, """{"error":{"message":"no such model"}}""");
+
+        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
+
+        Assert.Equal(RecipeGenerationFailure.Network, result.Failure);
+        Assert.Contains("another model in Settings", result.Message);
+        Assert.DoesNotContain("no such model", result.Message);
     }
 
     [Fact]
@@ -155,7 +252,7 @@ public sealed class RecipeModelClientTests
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.BadRequest,
             """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}""");
 
-        var result = await Client(AiProviderNames.Gemini, handler).CompleteAsync(Prompt, RecipeReplies.GeminiKey);
+        var result = await Client(AiProviderNames.Gemini, handler).CompleteAsync(Prompt, RecipeReplies.GeminiKey, DefaultModel(AiProviderNames.Gemini));
 
         Assert.Equal(RecipeGenerationFailure.InvalidApiKey, result.Failure);
     }
@@ -166,7 +263,7 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Throws(new HttpRequestException("No such host is known."));
 
-        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider));
+        var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
 
         Assert.Equal(RecipeGenerationFailure.Network, result.Failure);
     }
@@ -177,7 +274,7 @@ public sealed class RecipeModelClientTests
     {
         var handler = new FakeHttpMessageHandler().Hangs();
 
-        var result = await Client(provider, handler, TimeSpan.FromMilliseconds(50)).CompleteAsync(Prompt, KeyFor(provider));
+        var result = await Client(provider, handler, TimeSpan.FromMilliseconds(50)).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
 
         Assert.Equal(RecipeGenerationFailure.Network, result.Failure);
         Assert.Contains("too long", result.Message);
@@ -191,7 +288,7 @@ public sealed class RecipeModelClientTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), cts.Token));
+            () => Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider), cts.Token));
     }
 
     [Theory]
@@ -204,7 +301,7 @@ public sealed class RecipeModelClientTests
 
         foreach (var handler in new[] { emptyBody, emptyText, noContent })
         {
-            var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider));
+            var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
             Assert.Equal(RecipeGenerationFailure.EmptyResponse, result.Failure);
         }
     }
@@ -218,7 +315,7 @@ public sealed class RecipeModelClientTests
 
         foreach (var (provider, handler) in new[] { (AiProviderNames.Anthropic, anthropic), (AiProviderNames.OpenAi, openAi), (AiProviderNames.Gemini, gemini) })
         {
-            var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider));
+            var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
             Assert.Equal(RecipeGenerationFailure.EmptyResponse, result.Failure);
             Assert.Contains("declined", result.Message);
         }
@@ -237,7 +334,7 @@ public sealed class RecipeModelClientTests
         }.ToJsonString();
         var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, envelope);
 
-        var result = await Client(AiProviderNames.Anthropic, handler).CompleteAsync(Prompt, RecipeReplies.AnthropicKey);
+        var result = await Client(AiProviderNames.Anthropic, handler).CompleteAsync(Prompt, RecipeReplies.AnthropicKey, DefaultModel(AiProviderNames.Anthropic));
 
         Assert.Equal("{\"recipes\":[]}", result.Text);
     }

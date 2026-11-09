@@ -16,7 +16,7 @@
                 FontWeight="SemiBold" />
 
             <TextBlock
-                Text="Configure the AI provider and API key used by Project Pantry."
+                Text="Configure the AI provider, model and API key used by Project Pantry."
                 TextWrapping="Wrap" />
 
             <TextBlock
@@ -37,6 +37,24 @@
                 <ComboBoxItem Content="Google Gemini" />
 
             </ComboBox>
+
+            <TextBlock
+                Text="Model"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
+
+            <ComboBox
+                ItemsSource="{Binding AvailableModels}"
+                SelectedItem="{Binding SelectedAiModel, Mode=TwoWay}"
+                AutomationProperties.Name="AI model"
+                Width="320"
+                HorizontalAlignment="Left" />
+
+            <TextBlock
+                Text="Used to generate recipes. Each request is billed to your API key, so start with the lowest-cost model."
+                FontSize="12"
+                Opacity="0.7"
+                TextWrapping="Wrap" />
 
             <TextBlock
                 Text="API Key"

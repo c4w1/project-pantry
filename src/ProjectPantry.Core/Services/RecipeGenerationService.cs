@@ -55,7 +55,7 @@ public sealed class RecipeGenerationService(
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            var reply = await client.CompleteAsync(prompt, config.ApiKey, cancellationToken);
+            var reply = await client.CompleteAsync(prompt, config.ApiKey, config.Model, cancellationToken);
             if (reply.Failure is { } failure)
             {
                 return RecipeGenerationResult.Failed(failure, reply.Message ?? "Recipe generation failed. Try again.");
@@ -64,8 +64,8 @@ public sealed class RecipeGenerationService(
             var recipes = responseParser.Parse(reply.Text, cleaned);
             if (recipes.Count > 0)
             {
-                logger.LogInformation("{Provider} returned {RecipeCount} recipes on attempt {Attempt}",
-                    config.Provider, recipes.Count, attempt);
+                logger.LogInformation("{Provider} {Model} returned {RecipeCount} recipes on attempt {Attempt}",
+                    config.Provider, config.Model.Id, recipes.Count, attempt);
                 return RecipeGenerationResult.Succeeded(recipes);
             }
 

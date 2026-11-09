@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models.Recipes;
@@ -70,6 +71,58 @@ public sealed class RecipeGenerationServiceTests
 
         Assert.True(result.Success);
         Assert.Equal(host, Assert.Single(harness.Http.Requests).Uri.Host);
+    }
+
+    private static string RequestedModel(FakeHttpMessageHandler http) =>
+        JsonNode.Parse(Assert.Single(http.Requests).Body)!["model"]!.GetValue<string>();
+
+    [Fact]
+    public async Task No_saved_model_uses_the_lowest_cost_one()
+    {
+        var harness = new Harness();
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+
+        await harness.Service().GenerateAsync(RecipeReplies.Request());
+
+        Assert.Equal("claude-haiku-5-5", RequestedModel(harness.Http));
+    }
+
+    [Fact]
+    public async Task Uses_the_model_saved_in_settings()
+    {
+        var harness = new Harness();
+        harness.Settings.Values[AiModelCatalog.SettingKey(AiProviderNames.Anthropic)] = "claude-opus-5-5";
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+
+        await harness.Service().GenerateAsync(RecipeReplies.Request());
+
+        Assert.Equal("claude-opus-5-5", RequestedModel(harness.Http));
+    }
+
+    [Fact]
+    public async Task A_saved_model_no_longer_offered_falls_back_to_the_default()
+    {
+        var harness = new Harness();
+        harness.Settings.Values[AiModelCatalog.SettingKey(AiProviderNames.Anthropic)] = "claude-opus-4-1";
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+
+        var result = await harness.Service().GenerateAsync(RecipeReplies.Request());
+
+        Assert.True(result.Success);
+        Assert.Equal("claude-haiku-5-5", RequestedModel(harness.Http));
+    }
+
+    [Fact]
+    public async Task Only_the_selected_providers_model_setting_counts()
+    {
+        var harness = new Harness(AiProviderNames.OpenAi, RecipeReplies.OpenAiKey);
+        harness.Settings.Values[AiModelCatalog.SettingKey(AiProviderNames.Anthropic)] = "claude-opus-5-5";
+        harness.Settings.Values[AiModelCatalog.SettingKey(AiProviderNames.OpenAi)] = "gpt-6.1-terra";
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(RecipeReplies.ValidJson));
+
+        await harness.Service().GenerateAsync(RecipeReplies.Request());
+
+        Assert.Equal("gpt-6.1-terra", RequestedModel(harness.Http));
     }
 
     [Fact]

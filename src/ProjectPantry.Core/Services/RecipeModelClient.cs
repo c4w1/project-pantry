@@ -23,10 +23,14 @@ public interface IRecipeModelClient
     string Provider { get; }
 
     /// <summary>
-    /// Sends the prompt and returns the reply text. Expected failures (HTTP errors, timeouts, no connection,
-    /// empty replies) come back as a failed result; cancelling the token throws.
+    /// Sends the prompt to the model and returns the reply text. Expected failures (HTTP errors, timeouts,
+    /// no connection, empty replies) come back as a failed result; cancelling the token throws.
     /// </summary>
-    Task<ModelCallResult> CompleteAsync(RecipePrompt prompt, string apiKey, CancellationToken cancellationToken = default);
+    Task<ModelCallResult> CompleteAsync(
+        RecipePrompt prompt,
+        string apiKey,
+        AiModelOption model,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -45,11 +49,13 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
     public async Task<ModelCallResult> CompleteAsync(
         RecipePrompt prompt,
         string apiKey,
+        AiModelOption model,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(model);
 
-        using var request = CreateRequest(prompt, apiKey);
+        using var request = CreateRequest(prompt, apiKey, model);
         HttpStatusCode status;
         string body;
 
@@ -113,7 +119,7 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
     }
 
     /// <summary>Builds the provider request, including the auth header.</summary>
-    protected abstract HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey);
+    protected abstract HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model);
 
     /// <summary>The generated text from a successful response envelope, or null if there is none.</summary>
     protected abstract string? ExtractText(JsonNode response);
@@ -152,10 +158,11 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
                 $"{Provider} is having problems right now ({(int)status}). Try again later.");
         }
 
-        // Any other 4xx is a request the provider didn't accept (e.g. a retired model). Nothing the user
-        // can fix in Settings, so report it like an unavailable service.
+        // Any other 4xx is a request the provider didn't accept, most likely because of the model: one
+        // that has been retired, or one this key can't use. Report it like an unavailable service, but
+        // mention the one thing the user can change.
         return ModelCallResult.Failed(RecipeGenerationFailure.Network,
-            $"{Provider} couldn't handle the request ({(int)status}). Try again later.");
+            $"{Provider} couldn't handle the request ({(int)status}). Try another model in Settings, or try again later.");
     }
 
     private ModelCallResult Empty() =>

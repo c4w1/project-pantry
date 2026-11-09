@@ -9,12 +9,13 @@ namespace ProjectPantry.Core.Services;
 public sealed class GeminiRecipeClient(HttpClient httpClient, ILogger<GeminiRecipeClient> logger)
     : RecipeModelClient(httpClient, logger)
 {
-    public const string Model = "gemini-2.5-flash";
-    public const string Endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Model}:generateContent";
-
     public override string Provider => AiProviderNames.Gemini;
 
-    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey)
+    /// <summary>Gemini puts the model in the URL rather than the body.</summary>
+    public static string EndpointFor(string modelId) =>
+        $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(modelId)}:generateContent";
+
+    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model)
     {
         var body = new JsonObject
         {
@@ -35,7 +36,7 @@ public sealed class GeminiRecipeClient(HttpClient httpClient, ILogger<GeminiReci
         };
 
         // Header rather than the ?key= query string, so the key can't end up in a logged URL.
-        var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent(body) };
+        var request = new HttpRequestMessage(HttpMethod.Post, EndpointFor(model.Id)) { Content = JsonContent(body) };
         request.Headers.Add("x-goog-api-key", apiKey);
         return request;
     }
