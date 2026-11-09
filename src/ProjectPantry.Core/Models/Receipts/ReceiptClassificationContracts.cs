@@ -55,7 +55,9 @@ public enum IngredientMatchKind
     /// <summary>Nothing in the dictionary matches.</summary>
     None,
     /// <summary>The user confirmed or corrected this printed line on an earlier import.</summary>
-    Learned
+    Learned,
+    /// <summary>The AI receipt reader named this line from the photo, so the dictionary wasn't asked.</summary>
+    AiReader
 }
 
 /// <summary>One purchased product to classify. ProductName is the ING-03 normalized name.</summary>

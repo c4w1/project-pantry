@@ -2,6 +2,23 @@
 
 An opt-in receipt reader that sends the photo to Claude Haiku 5.5 instead of using Tesseract. It is off by default, because OCR is MJ's lane, and Tesseract stays the fallback.
 
+## How a reading reaches the review pages
+
+The smallest contract change that keeps one pipeline: the reader's lines become ordinary INT-01 lines, each carrying what the reader understood it to be. The fields are in `docs/sprint2-integration-contracts.md`.
+
+| Step | With a reading | Without one |
+| --- | --- | --- |
+| Upload review | Lines show "Read by AI" and aren't highlighted. | Lines show their confidence and low ones are highlighted. |
+| Is it an item? | The reading says. | The extractor and filter say. |
+| Which ingredient? | Learned alias, then the reading's name, then the classifier if it had no name. | Learned alias, then the classifier. |
+| Quantity and unit | The reading's, then what the parser finds in the text. | What the parser finds in the text. |
+| Classification review | Named lines start classified and included, and show "Read by AI". | The match percentage, with low ones to confirm. |
+
+- **Editing takes a line back to the rules.** A reading applies only while every line it read is there, unedited and in order. So correcting a misread line, or removing a quantity line, sends that item through the same rules as a Tesseract line.
+- **The rules still see the whole receipt.** Their header and footer rules depend on a line's position, so an edited store name is still recognised as a header.
+- **An accepted AI name isn't learned.** Nobody decided anything, and the reader will name the line again next time. A rename is learned, and beats the reader from then on.
+- **Names are title-cased on the way in.** The model is asked for lowercase names, as the brief says, but pantry names are title case, and "whole milk" and "Whole Milk" would otherwise look like two spellings.
+
 ## What the docs say
 
 Read on 2026-11-09 from `platform.claude.com/docs/en`: `build-with-claude/vision`, `models/haiku-5-5/overview`, `models/haiku-5-5/migration-guide`, `build-with-claude/structured-outputs` and `build-with-claude/effort`.

@@ -66,9 +66,20 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     public bool HasOcrResult => ReviewedLines.Count > 0;
     public bool HasLowConfidence => ReviewedLines.Any(line => line.IsLowConfidence);
-    public string OverallConfidenceText => OverallConfidence is decimal confidence
-        ? $"Overall confidence: {confidence:P0}"
-        : "Overall confidence unavailable";
+    public string OverallConfidenceText => IsReadByAi
+        ? ReceiptOcrLineViewModel.ReadByAiText
+        : OverallConfidence is decimal confidence
+            ? $"Overall confidence: {confidence:P0}"
+            : "Overall confidence unavailable";
+
+    private bool IsReadByAi => ReviewedLines.Any(line => line.Reading is not null);
+
+    /// <summary>A message about this scan that doesn't stop it being used, such as prices that don't add up.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReviewNote))]
+    public partial string ReviewNote { get; set; } = string.Empty;
+
+    public bool HasReviewNote => !string.IsNullOrEmpty(ReviewNote);
 
     public IReadOnlyList<string> ReviewedRawText => ReviewedLines
         .Select(line => line.Text.Trim())
@@ -80,7 +91,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             HasLowConfidence ? ReceiptOcrStatus.PartiallySucceeded : _reviewStatus,
             string.Join(Environment.NewLine, ReviewedRawText),
             ReviewedLines.Where(line => !string.IsNullOrWhiteSpace(line.Text))
-                .Select((line, index) => new ReceiptOcrLine(index + 1, line.Text.Trim(), line.Confidence)).ToList(),
+                .Select((line, index) => new ReceiptOcrLine(index + 1, line.Text.Trim(), line.Confidence, line.Reading)).ToList(),
             OverallConfidence)
         : null;
 
@@ -193,6 +204,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         void Show(string status, string error = "") => ShowIfCurrent(receiptId, status, error);
 
         ErrorMessage = string.Empty;
+        ReviewNote = string.Empty;
         try
         {
             var stored = await PrepareAndStoreAsync(receiptId, sourcePath, contentType, ct);
@@ -231,6 +243,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             {
                 _logger.LogWarning("OCR failed for receipt {ReceiptId}: {ErrorCode} {ErrorMessage}",
                     receiptId, result.ErrorCode, result.ErrorMessage);
+                ReviewNote = result.ReviewNote ?? string.Empty;
                 Show(string.Empty, result.ErrorCode == "ENGINE_UNAVAILABLE"
                     ? "The receipt scanner is unavailable. Please try again after restarting the app."
                     : "We couldn't read that receipt. Try a clearer, well-lit photo.");
@@ -240,7 +253,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             PopulateReview(result);
             _logger.LogInformation("Receipt {ReceiptId} scanned with status {OcrStatus} ({LineCount} lines)",
                 receiptId, result.Status, ReviewedLines.Count);
-            Show(result.Status == ReceiptOcrStatus.PartiallySucceeded
+            Show(result.Status == ReceiptOcrStatus.PartiallySucceeded && !IsReadByAi
                 ? "Review the highlighted lines before continuing."
                 : "Receipt scanned. Review or edit the extracted text below.");
         }
@@ -377,9 +390,10 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         _reviewReceiptId = result.ReceiptId;
         _reviewStatus = result.Status;
         OverallConfidence = result.Confidence;
+        ReviewNote = result.ReviewNote ?? string.Empty;
         foreach (var line in result.Lines ?? [])
             if (!string.IsNullOrWhiteSpace(line.Text))
-                ReviewedLines.Add(new ReceiptOcrLineViewModel(line.SequenceNumber, line.Text, line.Confidence));
+                ReviewedLines.Add(new ReceiptOcrLineViewModel(line.SequenceNumber, line.Text, line.Confidence, line.Reading));
         if (ReviewedLines.Count == 0 && !string.IsNullOrWhiteSpace(result.Text))
             ReviewedLines.Add(new ReceiptOcrLineViewModel(1, result.Text, result.Confidence));
         NotifyReviewChanged();
@@ -389,6 +403,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     {
         ReviewedLines.Clear();
         OverallConfidence = null;
+        ReviewNote = string.Empty;
         _reviewReceiptId = null;
         _reviewStatus = ReceiptOcrStatus.Failed;
         NotifyReviewChanged();
@@ -410,6 +425,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(HasOcrResult));
         OnPropertyChanged(nameof(HasLowConfidence));
+        OnPropertyChanged(nameof(OverallConfidenceText));
         OnPropertyChanged(nameof(ReviewedRawText));
         OnPropertyChanged(nameof(ReviewedOcrResult));
         ClassifyIngredientsCommand.NotifyCanExecuteChanged();

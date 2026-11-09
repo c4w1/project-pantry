@@ -115,6 +115,13 @@ public static class ProductNameNormalizer
             .Select(TitleCase));
     }
 
+    /// <summary>The form pantry names take, for a name that is already clean: "2% whole milk" → "2% Whole Milk".</summary>
+    public static string ToTitleCase(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(TitleCase));
+    }
+
     /// <summary>
     /// The key a printed line is learned under (<see cref="Data.Entities.IngredientAliasEntity"/>): the same
     /// product prints the same key at every store and on every scan. Case, spacing, item codes, prices,

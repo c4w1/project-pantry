@@ -52,6 +52,10 @@
                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"/>
 
+      <InfoBar Severity="Warning" IsClosable="False"
+               IsOpen="{x:Bind ViewModel.HasReviewNote, Mode=OneWay}"
+               Message="{x:Bind ViewModel.ReviewNote, Mode=OneWay}"/>
+
       <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.HasOcrResult, Mode=OneWay}">
         <StackPanel Spacing="4">
           <TextBlock Text="Review extracted text" Style="{StaticResource SubtitleTextBlockStyle}"/>

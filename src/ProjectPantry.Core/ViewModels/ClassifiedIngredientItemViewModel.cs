@@ -93,12 +93,16 @@ public partial class ClassifiedIngredientItemViewModel : ViewModelBase
     public partial bool IsMarkedAsFood { get; set; }
 
     public const string LearnedText = "Learned from your earlier correction";
+    public const string AiReadText = "Read by AI";
 
-    public string ConfidenceText => _entry.MatchKind == IngredientMatchKind.Learned
-        ? LearnedText
-        : _entry.ClassificationConfidence is decimal confidence
+    public string ConfidenceText => _entry.MatchKind switch
+    {
+        IngredientMatchKind.Learned => LearnedText,
+        IngredientMatchKind.AiReader => AiReadText,
+        _ => _entry.ClassificationConfidence is decimal confidence
             ? $"{confidence:P0} match"
-            : "Confidence unavailable";
+            : "Confidence unavailable"
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]

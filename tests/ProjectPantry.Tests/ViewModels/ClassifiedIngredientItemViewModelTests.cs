@@ -27,6 +27,9 @@ public sealed class ClassifiedIngredientItemViewModelTests
         var matched = new ClassifiedIngredientItemViewModel(Cheddar with { MatchKind = IngredientMatchKind.Phrase });
 
         Assert.Equal(ClassifiedIngredientItemViewModel.LearnedText, learned.ConfidenceText);
+
+        var read = new ClassifiedIngredientItemViewModel(Cheddar with { MatchKind = IngredientMatchKind.AiReader, ClassificationConfidence = 1m });
+        Assert.Equal("Read by AI", read.ConfidenceText);
         Assert.Equal("85% match", matched.ConfidenceText.Replace(" %", "%"));
     }
 
