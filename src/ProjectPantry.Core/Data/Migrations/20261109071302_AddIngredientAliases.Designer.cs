@@ -11,7 +11,7 @@ using ProjectPantry.Core.Data;
 namespace ProjectPantry.Core.Data.Migrations
 {
     [DbContext(typeof(PantryDbContext))]
-    [Migration("20261026135903_AddIngredientAliases")]
+    [Migration("20261109071302_AddIngredientAliases")]
     partial class AddIngredientAliases
     {
         /// <inheritdoc />

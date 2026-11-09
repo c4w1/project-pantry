@@ -22,6 +22,9 @@ internal sealed class TestDatabase : IDisposable
 
     public PantryDbContextFactory Factory { get; }
 
+    /// <summary>No file and no schema yet, for tests that migrate it themselves.</summary>
+    public static TestDatabase CreateEmpty() => new();
+
     public static async Task<TestDatabase> CreateAsync()
     {
         var db = new TestDatabase();
