@@ -147,7 +147,7 @@ INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependen
 | `ImportId` | Yes | Non-empty idempotency key. Reuse it for retries of the same logical reviewed import. |
 | `ReceiptId` | Yes | Non-empty link to the source receipt. |
 | `Entries` | Yes | At least one entry; valid INT-02 entries with unique `EntryId`s. An entry's `ExpirationDate` must not be before `PurchaseDate` when both are present. |
-| `PurchaseDate` | No | `DateOnly`; null when unknown. |
+| `PurchaseDate` | No | `DateOnly`; null when unknown. The review page starts it at today and lets the user change or clear it. It refuses a future date before calling the importer. |
 | `Retailer` | No | Valid INT-03 result; unknown and absent retailers are both accepted. |
 | `InventoryChanges` | Result | One outcome for each applicable line: new row, history-only because quantity is absent, not selected, or unresolved/non-food. |
 | `PurchaseHistoryRecords` | Result | One record per receipt line, retaining original description, optional normalized ingredient/product/quantity/unit/date/retailer, and classification status. |

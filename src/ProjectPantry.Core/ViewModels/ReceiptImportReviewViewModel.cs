@@ -47,12 +47,17 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
     [NotifyCanExecuteChangedFor(nameof(ApproveImportCommand))]
     public partial bool IsAlreadyImported { get; set; }
 
+    /// <summary>Starts as today. Cleared means unknown, which the import contract allows.</summary>
+    [ObservableProperty]
+    public partial DateTimeOffset? PurchaseDate { get; set; }
+
     public void OnNavigatedTo(object? parameter)
     {
         Items.Clear();
         ConfirmationMessage = string.Empty;
         IsApproved = false;
         IsAlreadyImported = false;
+        PurchaseDate = new DateTimeOffset(DateTime.Today);
 
         if (parameter is not ClassifiedReceipt receipt || receipt.ReceiptId == Guid.Empty || receipt.Entries.Count == 0)
         {
@@ -141,7 +146,28 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             return;
         }
 
+        var purchaseDate = PurchaseDate is DateTimeOffset purchase
+            ? DateOnly.FromDateTime(purchase.DateTime)
+            : (DateOnly?)null;
+
+        if (purchaseDate > DateOnly.FromDateTime(DateTime.Today))
+        {
+            IsApproved = false;
+            ConfirmationMessage = "The purchase date can't be in the future.";
+            return;
+        }
+
         var entries = Items.Select(item => item.ToContract()).ToList();
+
+        var expiredBeforePurchase = entries.FirstOrDefault(entry => entry.ExpirationDate < purchaseDate);
+        if (expiredBeforePurchase is not null)
+        {
+            IsApproved = false;
+            ConfirmationMessage =
+                $"The expiration date for {expiredBeforePurchase.IngredientName} is before the purchase date.";
+            return;
+        }
+
         var validationErrors = entries
             .SelectMany(ReceiptContractValidation.ValidateIngredient)
             .ToArray();
@@ -175,8 +201,7 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
                     ImportId: _importId,
                     ReceiptId: _receiptId,
                     Entries: entries,
-                    PurchaseDate:
-                        DateOnly.FromDateTime(DateTime.Today),
+                    PurchaseDate: purchaseDate,
                     Retailer: _retailer);
 
             var result =

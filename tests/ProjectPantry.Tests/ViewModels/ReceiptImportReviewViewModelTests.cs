@@ -250,6 +250,88 @@ public sealed class ReceiptImportReviewViewModelTests
         Assert.Null(importer.LastRequest!.Entries.Single().ExpirationDate);
     }
 
+    [Fact]
+    public async Task Purchase_date_defaults_to_today()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        Assert.Equal(DateTime.Today, viewModel.PurchaseDate!.Value.Date);
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(DateOnly.FromDateTime(DateTime.Today), importer.LastRequest!.PurchaseDate);
+    }
+
+    [Fact]
+    public async Task Changed_purchase_date_reaches_the_import()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        var lastWeek = DateTime.Today.AddDays(-7);
+
+        viewModel.PurchaseDate = new DateTimeOffset(lastWeek);
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(DateOnly.FromDateTime(lastWeek), importer.LastRequest!.PurchaseDate);
+    }
+
+    [Fact]
+    public async Task Clearing_the_purchase_date_imports_it_as_unknown()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        viewModel.PurchaseDate = null;
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.NotNull(importer.LastRequest);
+        Assert.Null(importer.LastRequest!.PurchaseDate);
+    }
+
+    [Fact]
+    public async Task Future_purchase_date_is_refused_with_a_message()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        viewModel.PurchaseDate = new DateTimeOffset(DateTime.Today.AddDays(1));
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Null(importer.LastRequest);
+        Assert.Contains("future", viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public async Task Expiration_date_before_the_purchase_date_is_refused_naming_the_item()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        viewModel.Items.Single().ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(-1));
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Null(importer.LastRequest);
+        Assert.Contains("Milk", viewModel.ConfirmationMessage);
+        Assert.Contains("before the purchase date", viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public void Opening_another_receipt_resets_the_purchase_date_to_today()
+    {
+        var viewModel = CreateViewModel(new FakeImporter());
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.PurchaseDate = new DateTimeOffset(DateTime.Today.AddDays(-7));
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        Assert.Equal(DateTime.Today, viewModel.PurchaseDate!.Value.Date);
+    }
+
     private static ReceiptIngredientEntry MilkEntry() => new(
         Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
         Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true);

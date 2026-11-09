@@ -20,6 +20,11 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap" />
 
+            <CalendarDatePicker
+                Header="Purchase date"
+                Date="{x:Bind ViewModel.PurchaseDate, Mode=TwoWay}"
+                PlaceholderText="Unknown" />
+
             <Border
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
