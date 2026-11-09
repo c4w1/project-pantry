@@ -146,12 +146,12 @@ docker build -t pantry-tests .
 
 ### Continuous integration
 
-Every push to `master` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub Actions:
+Every pull request to `master` and every push to `master` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub Actions:
 
 | Job | What it checks |
 |---|---|
 | **Tests (Linux)** | The full test suite on Ubuntu |
-| **Build app + tests (Windows)** | The WinUI 3 app compiles (catches XAML / `x:Bind` errors) and the tests pass on Windows |
+| **Build app + tests (Windows)** | The WinUI 3 app compiles for x64 and ARM64 (catches XAML / `x:Bind` errors) and the tests pass on Windows |
 | **Docker test image** | `docker build` still succeeds, so the Dockerfile and devcontainer keep working |
 
 Results show up as checks on the PR and on the **Actions** tab. A red check means don't merge yet.
