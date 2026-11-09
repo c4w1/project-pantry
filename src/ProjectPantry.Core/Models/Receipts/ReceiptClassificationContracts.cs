@@ -53,7 +53,9 @@ public enum IngredientMatchKind
     /// <summary>The name matches several different ingredients equally well.</summary>
     Ambiguous,
     /// <summary>Nothing in the dictionary matches.</summary>
-    None
+    None,
+    /// <summary>The user confirmed or corrected this printed line on an earlier import.</summary>
+    Learned
 }
 
 /// <summary>One purchased product to classify. ProductName is the ING-03 normalized name.</summary>

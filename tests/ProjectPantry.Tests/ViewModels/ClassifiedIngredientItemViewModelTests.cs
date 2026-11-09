@@ -17,6 +17,20 @@ public sealed class ClassifiedIngredientItemViewModelTests
         ReceiptIngredientStatus.NonFood, Quantity: 12m, Unit: MeasurementUnit.Count, ClassificationConfidence: 0.95m);
 
     [Fact]
+    public void A_learned_line_says_so_instead_of_showing_a_match_percentage()
+    {
+        var learned = new ClassifiedIngredientItemViewModel(Cheddar with
+        {
+            MatchKind = IngredientMatchKind.Learned,
+            ClassificationConfidence = 1m
+        });
+        var matched = new ClassifiedIngredientItemViewModel(Cheddar with { MatchKind = IngredientMatchKind.Phrase });
+
+        Assert.Equal(ClassifiedIngredientItemViewModel.LearnedText, learned.ConfidenceText);
+        Assert.Equal("85% match", matched.ConfidenceText.Replace(" %", "%"));
+    }
+
+    [Fact]
     public void UnitOptions_start_with_no_unit_then_list_every_unit_with_readable_labels()
     {
         var options = new ClassifiedIngredientItemViewModel(Cheddar).UnitOptions;

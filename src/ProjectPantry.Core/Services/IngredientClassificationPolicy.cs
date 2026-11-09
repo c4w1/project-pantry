@@ -42,7 +42,8 @@ public static class IngredientClassificationPolicy
             Unit: quantity?.Unit,
             ProductIdentifier: line.ProductIdentifier,
             OcrLineSequenceNumber: line.SequenceNumber > 0 ? line.SequenceNumber : null,
-            ClassificationConfidence: Math.Clamp(classification.Confidence, 0m, 1m));
+            ClassificationConfidence: Math.Clamp(classification.Confidence, 0m, 1m),
+            MatchKind: classification.MatchKind);
 
         if (classification.IsNonFood)
             return entry with { Status = ReceiptIngredientStatus.NonFood };

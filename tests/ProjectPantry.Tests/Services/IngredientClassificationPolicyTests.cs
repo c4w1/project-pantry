@@ -6,6 +6,22 @@ namespace ProjectPantry.Tests.Services;
 
 public sealed class IngredientClassificationPolicyTests
 {
+    [Fact]
+    public void CreateEntry_records_how_the_line_was_matched()
+    {
+        var line = new ReceiptLineItem(1, "GV WHL MLK", "GV WHL MLK");
+
+        var learned = IngredientClassificationPolicy.CreateEntry(Guid.NewGuid(), line, "Whole Milk",
+            new IngredientClassification(IngredientMatchKind.Learned, 1m, "Whole Milk"), null);
+        var phrase = IngredientClassificationPolicy.CreateEntry(Guid.NewGuid(), line, "Whole Milk",
+            new IngredientClassification(IngredientMatchKind.Phrase, 0.85m, "Milk"), null);
+
+        Assert.Equal(IngredientMatchKind.Learned, learned.MatchKind);
+        Assert.Equal(ReceiptIngredientStatus.Classified, learned.Status);
+        Assert.True(learned.IncludeInInventory);
+        Assert.Equal(IngredientMatchKind.Phrase, phrase.MatchKind);
+    }
+
     private static readonly ReceiptLineItem Line =
         new(4, "KRFT SHRD CHDR 002100061183 F 2.98 N", "KRFT SHRD CHDR", 2.98m, "002100061183");
 

@@ -27,4 +27,5 @@ public sealed record ReceiptIngredientEntry(
     int? OcrLineSequenceNumber = null,
     decimal? ClassificationConfidence = null,
     bool IncludeInInventory = false,
-    DateOnly? ExpirationDate = null);
+    DateOnly? ExpirationDate = null,
+    IngredientMatchKind? MatchKind = null);

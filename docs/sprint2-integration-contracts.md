@@ -75,7 +75,8 @@ This has no dependency on a live OCR engine. INT-01 is upstream of INT-02 and IN
 | `OcrLineSequenceNumber` | No | Positive source line number to trace the parsed item back to INT-01. |
 | `ClassificationConfidence` | No | Decimal 0..1; null when unavailable. |
 | `IncludeInInventory` | Yes (default false) | User/review decision to add stock. Allowed only for `Classified` or `UserCorrected` entries. |
-| `ExpirationDate` | No | `DateOnly`; null when unknown. Entered per line on the review page, since receipts don't print one. Copied to the new inventory row; not stored in purchase history. Added after Sprint 2 as the last optional field, so existing callers are unaffected. |
+| `ExpirationDate` | No | `DateOnly`; null when unknown. Entered per line on the review page, since receipts don't print one. Copied to the new inventory row; not stored in purchase history. Added after Sprint 2 as an optional field, so existing callers are unaffected. |
+| `MatchKind` | No | `IngredientMatchKind`: how the line got its ingredient. `Learned` means the user confirmed or corrected this printed line on an earlier import, and the review page shows that instead of a match percentage. Null on entries not built by the parser. Added as the last optional field, so existing callers are unaffected. |
 
 An entry is invalid when its required values, quantity/unit pair, status/name relationship, confidence range, or inventory selection rules fail. A user correction uses `Status = UserCorrected`, puts the chosen pantry name in `IngredientName`, and may keep the original model suggestion in `SuggestedIngredientName`. `Uncertain`, `Unresolved`, and `NonFood` lines remain representable and may be recorded in purchase history, but cannot add pantry stock unless the user resolves them into `UserCorrected` first. Multiple `EntryId`s may have the same `IngredientName`; do not aggregate away distinct purchased lines.
 

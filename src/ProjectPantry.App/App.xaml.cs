@@ -87,6 +87,7 @@ public partial class App : Application
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
         services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
+        services.AddSingleton<IAliasRepository, AliasRepository>();
         services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
         services.AddSingleton<IReceiptInventoryImporter, ReceiptInventoryImporter>();
 
