@@ -1,0 +1,127 @@
+<Page
+    x:Class="ProjectPantry.App.Views.RecipesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}">
+
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Recipes" Style="{StaticResource PantryPageTitleStyle}" />
+                <TextBlock Text="Get recipe ideas from what's in your pantry. Each request is billed to your API key."
+                           Style="{StaticResource PantryPageSubtitleStyle}" />
+                <!-- Inside the header so a closed bar adds no empty row to the page's Spacing. -->
+                <InfoBar Severity="Error"
+                         IsClosable="False"
+                         Title="Recipes couldn't be generated"
+                         IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                         Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                         Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}">
+                    <InfoBar.ActionButton>
+                        <Button Content="{x:Bind ViewModel.ErrorActionText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.RunErrorActionCommand}"
+                                Visibility="{x:Bind ViewModel.HasErrorAction, Mode=OneWay}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+            </StackPanel>
+
+            <!-- A star column with a maximum: the form fills a narrow page but stops at the form width. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="{StaticResource FormMaxWidth}" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Compact spin buttons leave room for the placeholder at narrow widths, and bottom
+                     alignment keeps the boxes level when one header wraps and its neighbour doesn't. -->
+                <Border Style="{StaticResource PantryCardStyle}">
+                    <Grid ColumnSpacing="{StaticResource CardSpacing}"
+                          RowSpacing="{StaticResource CardSpacing}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <NumberBox Grid.Row="0" Grid.Column="0"
+                                   Header="Servings"
+                                   AutomationProperties.Name="Servings"
+                                   PlaceholderText="Any"
+                                   Minimum="1"
+                                   SmallChange="1"
+                                   LargeChange="2"
+                                   SpinButtonPlacementMode="Compact"
+                                   VerticalAlignment="Bottom"
+                                   Value="{x:Bind ViewModel.ServingsInput, Mode=TwoWay}" />
+
+                        <NumberBox Grid.Row="0" Grid.Column="1"
+                                   Header="Max total time (minutes)"
+                                   AutomationProperties.Name="Max total time in minutes"
+                                   PlaceholderText="No limit"
+                                   Minimum="1"
+                                   SmallChange="5"
+                                   LargeChange="15"
+                                   SpinButtonPlacementMode="Compact"
+                                   VerticalAlignment="Bottom"
+                                   Value="{x:Bind ViewModel.MaxTotalTimeInput, Mode=TwoWay}" />
+
+                        <ComboBox Grid.Row="1" Grid.Column="0"
+                                  Header="Meal type"
+                                  AutomationProperties.Name="Meal type"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Bottom"
+                                  Style="{StaticResource PantryComboBoxStyle}"
+                                  ItemsSource="{Binding MealTypes}"
+                                  SelectedItem="{Binding SelectedMealType, Mode=TwoWay}" />
+
+                        <NumberBox Grid.Row="1" Grid.Column="1"
+                                   Header="Number of recipes"
+                                   AutomationProperties.Name="Number of recipes"
+                                   Minimum="1"
+                                   Maximum="10"
+                                   SmallChange="1"
+                                   LargeChange="2"
+                                   SpinButtonPlacementMode="Compact"
+                                   VerticalAlignment="Bottom"
+                                   Value="{x:Bind ViewModel.RecipeCountInput, Mode=TwoWay}" />
+
+                        <StackPanel Grid.Row="2" Grid.ColumnSpan="2"
+                                    Orientation="Horizontal"
+                                    Spacing="{StaticResource StackSpacingDefault}">
+                            <Button Content="Generate"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.GenerateCommand}" />
+                            <Button Content="Cancel"
+                                    Command="{x:Bind ViewModel.GenerateCancelCommand}" />
+                            <ProgressRing Width="20" Height="20"
+                                          AutomationProperties.Name="Generating recipes"
+                                          IsActive="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
+                                          Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}" />
+                            <TextBlock Text="Generating recipes..."
+                                       VerticalAlignment="Center"
+                                       Style="{StaticResource PantryBodySecondaryStyle}"
+                                       Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Border Style="{StaticResource PantryCardLargeStyle}"
+                    Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}">
+                    <TextBlock Text="No recipes yet" Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                    <TextBlock Text="Choose your options and select Generate to see what you could cook."
+                               Style="{StaticResource PantryEmptyStateBodyStyle}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
