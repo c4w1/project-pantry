@@ -1,8 +1,11 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
+using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.ViewModels;
 
@@ -265,6 +268,24 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task LoadAsync_WhenSettingsCannotBeRead_LogsAndShowsAFriendlyMessage()
+    {
+        var failure = new InvalidOperationException("SQLite Error 1: no such table: UserSettings");
+        var logger = new CapturingLogger<SettingsViewModel>();
+        var vm = new SettingsViewModel(
+            new ThrowingSettingsRepository(failure), new FakeApiKeyStorage(), new FakeAiConnectionService(), logger);
+
+        await vm.LoadAsync();
+
+        Assert.False(vm.IsBusy);
+        Assert.DoesNotContain("SQLite", vm.StatusMessage);
+        Assert.Contains("couldn't be loaded", vm.StatusMessage);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Same(failure, entry.Exception);
+    }
+
+    [Fact]
     public async Task TestConnectionAsync_ServiceThrows_ShowsFailure()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -306,7 +327,22 @@ public class SettingsViewModelTests
 
     private static SettingsViewModel CreateViewModel(
         TestDatabase test, FakeApiKeyStorage storage, FakeAiConnectionService connection)
-        => new(new UserSettingsRepository(test.Factory), storage, connection);
+        => new(new UserSettingsRepository(test.Factory), storage, connection, NullLogger<SettingsViewModel>.Instance);
+
+    private sealed class ThrowingSettingsRepository(Exception failure) : IUserSettingsRepository
+    {
+        public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+            => Task.FromException<string?>(failure);
+
+        public Task<IReadOnlyDictionary<string, string>> GetAllAsync(CancellationToken cancellationToken = default)
+            => Task.FromException<IReadOnlyDictionary<string, string>>(failure);
+
+        public Task SetAsync(string key, string value, CancellationToken cancellationToken = default)
+            => Task.FromException(failure);
+
+        public Task<bool> DeleteAsync(string key, CancellationToken cancellationToken = default)
+            => Task.FromException<bool>(failure);
+    }
 
     /// <summary>In-memory stand-in for Windows Credential Locker (App-side WindowsApiKeyStorageService).</summary>
     private sealed class FakeApiKeyStorage : IApiKeyStorageService

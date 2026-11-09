@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
@@ -15,15 +16,18 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IUserSettingsRepository _settingsRepository;
     private readonly IApiKeyStorageService _apiKeyStorageService;
     private readonly IAiConnectionService _aiConnectionService;
+    private readonly ILogger<SettingsViewModel> _logger;
 
     public SettingsViewModel(
         IUserSettingsRepository settingsRepository,
         IApiKeyStorageService apiKeyStorageService,
-        IAiConnectionService aiConnectionService)
+        IAiConnectionService aiConnectionService,
+        ILogger<SettingsViewModel> logger)
     {
         _settingsRepository = settingsRepository;
         _apiKeyStorageService = apiKeyStorageService;
         _aiConnectionService = aiConnectionService;
+        _logger = logger;
 
         Title = "Settings";
     }
@@ -67,13 +71,19 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage =
-                $"Failed to load settings: {ex.Message}";
+            ReportLoadFailure(ex);
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>Logs a failure loading this page and shows it. Also used by the page's async void handler.</summary>
+    public void ReportLoadFailure(Exception exception)
+    {
+        _logger.LogError(exception, "Could not load settings");
+        StatusMessage = "Your settings couldn't be loaded. Leave this page and come back to try again.";
     }
 
     public void LoadApiKeyForSelectedProvider()

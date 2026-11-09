@@ -22,20 +22,27 @@ public sealed partial class ReceiptUploadPage : Page
 
     private async void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new Windows.Storage.Pickers.FileOpenPicker
+        try
         {
-            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
-            ViewMode = Windows.Storage.Pickers.PickerViewMode.Thumbnail
-        };
-        foreach (var ext in ReceiptUploadViewModel.AllowedExtensions)
-            picker.FileTypeFilter.Add(ext);
+            var picker = new Windows.Storage.Pickers.FileOpenPicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+                ViewMode = Windows.Storage.Pickers.PickerViewMode.Thumbnail
+            };
+            foreach (var ext in ReceiptUploadViewModel.AllowedExtensions)
+                picker.FileTypeFilter.Add(ext);
 
-        // Unpackaged WinUI 3 requires the picker be tied to a window handle.
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            // Unpackaged WinUI 3 requires the picker be tied to a window handle.
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
-        var file = await picker.PickSingleFileAsync();
-        if (file is not null) Accept(file.Path);
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null) Accept(file.Path);
+        }
+        catch (Exception ex)
+        {
+            ReportFileFailure(ex);
+        }
     }
 
     private bool CanAcceptDrop(DragEventArgs e) => !ViewModel.SubmitCommand.IsRunning && e.DataView.Contains(StandardDataFormats.StorageItems);
@@ -65,13 +72,25 @@ public sealed partial class ReceiptUploadPage : Page
         DropZone.BorderBrush = _idleBrush;
         if (!CanAcceptDrop(e)) return;
 
-        var deferral = e.GetDeferral();                       // we await below, so hold the drop open
+        DragOperationDeferral? deferral = null;
         try
         {
+            deferral = e.GetDeferral();                       // we await below, so hold the drop open
             var items = await e.DataView.GetStorageItemsAsync();
             if (items.FirstOrDefault() is Windows.Storage.StorageFile file) Accept(file.Path);
         }
-        finally { deferral.Complete(); }
+        catch (Exception ex)
+        {
+            ReportFileFailure(ex);
+        }
+        finally { deferral?.Complete(); }
+    }
+
+    // These handlers are async void: an exception escaping one would end the app.
+    private void ReportFileFailure(Exception exception)
+    {
+        ViewModel.ReportFileFailure(exception);
+        Preview.Source = null;
     }
 
     private void Accept(string path)

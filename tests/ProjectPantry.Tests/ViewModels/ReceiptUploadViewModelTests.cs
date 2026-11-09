@@ -2,7 +2,9 @@
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Core.Services;
+using ProjectPantry.Tests.Fixtures;
 using Xunit;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ProjectPantry.Tests.ViewModels;
@@ -69,6 +71,24 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     }
 
     // ---------------------------------------------------------------- file selection
+
+    [Fact]
+    public void ReportFileFailure_LogsTheExceptionAndShowsAFriendlyError()
+    {
+        var logger = new CapturingLogger<ReceiptUploadViewModel>();
+        var vm = new ReceiptUploadViewModel(_ocr, _storage, _navigation, logger);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        var failure = new InvalidOperationException("raw picker text");
+
+        vm.ReportFileFailure(failure);
+
+        Assert.True(vm.HasError);
+        Assert.DoesNotContain("raw picker text", vm.ErrorMessage);
+        Assert.Null(vm.SelectedFilePath);
+        Assert.False(vm.SubmitCommand.CanExecute(null));
+        var entry = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
+        Assert.Same(failure, entry.Exception);
+    }
 
     [Fact]
     public void SetReceiptFile_ValidJpg_AcceptsAndEnablesSubmit()

@@ -143,6 +143,13 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>Logs a failure in the page's file picker or drop handling and shows it.</summary>
+    public void ReportFileFailure(Exception exception)
+    {
+        _logger.LogError(exception, "Could not open the chosen receipt file");
+        Reject("That file couldn't be opened. Please try again.");
+    }
+
     /// <summary>Removes the chosen receipt and any messages (the Remove button).</summary>
     public void Clear()
     {
