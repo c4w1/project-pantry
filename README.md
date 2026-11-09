@@ -184,7 +184,7 @@ Sprint 1 — application shell, local database, and pantry inventory.
 Landed:
 
 - WinUI 3 solution with the App / Core / Tests split
-- MVVM baseline (`ViewModelBase`, `MainViewModel`, `MainPage`)
+- MVVM baseline (`ViewModelBase`)
 - DI container in `App.xaml.cs` with documented lifetime conventions *(APP-04)*
 - SQLite + EF Core database with startup migration *(DB-02, DB-06)*
 - xUnit test project running in CI via Docker

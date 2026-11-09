@@ -130,9 +130,9 @@ Namespaces mirror the **project plus folder path**, including the `.Core` segmen
 | `src/ProjectPantry.Core/Services/DatabaseService.cs` | `ProjectPantry.Core.Services` |
 | `src/ProjectPantry.Core/Services/INavigationService.cs` | `ProjectPantry.Core.Services` |
 | `src/ProjectPantry.Core/Data/Entities/PantryItem.cs` | `ProjectPantry.Core.Data.Entities` |
-| `src/ProjectPantry.Core/ViewModels/MainViewModel.cs` | `ProjectPantry.Core.ViewModels` |
+| `src/ProjectPantry.Core/ViewModels/DashboardViewModel.cs` | `ProjectPantry.Core.ViewModels` |
 | `src/ProjectPantry.App/Services/NavigationService.cs` | `ProjectPantry.App.Services` |
-| `src/ProjectPantry.App/Views/MainPage.xaml.cs` | `ProjectPantry.App.Views` |
+| `src/ProjectPantry.App/Views/DashboardPage.xaml.cs` | `ProjectPantry.App.Views` |
 | `src/ProjectPantry.App/App.xaml.cs` | `ProjectPantry.App` |
 
 Do **not** drop the `.Core` segment. A file in `Core/Services/` is `ProjectPantry.Core.Services`, never `ProjectPantry.Services`.
@@ -188,7 +188,7 @@ public partial string Status { get; set; } = string.Empty;
 
 - Views bind with `x:Bind ViewModel.Property` (add `Mode=OneWay` for anything that changes after load)
 
-See `MainViewModel` / `MainPage` for the reference pattern.
+See `DashboardViewModel` / `DashboardPage` for the reference pattern.
 
 ### Dependency injection (APP-04)
 
@@ -358,7 +358,7 @@ The image build fails if any test fails.
 
 ### Editor note
 
-VS Code's C# language server does a design-time build that **skips the XAML markup compiler**, so it never sees the generated `App.g.i.cs` / `MainPage.g.i.cs` partials. It will report phantom missing-assembly and `InitializeComponent` errors in `ProjectPantry.App` even when `dotnet build` succeeds.
+VS Code's C# language server does a design-time build that **skips the XAML markup compiler**, so it never sees the generated `App.g.i.cs` / `DashboardPage.g.i.cs` partials. It will report phantom missing-assembly and `InitializeComponent` errors in `ProjectPantry.App` even when `dotnet build` succeeds.
 
 - `dotnet build` is authoritative; the Problems panel is advisory **for the App project only**
 - Set `"dotnet.defaultSolution": "ProjectPantry.sln"` in `.vscode/settings.json` to reduce it

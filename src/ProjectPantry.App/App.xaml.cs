@@ -113,7 +113,6 @@ public partial class App : Application
         services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
 
         // ---- ViewModels (transient) ----------------------------------------
-        services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
         services.AddTransient<EditIngredientViewModel>();
         services.AddTransient<EditInventoryItemViewModel>();
