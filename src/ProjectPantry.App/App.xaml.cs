@@ -94,7 +94,18 @@ public partial class App : Application
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
-        services.AddSingleton<IReceiptOcrProcessor, TesseractReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
+        // AI-11: reads on this PC unless "Read receipts with AI" is on. Tesseract is registered as itself
+        // because the AI processor falls back to it, and it is the IReceiptOcrProcessor everything else gets.
+        services.AddSingleton<TesseractReceiptOcrProcessor>();
+        services.AddSingleton<IAiReceiptReader>(sp => new AnthropicReceiptReader(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<AnthropicReceiptReader>>()));
+        services.AddSingleton<IReceiptOcrProcessor>(sp => new AiReceiptOcrProcessor(
+            sp.GetRequiredService<TesseractReceiptOcrProcessor>(),
+            sp.GetRequiredService<IAiReceiptReader>(),
+            sp.GetRequiredService<IReceiptImagePreparer>(),
+            sp.GetRequiredService<IUserSettingsRepository>(),
+            sp.GetRequiredService<IAiProviderConfigLoader>(),
+            sp.GetRequiredService<ILogger<AiReceiptOcrProcessor>>()));
         services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
         services.AddSingleton<IReceiptImagePreparer, WindowsReceiptImagePreparer>();
 

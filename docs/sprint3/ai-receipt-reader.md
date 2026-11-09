@@ -2,6 +2,35 @@
 
 An opt-in receipt reader that sends the photo to Claude Haiku 5.5 instead of using Tesseract. It is off by default, because OCR is MJ's lane, and Tesseract stays the fallback.
 
+## Turning it on
+
+Settings has a toggle, "Read receipts with AI (uses your API key)", saved in `UserSettings` as `Receipts.ReadWithAi` when the user presses Save Settings. Only the saved value `true` turns it on, so a missing or damaged value never sends a photo anywhere.
+
+The reader always uses the saved Anthropic key, through `IAiProviderConfigLoader`, whichever provider is selected for recipes. The key stays in Windows Credential Locker and is read for each scan.
+
+`AiReceiptOcrProcessor` is the registered `IReceiptOcrProcessor`. With the toggle off it passes the photo straight to Tesseract and nothing else happens.
+
+## When it falls back
+
+Everything below still gives the user a scan to review, read by Tesseract, with a warning bar saying why. The bar's text ends "This receipt was read on this PC instead."
+
+| What happened | The bar starts |
+| --- | --- |
+| No key saved | Add your Anthropic API key in Settings to read receipts with AI. |
+| The saved key has the wrong format | Your saved Anthropic API key doesn't look right. Update it in Settings. |
+| 401 or 403 | Anthropic rejected your API key. Check it in Settings. |
+| 429 | Anthropic is limiting requests right now. |
+| 5xx, no connection or a timeout | Couldn't reach Anthropic. |
+| Any other 4xx | Anthropic couldn't handle the request. |
+| `stop_reason: "refusal"` | Anthropic declined to read this image. |
+| `stop_reason: "max_tokens"`, a reply that isn't the expected JSON, or one with no lines | The AI reader sent back a reply that couldn't be read. |
+| Still too large, or a format the model doesn't take | This photo couldn't be sent to the AI reader. |
+| Anything unexpected | The AI reader ran into a problem. |
+
+Cancelling is not a failure, so it stops the scan without falling back. A photo the preparer can't decode, such as WebP on a PC without the optional extension, is sent as it is. The temporary copies are always deleted.
+
+The log gets the receipt ID, status codes, failure kinds, exception types and line counts. It never gets the image, the key, the reply or an exception's message, which can quote any of them.
+
 ## How a reading reaches the review pages
 
 The smallest contract change that keeps one pipeline: the reader's lines become ordinary INT-01 lines, each carrying what the reader understood it to be. The fields are in `docs/sprint2-integration-contracts.md`.

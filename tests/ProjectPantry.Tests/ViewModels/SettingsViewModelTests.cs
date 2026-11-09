@@ -34,6 +34,72 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task Reading_receipts_with_AI_is_off_until_it_is_turned_on()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.False(vm.ReadReceiptsWithAi);
+    }
+
+    [Fact]
+    public async Task The_receipt_toggle_is_kept_when_the_page_is_left_and_can_be_turned_off_again()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var settings = new UserSettingsRepository(test.Factory);
+        var first = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        first.ReadReceiptsWithAi = true;
+
+        await first.SaveAsync();
+
+        Assert.Equal("true", await settings.GetAsync(AiReceiptOcrProcessor.SettingKey));
+        var second = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await second.LoadAsync();
+        Assert.True(second.ReadReceiptsWithAi);
+
+        second.ReadReceiptsWithAi = false;
+        await second.SaveAsync();
+
+        Assert.Equal("false", await settings.GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Fact]
+    public async Task The_receipt_toggle_saves_even_with_no_key_entered()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ReadReceiptsWithAi = true;
+        vm.ApiKey = "   ";
+
+        await vm.SaveAsync();
+
+        Assert.Equal("true", await new UserSettingsRepository(test.Factory).GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Fact]
+    public async Task A_rejected_key_leaves_the_receipt_toggle_unsaved()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ReadReceiptsWithAi = true;
+        vm.ApiKey = "not-a-key";
+
+        await vm.SaveAsync();
+
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData("", false)]
+    [InlineData("yes", false)]
+    public void Only_the_saved_value_true_turns_it_on(string saved, bool turnedOn)
+        => Assert.Equal(turnedOn, AiReceiptOcrProcessor.IsTurnedOn(saved));
+
+    [Fact]
     public async Task SaveAsync_ThenLoadInNewViewModel_RestoresProviderAndItsKey()
     {
         // Mirrors leaving the Settings page and coming back: a fresh transient ViewModel.

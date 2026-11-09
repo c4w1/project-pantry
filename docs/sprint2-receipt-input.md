@@ -264,6 +264,8 @@ Before and after the OCR call the ViewModel checks:
 
 `ErrorCode`, `ErrorMessage`, exception text and file paths are never shown to the user. They are written to the log instead.
 
+A result's `ReviewNote` shows in a warning bar above the review, whatever the status. With "Read receipts with AI" on in Settings, the registered `IReceiptOcrProcessor` sends the photo to Claude Haiku 5.5 and falls back to Tesseract with a note: see `docs/sprint3/ai-receipt-reader.md`. Its lines show "Read by AI" and aren't highlighted, so a `PartiallySucceeded` result from it, whose prices don't add up, shows the note and the `Succeeded` text.
+
 ---
 
 ## Temporary OCR stub
@@ -325,7 +327,7 @@ dotnet test  tests\ProjectPantry.Tests
 - **No handoff yet.** After a successful scan the ViewModel only shows a status. The contracts don't say who receives the `ReceiptOcrResult` or who calls `IReceiptIngredientParser` and `IRetailerIdentifier`. Agree with the review-UI / INT-02 owners (for example `NavigateTo<ReceiptReviewViewModel>(result)`), then add the call at the `// Handoff` comment in `SubmitAsync`.
 - **No database record of stored receipts.** The purchase-history and import-ledger schema belongs to the Sprint 2 migration owner. Files are keyed by `ReceiptId`, so that table can reference them without changes here.
 - **No cleanup or retention policy for stored receipts.** Stored images are never deleted automatically, and picking a new file after a scan leaves the earlier copy on disk. `IReceiptStorageService.Delete` exists for whoever builds a "remove receipt" feature or a retention rule.
-- **Privacy.** Receipts can show names and partial card numbers, and the stored images are plain files in the user's profile, like the database.
+- **Privacy.** Receipts can show names and partial card numbers, and the stored images are plain files in the user's profile, like the database. With "Read receipts with AI" on, the photo is also sent to Anthropic.
 - **Logs are local only.** Log lines never contain receipt text, image bytes or paths, but exception messages written by the framework can include file paths. If a "send logs" feature is ever added, it needs its own privacy review. There is no in-app log viewer.
 - **Serilog choice.** APP-06 uses Serilog behind `Microsoft.Extensions.Logging`. The team should confirm it is acceptable; replacing it only means changing `LoggingConfiguration.cs`.
 - **Logging adoption is per lane.** Only `ReceiptUploadViewModel` and `App.xaml.cs` log so far. Other ViewModels and services should adopt `ILogger<T>` as they are touched.

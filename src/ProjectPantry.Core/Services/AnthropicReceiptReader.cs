@@ -11,6 +11,9 @@ namespace ProjectPantry.Core.Services;
 /// <summary>Reads a receipt photo with an AI model.</summary>
 public interface IAiReceiptReader
 {
+    /// <summary>The largest image this reader takes. Prepare the image to fit before calling.</summary>
+    VisionImageLimits Limits { get; }
+
     /// <summary>
     /// Sends the image and returns what the model read. Expected failures (HTTP errors, timeouts, no
     /// connection, an unusable reply) come back as a failed result; cancelling the token throws.
@@ -38,6 +41,8 @@ public sealed class AnthropicReceiptReader(HttpClient httpClient, ILogger<Anthro
         MaxVisualTokens: 4784,
         MaxFileBytes: 7_500_000,
         ContentTypes: ["image/jpeg", "image/png", "image/gif", "image/webp"]);
+
+    public VisionImageLimits Limits => ImageLimits;
 
     /// <summary>Well above a long receipt, because adaptive thinking spends these tokens before the reply starts.</summary>
     private const int MaxTokens = 16000;

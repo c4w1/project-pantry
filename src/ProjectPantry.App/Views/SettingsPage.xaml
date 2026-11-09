@@ -73,6 +73,17 @@
                 Opacity="0.7"
                 TextWrapping="Wrap" />
 
+            <ToggleSwitch
+                Header="Read receipts with AI (uses your API key)"
+                IsOn="{Binding ReadReceiptsWithAi, Mode=TwoWay}"
+                Margin="0,12,0,0" />
+
+            <TextBlock
+                Text="Sends each receipt photo to Anthropic to be read by Claude Haiku 5.5, billed to your Anthropic API key, whichever provider is chosen above. When this is off, photos stay on this PC and are read here. They're also read here if the AI reader can't be used."
+                FontSize="12"
+                Opacity="0.7"
+                TextWrapping="Wrap" />
+
             <StackPanel
                 Orientation="Horizontal"
                 Spacing="12"

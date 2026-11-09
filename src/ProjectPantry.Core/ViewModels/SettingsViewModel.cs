@@ -47,6 +47,10 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ApiKey { get; set; } = string.Empty;
 
+    /// <summary>Sends receipt photos to Anthropic instead of reading them on this PC. Off until turned on.</summary>
+    [ObservableProperty]
+    public partial bool ReadReceiptsWithAi { get; set; }
+
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
 
@@ -91,6 +95,9 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 SelectedAiProvider = savedProvider;
             }
+
+            ReadReceiptsWithAi = AiReceiptOcrProcessor.IsTurnedOn(
+                await _settingsRepository.GetAsync(AiReceiptOcrProcessor.SettingKey));
 
             // Even if the provider didn't change, its saved model has only just arrived.
             ShowModelsForSelectedProvider();
@@ -159,6 +166,10 @@ public partial class SettingsViewModel : ViewModelBase
 
                 _savedModels[SelectedAiProvider] = model.Id;
             }
+
+            await _settingsRepository.SetAsync(
+                AiReceiptOcrProcessor.SettingKey,
+                AiReceiptOcrProcessor.ToSavedValue(ReadReceiptsWithAi));
 
             if (string.IsNullOrWhiteSpace(ApiKey))
             {
