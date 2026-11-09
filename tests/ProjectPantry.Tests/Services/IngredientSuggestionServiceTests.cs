@@ -118,6 +118,7 @@ public sealed class IngredientSuggestionServiceTests
         public Task<IngredientEntity?> GetByIdAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IngredientEntity?> GetByNameAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IngredientEntity> AddAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IngredientEntity> AddWithFirstInventoryItemAsync(IngredientEntity ingredient, InventoryItemEntity firstItem, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task UpdateAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

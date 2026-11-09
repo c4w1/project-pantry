@@ -29,68 +29,78 @@
                     <TextBlock Text="Category" />
                     <TextBox Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Default unit for new pantry entries" />
-                    <ComboBox ItemsSource="{Binding AvailableUnits}"
-                              SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
-                </StackPanel>
-                <Button Content="Create Ingredient" Command="{Binding SaveCommand}" />
             </StackPanel>
 
-            <StackPanel Spacing="16"
+            <StackPanel Spacing="4"
                         Visibility="{Binding ShowExistingPantryEntryFields, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding ExistingIngredientMessage}"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="This entry represents one purchase or storage location."
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Quantity" />
-                    <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
-                               Minimum="0"
-                               SpinButtonPlacementMode="Inline"
-                               SmallChange="1"
-                               LargeChange="5" />
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Unit" />
-                    <ComboBox ItemsSource="{Binding AvailableUnits}"
-                              SelectedItem="{Binding Unit, Mode=TwoWay}" />
-                    <TextBlock Text="{Binding UnitChangeWarning}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Storage location" />
-                    <ComboBox ItemsSource="{Binding AvailableStorageLocations}"
-                              SelectedItem="{Binding StorageLocation, Mode=TwoWay}" />
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Store" />
-                    <TextBox Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <CheckBox Content="Has expiration date"
-                              IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
-                    <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
-                                IsEnabled="{Binding HasExpirationDate}" />
-                    <TextBlock Text="Tomorrow is a suggestion; check the package label."
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Spacing="8">
-                    <CheckBox Content="Has purchase date"
-                              IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
-                    <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
-                                IsEnabled="{Binding HasPurchaseDate}" />
-                </StackPanel>
-                <Button Content="Add Pantry Entry"
-                    Command="{Binding AddAnotherPantryEntryCommand}" />
+                <TextBlock Text="{Binding ExistingIngredientMessage}"
+                           Style="{StaticResource SubtitleTextBlockStyle}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="This entry represents one purchase or storage location."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
             </StackPanel>
+
+            <!-- Asked in both modes: a new ingredient gets its first pantry entry, saved with it. -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Quantity" />
+                <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
+                           Minimum="0"
+                           SpinButtonPlacementMode="Inline"
+                           SmallChange="1"
+                           LargeChange="5" />
+            </StackPanel>
+
+            <StackPanel Spacing="8"
+                        Visibility="{Binding ShowNewIngredientFields, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="Unit" />
+                <ComboBox ItemsSource="{Binding AvailableUnits}"
+                          SelectedItem="{Binding DefaultUnit, Mode=TwoWay}" />
+                <TextBlock Text="Future pantry entries for this ingredient start with this unit."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Spacing="8"
+                        Visibility="{Binding ShowExistingPantryEntryFields, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="Unit" />
+                <ComboBox ItemsSource="{Binding AvailableUnits}"
+                          SelectedItem="{Binding Unit, Mode=TwoWay}" />
+                <TextBlock Text="{Binding UnitChangeWarning}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Storage location" />
+                <ComboBox ItemsSource="{Binding AvailableStorageLocations}"
+                          SelectedItem="{Binding StorageLocation, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+                <TextBlock Text="Store" />
+                <TextBox Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+                <CheckBox Content="Has expiration date"
+                          IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
+                <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
+                            IsEnabled="{Binding HasExpirationDate}" />
+                <TextBlock Text="Tomorrow is a suggestion; check the package label."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+                <CheckBox Content="Has purchase date"
+                          IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
+                <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
+                            IsEnabled="{Binding HasPurchaseDate}" />
+            </StackPanel>
+
+            <Button Content="Create Ingredient"
+                    Command="{Binding SaveCommand}"
+                    Visibility="{Binding ShowNewIngredientFields, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <Button Content="Add Pantry Entry"
+                    Command="{Binding AddAnotherPantryEntryCommand}"
+                    Visibility="{Binding ShowExistingPantryEntryFields, Converter={StaticResource BoolToVisibilityConverter}}" />
 
             <TextBlock Text="{Binding ValidationMessage}"
                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"

@@ -16,6 +16,12 @@ public interface IIngredientRepository
     /// <summary>Inserts the ingredient and returns it with its new <c>Id</c>. Throws on a duplicate name.</summary>
     Task<IngredientEntity> AddAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Inserts a new ingredient and its first inventory row in one transaction, so a failure can't
+    /// leave an ingredient behind with no stock. Throws on a duplicate name or an invalid row.
+    /// </summary>
+    Task<IngredientEntity> AddWithFirstInventoryItemAsync(IngredientEntity ingredient, InventoryItemEntity firstItem, CancellationToken cancellationToken = default);
+
     /// <summary>Saves changes to an existing ingredient (matched by <c>Id</c>). Does not touch its inventory rows.</summary>
     Task UpdateAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default);
 

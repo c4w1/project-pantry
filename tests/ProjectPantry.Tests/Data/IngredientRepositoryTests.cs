@@ -28,6 +28,41 @@ public class IngredientRepositoryTests
     }
 
     [Fact]
+    public async Task AddWithFirstInventoryItemAsync_SavesBothRowsLinked_AndTrimsName()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var repo = new IngredientRepository(test.Factory);
+
+        var added = await repo.AddWithFirstInventoryItemAsync(
+            new IngredientEntity { Name = "  Milk ", DefaultUnit = MeasurementUnit.Milliliter },
+            new InventoryItemEntity { Quantity = 500, Unit = MeasurementUnit.Milliliter, StorageLocation = StorageLocation.Fridge });
+
+        Assert.True(added.Id > 0);
+        Assert.Equal("Milk", added.Name);
+
+        await using var db = test.Factory.CreateDbContext();
+        var row = await db.InventoryItems.AsNoTracking().SingleAsync();
+        Assert.Equal(added.Id, row.IngredientId);
+        Assert.Equal(500, row.Quantity);
+    }
+
+    [Fact]
+    public async Task AddWithFirstInventoryItemAsync_LeavesNothingBehind_WhenTheRowIsRejected()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var repo = new IngredientRepository(test.Factory);
+
+        // The Quantity >= 0 check constraint rejects the second insert of the transaction.
+        await Assert.ThrowsAsync<DbUpdateException>(() => repo.AddWithFirstInventoryItemAsync(
+            new IngredientEntity { Name = "Milk" },
+            new InventoryItemEntity { Quantity = -1, Unit = MeasurementUnit.Count }));
+
+        await using var db = test.Factory.CreateDbContext();
+        Assert.Empty(await db.Ingredients.AsNoTracking().ToListAsync());
+        Assert.Empty(await db.InventoryItems.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
     public async Task GetByNameAsync_IsCaseInsensitive()
     {
         using var test = await TestDatabase.CreateAsync();

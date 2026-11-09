@@ -32,6 +32,22 @@ public sealed class IngredientRepository(IDbContextFactory<PantryDbContext> cont
         return ingredient;
     }
 
+    public async Task<IngredientEntity> AddWithFirstInventoryItemAsync(
+        IngredientEntity ingredient,
+        InventoryItemEntity firstItem,
+        CancellationToken cancellationToken = default)
+    {
+        ingredient.Name = ingredient.Name.Trim();
+        firstItem.Ingredient = ingredient;
+
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.InventoryItems.Add(firstItem);
+
+        // One SaveChanges is one transaction: EF inserts both rows or neither.
+        await db.SaveChangesAsync(cancellationToken);
+        return ingredient;
+    }
+
     public async Task UpdateAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default)
     {
         await SaveRowOnlyAsync(ingredient, EntityState.Modified, cancellationToken);
