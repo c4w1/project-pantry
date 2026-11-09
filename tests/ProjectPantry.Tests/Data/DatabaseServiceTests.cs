@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Services;
@@ -44,6 +45,34 @@ public class DatabaseServiceTests
         await service.InitializeAsync();
 
         Assert.True(service.IsInitialized);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_ReleasesTheFile_WhenItFails()
+    {
+        // The startup dialog offers Retry, which is only useful if a damaged file can be replaced
+        // meanwhile. On Windows a connection left in SQLite's pool keeps the file locked.
+        var path = Path.Combine(Path.GetTempPath(), $"pantry-test-{Guid.NewGuid():N}.db");
+        await File.WriteAllTextAsync(path, string.Concat(Enumerable.Repeat("this is not a database ", 200)));
+        try
+        {
+            var service = new DatabaseService(new PantryDbContextFactory(path));
+
+            await Assert.ThrowsAnyAsync<Exception>(() => service.InitializeAsync());
+
+            Assert.False(service.IsInitialized);
+            File.Delete(path);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                using var connection = new SqliteConnection($"Data Source={path}");
+                SqliteConnection.ClearPool(connection);
+                File.Delete(path);
+            }
+        }
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Services;
@@ -81,6 +82,7 @@ public partial class App : Application
             _ => PantryDbContextFactory.CreateDefault());
 
         services.AddSingleton<IDatabaseService, DatabaseService>();
+        services.AddSingleton<DatabaseStartup>();
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
         services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
@@ -134,7 +136,7 @@ public partial class App : Application
             // NOTE for DB tickets: this constructs the whole graph at startup,
             // so DatabaseService's CONSTRUCTOR must stay cheap — no file I/O,
             // no connection opening, no migrations. All of that belongs in
-            // InitializeAsync(), which OnLaunched awaits below. The current
+            // InitializeAsync(), which OnLaunched runs below. The current
             // primary-constructor form (it only stores the factory) is fine.
             ValidateOnBuild = true,
             ValidateScopes = true
@@ -151,27 +153,63 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // DB-06: create %LOCALAPPDATA%\ProjectPantry\pantry.db on first run and
-        // apply pending migrations. Resolved from the container — the same
-        // singleton instance every ViewModel will later be injected with, not a
-        // throwaway built with `new`.
-        //
-        // Awaited before the window is created so no page can query a database
-        // whose migrations haven't run yet.
-        GetService<ILogger<App>>().LogInformation("Project Pantry starting");
+        var logger = GetService<ILogger<App>>();
         try
         {
-            await GetService<IDatabaseService>().InitializeAsync();
+            logger.LogInformation("Project Pantry starting");
+
+            // DB-06: create %LOCALAPPDATA%\ProjectPantry\pantry.db on first run and
+            // apply pending migrations. Resolved from the container — the same
+            // singleton instance every ViewModel will later be injected with, not a
+            // throwaway built with `new`.
+            var startup = GetService<DatabaseStartup>();
+            var databaseReady = await startup.TryInitializeAsync();
+
+            var window = new MainWindow();
+            _window = window;
+            MainWindow = window;
+            window.Activate();
+
+            if (!databaseReady && !await startup.RecoverAsync(() => AskAboutDatabaseFailureAsync(window)))
+            {
+                logger.LogInformation("Quitting because the database could not be opened");
+                Exit();
+                return;
+            }
+
+            // The shell comes last so no page can query a database whose migrations haven't run yet.
+            window.ShowShell();
         }
         catch (Exception ex)
         {
-            GetService<ILogger<App>>().LogCritical(ex, "Database initialization failed; continuing against an uninitialized database");
-            // TODO: surface a real error dialog
+            // async void: an exception escaping from here would end the process with no explanation.
+            logger.LogCritical(ex, "Startup failed");
+            Exit();
         }
+    }
 
-        _window = new MainWindow();
-        MainWindow = _window;
-        _window.Activate();
+    private static async Task<DatabaseFailureChoice> AskAboutDatabaseFailureAsync(MainWindow window)
+    {
+        await window.WhenContentLoadedAsync();
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = window.Content.XamlRoot,
+            Title = "Project Pantry couldn't open its database",
+            Content = new TextBlock
+            {
+                Text = DatabaseStartup.FailureMessage,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true   // so the log folder path can be copied
+            },
+            PrimaryButtonText = "Retry",
+            CloseButtonText = "Quit",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary
+            ? DatabaseFailureChoice.Retry
+            : DatabaseFailureChoice.Quit;
     }
 
     private void RegisterGlobalExceptionLogging()
