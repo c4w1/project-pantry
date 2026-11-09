@@ -119,6 +119,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Real Buttons, not Borders with Tapped handlers: keyboard
@@ -135,6 +136,17 @@
                     </Button>
 
                     <Button Grid.Column="1"
+                            Style="{StaticResource PantryCardButtonStyle}"
+                            Command="{x:Bind ViewModel.GoToRecipesCommand}">
+                        <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                            <TextBlock Text="Recipes"
+                                       Style="{StaticResource PantryCardHeadingStyle}" />
+                            <TextBlock Text="Get recipe ideas from what you have"
+                                       Style="{StaticResource PantryCaptionStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Column="2"
                             Style="{StaticResource PantryCardButtonStyle}"
                             Command="{x:Bind ViewModel.GoToSettingsCommand}">
                         <StackPanel Spacing="{StaticResource StackSpacingTight}">

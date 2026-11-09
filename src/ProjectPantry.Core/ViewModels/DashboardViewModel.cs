@@ -108,6 +108,9 @@ public partial class DashboardViewModel : ViewModelBase, INavigationAware
     [RelayCommand]
     private void GoToSettings() => _navigation.NavigateTo<SettingsViewModel>();
 
+    [RelayCommand]
+    private void GoToRecipes() => _navigation.NavigateTo<RecipeGenerationViewModel>();
+
     // ---- Refresh -----------------------------------------------------------
 
     /// <summary>

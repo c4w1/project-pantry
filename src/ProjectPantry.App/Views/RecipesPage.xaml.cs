@@ -11,6 +11,9 @@ public sealed partial class RecipesPage : Page
 
     public RecipesPage()
     {
+        // Cached so the results survive opening a recipe and coming back. They cost the user money and
+        // aren't saved anywhere else.
+        NavigationCacheMode = NavigationCacheMode.Required;
         ViewModel = App.GetService<RecipeGenerationViewModel>();
         DataContext = ViewModel;
         InitializeComponent();

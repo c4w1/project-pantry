@@ -7,9 +7,9 @@ This contract defines the boundary between the AI step (prompt, generation, and 
 | Step | Produces | Consumes |
 | --- | --- | --- |
 | Pantry snapshot (AI-05) | `IReadOnlyList<PantrySnapshotItem>` | Inventory rows through `IInventoryRepository` |
-| Recipe options UI | `RecipeGenerationOptions` | User input |
+| Recipe options UI (`RecipesPage`) | `RecipeGenerationOptions` | User input |
 | Recipe generation (AI-01: prompt, provider, parser) | `RecipeGenerationResult` | `RecipeGenerationRequest`, plus the provider and API key saved in Settings |
-| Recipe pages (teammate) | Display, saving, cooking mode | `RecipeDto` list from a successful result, or `Failure` + `Message` |
+| Recipe pages | Display (`RecipesPage`, `RecipeDetailPage`). Saving and cooking mode are still open for a teammate. | `RecipeDto` list from a successful result, or `Failure` + `Message` |
 
 Dependency flow: inventory → snapshot → request → `IRecipeGenerationService.GenerateAsync` → result → recipe pages. The service loads the provider and key itself, so callers never handle the API key. Nothing in these types points back to the UI or persistence.
 
@@ -123,7 +123,8 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 | Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; the key goes only in a header. |
 | Parser (AI-08) | `IRecipeResponseParser` / `RecipeResponseParser` | Strips code fences and surrounding prose, reads each recipe and ingredient on its own, repairs or drops bad items. |
 | Orchestration (AI-01) | `RecipeGenerationService` | Config → pantry check → prompt → provider → parser, with one retry on a malformed reply. |
-| Loading state (AI-09) | `RecipeGenerationViewModel` | `GenerateCommand` / `GenerateCancelCommand`, `IsGenerating` (also drives `IsBusy`), `Recipes`, `ErrorMessage`, `HasError`, `LastFailure`, and the option properties. |
+| Loading state (AI-09) | `RecipeGenerationViewModel` | `GenerateCommand` / `GenerateCancelCommand`, `IsGenerating` (also drives `IsBusy`), `Recipes` (`RecipeItemViewModel`s, each with its `RecipeDto` in `.Recipe`), `ErrorMessage`, `HasError`, `LastFailure`, `ErrorActionText` / `RunErrorActionCommand`, and the option properties. |
+| Pages | `RecipesPage`, `RecipeDetailPage`; `RecipeItemViewModel` (display text: times, counts, ingredient lines, numbered steps), `RecipeDetailViewModel` | Results live only in the cached page's ViewModel, so they survive navigation and are gone when the app closes. The detail page splits ingredients by `IsFromPantry` and doesn't compare amounts with inventory (see Team Decisions). |
 
 ### Models
 
