@@ -1,0 +1,96 @@
+<Page
+    x:Class="ProjectPantry.App.Views.RecipeDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <ScrollViewer>
+        <!-- A star column with a maximum, so the cards keep one width whatever the title's length. -->
+        <Grid Padding="{StaticResource PagePadding}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="{StaticResource FormMaxWidth}" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Spacing="{StaticResource SectionSpacing}">
+
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <Button Content="Back to recipes"
+                        Style="{StaticResource PantrySubtleButtonStyle}"
+                        Command="{x:Bind ViewModel.GoBackCommand}" />
+                <!-- AI titles can be long, so this one wraps where the page title style doesn't. -->
+                <TextBlock Text="{x:Bind ViewModel.Recipe.Title, Mode=OneWay}"
+                           Style="{StaticResource PantryPageTitleStyle}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind ViewModel.Recipe.Description, Mode=OneWay}"
+                           Style="{StaticResource PantryPageSubtitleStyle}"
+                           Visibility="{x:Bind ViewModel.Recipe.HasDescription, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind ViewModel.Recipe.DetailSummaryText, Mode=OneWay}"
+                           Style="{StaticResource PantryCaptionStyle}" />
+            </StackPanel>
+
+            <Border Style="{StaticResource PantryCardStyle}"
+                    Visibility="{x:Bind ViewModel.Recipe.HasPantryIngredients, Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                    <TextBlock Text="From your pantry" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Recipe.PantryIngredients, Mode=OneWay}"
+                                  AutomationProperties.Name="Ingredients from your pantry">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{x:Bind}" Style="{StaticResource PantryBodyStyle}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PantryCardStyle}"
+                    Visibility="{x:Bind ViewModel.Recipe.HasIngredientsToBuy, Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                    <TextBlock Text="You'd need to buy" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Recipe.IngredientsToBuy, Mode=OneWay}"
+                                  AutomationProperties.Name="Ingredients you'd need to buy">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{x:Bind}" Style="{StaticResource PantryBodyStyle}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PantryCardStyle}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                    <TextBlock Text="Steps" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Recipe.Steps, Mode=OneWay}"
+                                  AutomationProperties.Name="Steps">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="{StaticResource StackSpacingDefault}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RecipeStepItem">
+                                <Grid ColumnSpacing="{StaticResource SpaceS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Each step is its own Grid, so the minimum width lines the steps up. -->
+                                    <TextBlock Text="{x:Bind NumberText}"
+                                               MinWidth="{StaticResource SpaceXXL}"
+                                               Style="{StaticResource PantryCardHeadingStyle}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{x:Bind Text}"
+                                               Style="{StaticResource PantryBodyStyle}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

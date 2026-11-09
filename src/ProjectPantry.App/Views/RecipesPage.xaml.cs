@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using ProjectPantry.Core.ViewModels;
@@ -19,5 +20,11 @@ public sealed partial class RecipesPage : Page
     {
         base.OnNavigatedTo(e);
         ViewModel.OnNavigatedTo(e.Parameter);
+    }
+
+    private void RecipeCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RecipeItemViewModel recipe })
+            ViewModel.OpenRecipeCommand.Execute(recipe);
     }
 }

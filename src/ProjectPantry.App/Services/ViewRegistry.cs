@@ -19,5 +19,6 @@ public static class ViewRegistry
         navigation.Register<ReceiptImportReviewViewModel, ReceiptImportReviewPage>();
         navigation.Register<ReceiptImportConfirmationViewModel, ReceiptImportConfirmationPage>();
         navigation.Register<IngredientClassificationViewModel, IngredientClassificationPage>();   // UI-08
+        navigation.Register<RecipeDetailViewModel, RecipeDetailPage>();
     }
 }

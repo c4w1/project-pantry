@@ -160,6 +160,9 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
         }
     }
 
+    [RelayCommand]
+    private void OpenRecipe(RecipeItemViewModel recipe) => _navigation.NavigateTo<RecipeDetailViewModel>(recipe);
+
     /// <summary>Cancel with <c>GenerateCancelCommand</c>; a cancelled run leaves no error.</summary>
     [RelayCommand(IncludeCancelCommand = true)]
     public async Task GenerateAsync(CancellationToken cancellationToken)

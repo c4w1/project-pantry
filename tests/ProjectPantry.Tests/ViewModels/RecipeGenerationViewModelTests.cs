@@ -14,6 +14,11 @@ public sealed class RecipeGenerationViewModelTests
         [new RecipeIngredientDto("Eggs", 4m, "Count", true)],
         ["Cook the eggs."]);
 
+    private static readonly RecipeDto Soup = new(
+        "Soup", "", 4, 10, 30, MealType.Dinner,
+        [new RecipeIngredientDto("Stock", 1m, "Liter", false)],
+        ["Simmer the stock."]);
+
     private static readonly IReadOnlyList<PantrySnapshotItem> Pantry =
         [new PantrySnapshotItem("Eggs", 6m, MeasurementUnit.Count)];
 
@@ -196,6 +201,24 @@ public sealed class RecipeGenerationViewModelTests
 
         Assert.Equal("Offline.", vm.ErrorMessage);
         Assert.Equal(RecipeGenerationFailure.Network, vm.LastFailure);
+    }
+
+    [Fact]
+    public async Task Opening_a_recipe_passes_it_to_the_detail_page_and_keeps_the_results()
+    {
+        var navigation = new FakeNavigationService();
+        var vm = Create(new FakeGenerationService(RecipeGenerationResult.Succeeded([Omelette, Soup])), navigation: navigation);
+        await vm.GenerateCommand.ExecuteAsync(null);
+        var soup = vm.Recipes[1];
+
+        vm.OpenRecipeCommand.Execute(soup);
+        vm.OnNavigatedTo(null);
+
+        var call = Assert.Single(navigation.Calls);
+        Assert.Equal(typeof(RecipeDetailViewModel), call.ViewModelType);
+        Assert.Same(soup, call.Parameter);
+        Assert.Equal(2, vm.Recipes.Count);
+        Assert.Same(soup, vm.Recipes[1]);
     }
 
     [Fact]
