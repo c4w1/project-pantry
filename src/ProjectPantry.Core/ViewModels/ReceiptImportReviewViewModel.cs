@@ -292,6 +292,10 @@ public partial class ReceiptImportReviewItem : ObservableObject
         Quantity = entry.Quantity is decimal quantity ? (double)quantity : double.NaN;
         SelectedUnit = AllUnitOptions.Single(option => option.Unit == entry.Unit);
         IncludeInInventory = entry.IncludeInInventory;
+        // Local midnight, so time-zone conversion in the date picker can't shift the calendar day.
+        ExpirationDate = entry.ExpirationDate is DateOnly expiration
+            ? new DateTimeOffset(expiration.ToDateTime(TimeOnly.MinValue))
+            : null;
     }
 
     public Guid EntryId => _entry.EntryId;
@@ -328,6 +332,10 @@ public partial class ReceiptImportReviewItem : ObservableObject
     [ObservableProperty]
     public partial bool IncludeInInventory { get; set; }
 
+    /// <summary>Optional, and empty to start with: receipts don't print one.</summary>
+    [ObservableProperty]
+    public partial DateTimeOffset? ExpirationDate { get; set; }
+
     public ReceiptIngredientEntry ToContract()
     {
         var normalizedName = IngredientName.Trim();
@@ -348,7 +356,12 @@ public partial class ReceiptImportReviewItem : ObservableObject
             IngredientName = normalizedName.Length == 0 ? null : normalizedName,
             Quantity = quantity,
             Unit = unit,
-            IncludeInInventory = IncludeInInventory
+            IncludeInInventory = IncludeInInventory,
+            // Only pantry rows have an expiration date. Setting one doesn't correct the
+            // classification, so it deliberately doesn't count towards wasEdited.
+            ExpirationDate = IncludeInInventory && ExpirationDate is DateTimeOffset expiration
+                ? DateOnly.FromDateTime(expiration.DateTime)
+                : null
         };
     }
 }

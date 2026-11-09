@@ -195,6 +195,61 @@ public sealed class ReceiptImportReviewViewModelTests
         Assert.Equal(1, await db.PurchaseHistory.CountAsync());
     }
 
+    [Fact]
+    public async Task Expiration_date_set_on_a_review_item_reaches_the_import_without_marking_it_corrected()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        var expiry = DateTime.Today.AddDays(5);
+
+        viewModel.Items.Single().ExpirationDate = new DateTimeOffset(expiry);
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        var imported = Assert.Single(importer.LastRequest!.Entries);
+        Assert.Equal(DateOnly.FromDateTime(expiry), imported.ExpirationDate);
+        Assert.Equal(ReceiptIngredientStatus.Classified, imported.Status);
+    }
+
+    [Fact]
+    public async Task Review_item_with_no_expiration_date_imports_without_one()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        Assert.Null(viewModel.Items.Single().ExpirationDate);
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Null(importer.LastRequest!.Entries.Single().ExpirationDate);
+    }
+
+    [Fact]
+    public void Review_item_starts_from_the_expiration_date_on_its_entry()
+    {
+        var expiry = DateOnly.FromDateTime(DateTime.Today.AddDays(5));
+
+        var item = new ReceiptImportReviewItem(MilkEntry() with { ExpirationDate = expiry });
+
+        Assert.Equal(expiry, DateOnly.FromDateTime(item.ExpirationDate!.Value.DateTime));
+        Assert.Equal(expiry, item.ToContract().ExpirationDate);
+    }
+
+    [Fact]
+    public async Task Expiration_date_on_an_item_left_out_of_the_pantry_is_not_imported()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        var item = viewModel.Items.Single();
+
+        item.ExpirationDate = new DateTimeOffset(DateTime.Today.AddDays(-30));
+        item.IncludeInInventory = false;
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Null(importer.LastRequest!.Entries.Single().ExpirationDate);
+    }
+
     private static ReceiptIngredientEntry MilkEntry() => new(
         Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
         Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true);

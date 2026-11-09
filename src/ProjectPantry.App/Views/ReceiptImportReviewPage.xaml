@@ -31,20 +31,30 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ReceiptImportReviewItem">
 
+                            <!-- Two lines rather than one: the fixed columns left the two text columns
+                                 almost no width in a normal window. -->
                             <Grid
                                 Padding="0,10"
-                                ColumnSpacing="12">
+                                ColumnSpacing="12"
+                                RowSpacing="8">
 
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- A CheckBox's default MinWidth of 120 is for its label, and this one has none. -->
                                 <CheckBox
-                                    Grid.Column="0"
+                                    Grid.RowSpan="2"
+                                    MinWidth="0"
+                                    AutomationProperties.Name="Add to pantry"
                                     IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
                                     IsEnabled="{x:Bind CanIncludeInInventory}"
                                     VerticalAlignment="Center" />
@@ -60,38 +70,56 @@
                                         TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="2">
+                                <StackPanel Grid.Column="2" Grid.ColumnSpan="2">
                                     <TextBlock
                                         Text="Ingredient"
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                                     <TextBox
+                                        AutomationProperties.Name="Ingredient"
                                         Text="{x:Bind IngredientName, Mode=TwoWay}" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="3">
+                                <StackPanel Grid.Row="1" Grid.Column="1">
                                     <TextBlock
                                         Text="Quantity"
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                                     <NumberBox
+                                        AutomationProperties.Name="Quantity"
                                         Minimum="0"
                                         SmallChange="1"
                                         SpinButtonPlacementMode="Compact"
                                         Value="{x:Bind Quantity, Mode=TwoWay}" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="4">
+                                <StackPanel Grid.Row="1" Grid.Column="2">
                                     <TextBlock
                                         Text="Unit"
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                                     <ComboBox
+                                        AutomationProperties.Name="Unit"
+                                        HorizontalAlignment="Stretch"
                                         ItemsSource="{x:Bind UnitOptions}"
                                         SelectedItem="{x:Bind SelectedUnit, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Grid.Column="3">
+                                    <TextBlock
+                                        Text="Expires (optional)"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                                    <CalendarDatePicker
+                                        AutomationProperties.Name="Expires"
+                                        Date="{x:Bind ExpirationDate, Mode=TwoWay}"
+                                        IsEnabled="{x:Bind IncludeInInventory, Mode=OneWay}"
+                                        PlaceholderText="No date"
+                                        HorizontalAlignment="Stretch" />
                                 </StackPanel>
 
                             </Grid>

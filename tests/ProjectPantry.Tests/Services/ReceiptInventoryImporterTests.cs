@@ -74,6 +74,60 @@ public sealed class ReceiptInventoryImporterTests
     }
 
     [Fact]
+    public async Task ImportAsync_CarriesEachEntrysExpirationDateToItsInventoryRow()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+        var expiry = new DateOnly(2026, 10, 25);
+
+        var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: Guid.NewGuid(),
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
+                    Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true, ExpirationDate: expiry),
+                new ReceiptIngredientEntry(
+                    Guid.NewGuid(), "WHITE RICE", ReceiptIngredientStatus.Classified, "Rice",
+                    Quantity: 1m, Unit: MeasurementUnit.Pound, IncludeInInventory: true)
+            ],
+            PurchaseDate: new DateOnly(2026, 10, 18)));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, result.Status);
+
+        using var db = test.Factory.CreateDbContext();
+        var rows = await db.InventoryItems.Include(item => item.Ingredient).ToListAsync();
+        Assert.Equal(expiry, rows.Single(row => row.Ingredient!.Name == "Milk").ExpirationDate);
+        Assert.Null(rows.Single(row => row.Ingredient!.Name == "Rice").ExpirationDate);
+    }
+
+    [Fact]
+    public async Task ImportAsync_RejectsAnExpirationDateBeforeThePurchaseDateWithoutWriting()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var importer = new ReceiptInventoryImporter(test.Factory);
+
+        var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: Guid.NewGuid(),
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
+                    Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true,
+                    ExpirationDate: new DateOnly(2026, 10, 17))
+            ],
+            PurchaseDate: new DateOnly(2026, 10, 18)));
+
+        Assert.Equal(ReceiptInventoryImportStatus.ValidationFailed, result.Status);
+
+        using var db = test.Factory.CreateDbContext();
+        Assert.Equal(0, await db.InventoryItems.CountAsync());
+        Assert.Equal(0, await db.PurchaseHistory.CountAsync());
+    }
+
+    [Fact]
     public async Task ImportAsync_ReusesExistingIngredientCaseInsensitively()
     {
         using var test = await TestDatabase.CreateAsync();

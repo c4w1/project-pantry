@@ -226,6 +226,7 @@ public sealed class ReceiptInventoryImporter(
                         Quantity = quantity,
                         Unit = entry.Unit.Value,
                         PurchaseDate = request.PurchaseDate,
+                        ExpirationDate = entry.ExpirationDate,
                         Store = retailerName,
                         StorageLocation = StorageLocation.Pantry
                     };
