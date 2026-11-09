@@ -153,7 +153,7 @@ INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependen
 | `PurchaseHistoryRecords` | Result | One record per receipt line, retaining original description, optional normalized ingredient/product/quantity/unit/date/retailer, and classification status. |
 | `IngredientId`, `InventoryItemId` | No | Optional persistence links on a history record. Set when an existing/created ingredient or corresponding imported stock row is available; otherwise null. |
 | `OcrLineSequenceNumber` | No | Optional INT-01 line number used to preserve the product order from the receipt. Null for records without OCR line data. |
-| `Issues` | Result | Validation, persistence, or idempotency details; identify a line where relevant. |
+| `Issues` | Result | Validation, persistence, or idempotency details; identify a line where relevant. Validation and idempotency text is written for developers and quotes entry IDs, so the review page logs it. A `PersistenceError` message is safe to show; the exception itself goes to the log, never into an issue. |
 | `Status` | Result | `Imported`, `AlreadyImported`, `ValidationFailed`, `IdempotencyConflict`, or `Failed`. |
 
 Validation failure makes no database changes and returns `ValidationFailed` with issues. An unexpected storage failure returns `Failed`; it must roll back all writes. A request with null quantity/unit can still create purchase history, but cannot add current pantry stock. A line not selected for stock or unresolved/non-food similarly stays out of inventory. Missing retailer/date do not block history.

@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Tests.Data;
+using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.Services;
 
@@ -14,7 +17,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var entryId = Guid.NewGuid();
 
@@ -77,7 +80,7 @@ public sealed class ReceiptInventoryImporterTests
     public async Task ImportAsync_CarriesEachEntrysExpirationDateToItsInventoryRow()
     {
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
         var expiry = new DateOnly(2026, 10, 25);
 
         var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
@@ -106,7 +109,7 @@ public sealed class ReceiptInventoryImporterTests
     public async Task ImportAsync_RejectsAnExpirationDateBeforeThePurchaseDateWithoutWriting()
     {
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
             ImportId: Guid.NewGuid(),
@@ -128,6 +131,45 @@ public sealed class ReceiptInventoryImporterTests
     }
 
     [Fact]
+    public async Task ImportAsync_LogsAStorageFailureAndKeepsItsTextOutOfTheIssue()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        const string rawText = "simulated storage failure 7f3a";
+        using (var db = test.Factory.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                $"CREATE TRIGGER FailInventoryInsert BEFORE INSERT ON Inventory BEGIN SELECT RAISE(ABORT, '{rawText}'); END;");
+        }
+
+        var logger = new CapturingLogger<ReceiptInventoryImporter>();
+        var importer = new ReceiptInventoryImporter(test.Factory, logger);
+
+        var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: Guid.NewGuid(),
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
+                    Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true)
+            ]));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Failed, result.Status);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(ReceiptImportIssueCode.PersistenceError, issue.Code);
+        Assert.DoesNotContain(rawText, issue.Message);
+        Assert.DoesNotContain("SQLite", issue.Message);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains(rawText, entry.Exception!.ToString());
+
+        using var verify = test.Factory.CreateDbContext();
+        Assert.Equal(0, await verify.Ingredients.CountAsync());
+        Assert.Equal(0, await verify.PurchaseHistory.CountAsync());
+    }
+
+    [Fact]
     public async Task ImportAsync_ReusesExistingIngredientCaseInsensitively()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -144,7 +186,7 @@ public sealed class ReceiptInventoryImporterTests
             await db.SaveChangesAsync();
         }
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var request = new ReceiptInventoryImportRequest(
             ImportId: Guid.NewGuid(),
@@ -183,7 +225,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var firstRequest = new ReceiptInventoryImportRequest(
             ImportId: Guid.NewGuid(),
@@ -240,7 +282,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var importId = Guid.NewGuid();
         var receiptId = Guid.NewGuid();
@@ -292,7 +334,7 @@ public sealed class ReceiptInventoryImporterTests
         // Back from the confirmation page recreates the review ViewModel, so approving again
         // sends the same receipt under a brand-new ImportId.
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
         var receiptId = Guid.NewGuid();
 
         ReceiptInventoryImportRequest NewRequest(decimal quantity) => new(
@@ -328,7 +370,7 @@ public sealed class ReceiptInventoryImporterTests
     public async Task ImportAsync_SameImportIdWithDifferentDataStillConflictsEvenForAnImportedReceipt()
     {
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
         var importId = Guid.NewGuid();
         var receiptId = Guid.NewGuid();
 
@@ -349,7 +391,7 @@ public sealed class ReceiptInventoryImporterTests
     public async Task ImportAsync_DifferentReceiptsWithIdenticalItemsAreBothImported()
     {
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         ReceiptInventoryImportRequest NewRequest() => new(
             Guid.NewGuid(),
@@ -370,7 +412,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var request = new ReceiptInventoryImportRequest(
             ImportId: Guid.NewGuid(),
@@ -411,7 +453,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var request = new ReceiptInventoryImportRequest(
             ImportId: Guid.NewGuid(),
@@ -452,7 +494,7 @@ public sealed class ReceiptInventoryImporterTests
     {
         using var test = await TestDatabase.CreateAsync();
 
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
 
         var importId = Guid.NewGuid();
 

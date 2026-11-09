@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
+using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.ViewModels;
 
@@ -173,7 +175,7 @@ public sealed class ReceiptImportReviewViewModelTests
     public async Task Going_back_from_confirmation_and_reopening_the_review_does_not_import_twice()
     {
         using var test = await TestDatabase.CreateAsync();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
         var receipt = new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]);
 
         var firstVisit = CreateViewModel(importer);
@@ -332,6 +334,66 @@ public sealed class ReceiptImportReviewViewModelTests
         Assert.Equal(DateTime.Today, viewModel.PurchaseDate!.Value.Date);
     }
 
+    [Fact]
+    public async Task Import_that_throws_is_logged_and_shows_a_friendly_message()
+    {
+        var failure = new InvalidOperationException("SQLite Error 5: database is locked");
+        var logger = new CapturingLogger<ReceiptImportReviewViewModel>();
+        var viewModel = new ReceiptImportReviewViewModel(
+            new FakeImporter { ImportFailure = failure }, new FakeNavigationService(), logger);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsApproved);
+        Assert.Equal("The receipt import failed. Please try again.", viewModel.ConfirmationMessage);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Same(failure, entry.Exception);
+    }
+
+    [Theory]
+    [InlineData(ReceiptInventoryImportStatus.ValidationFailed, "some information is invalid")]
+    [InlineData(ReceiptInventoryImportStatus.IdempotencyConflict, "conflicts with an earlier import")]
+    public async Task Developer_facing_issue_text_is_logged_instead_of_shown(
+        ReceiptInventoryImportStatus status, string expectedMessage)
+    {
+        const string developerText = "Entry 22222222-2222-2222-2222-222222222222: ExpirationDate must not be before PurchaseDate.";
+        var logger = new CapturingLogger<ReceiptImportReviewViewModel>();
+        var viewModel = new ReceiptImportReviewViewModel(
+            new FakeImporter
+            {
+                NextStatus = status,
+                NextIssues = [new ReceiptImportIssue(ReceiptImportIssueCode.InvalidRequest, developerText)]
+            },
+            new FakeNavigationService(),
+            logger);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Contains(expectedMessage, viewModel.ConfirmationMessage);
+        Assert.DoesNotContain("22222222", viewModel.ConfirmationMessage);
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains(developerText));
+    }
+
+    [Fact]
+    public async Task Failed_status_shows_the_importers_safe_message()
+    {
+        var viewModel = CreateViewModel(new FakeImporter
+        {
+            NextStatus = ReceiptInventoryImportStatus.Failed,
+            NextIssues = [new ReceiptImportIssue(ReceiptImportIssueCode.PersistenceError, "Nothing was added to your pantry. Please try again.")]
+        });
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(
+            "The receipt import failed. Nothing was added to your pantry. Please try again.",
+            viewModel.ConfirmationMessage);
+    }
+
     private static ReceiptIngredientEntry MilkEntry() => new(
         Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
         Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true);
@@ -346,7 +408,9 @@ public sealed class ReceiptImportReviewViewModelTests
         public ReceiptInventoryImportRequest? LastRequest { get; private set; }
         public HashSet<Guid> ImportedReceipts { get; } = [];
         public Exception? LookupFailure { get; init; }
+        public Exception? ImportFailure { get; init; }
         public ReceiptInventoryImportStatus NextStatus { get; init; } = ReceiptInventoryImportStatus.Imported;
+        public IReadOnlyList<ReceiptImportIssue> NextIssues { get; init; } = [];
 
         public Task<bool> IsReceiptImportedAsync(Guid receiptId, CancellationToken cancellationToken = default)
             => LookupFailure is null
@@ -358,6 +422,9 @@ public sealed class ReceiptImportReviewViewModelTests
             CancellationToken cancellationToken = default)
         {
             LastRequest = request;
+            if (ImportFailure is not null)
+                return Task.FromException<ReceiptInventoryImportResult>(ImportFailure);
+
             var changes = request.Entries.Select(entry => new InventoryImportChange(
                 entry.EntryId,
                 entry.IngredientName,
@@ -366,7 +433,7 @@ public sealed class ReceiptImportReviewViewModelTests
                     : InventoryImportAction.PurchaseHistoryOnlyUnresolvedOrNonFood,
                 entry.Quantity,
                 entry.Unit)).ToArray();
-            return Task.FromResult(new ReceiptInventoryImportResult(NextStatus, changes, [], []));
+            return Task.FromResult(new ReceiptInventoryImportResult(NextStatus, changes, [], NextIssues));
         }
     }
 

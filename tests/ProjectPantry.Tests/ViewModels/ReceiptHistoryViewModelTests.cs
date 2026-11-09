@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
@@ -49,7 +50,7 @@ public sealed class ReceiptHistoryViewModelTests
     {
         using var test = await TestDatabase.CreateAsync();
         var receiptId = Guid.NewGuid();
-        var importer = new ReceiptInventoryImporter(test.Factory);
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
         var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
             Guid.NewGuid(),
             receiptId,

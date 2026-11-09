@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Models;
@@ -15,7 +16,8 @@ namespace ProjectPantry.Core.Services;
 /// is never imported a second time, whatever ImportId it arrives with.
 /// </summary>
 public sealed class ReceiptInventoryImporter(
-    IDbContextFactory<PantryDbContext> contextFactory)
+    IDbContextFactory<PantryDbContext> contextFactory,
+    ILogger<ReceiptInventoryImporter> logger)
     : IReceiptInventoryImporter
 {
     public async Task<bool> IsReceiptImportedAsync(
@@ -291,6 +293,13 @@ public sealed class ReceiptInventoryImporter(
             await transaction.RollbackAsync(
                 CancellationToken.None);
 
+            logger.LogError(
+                ex,
+                "Receipt {ReceiptId} import {ImportId} failed and was rolled back",
+                request.ReceiptId,
+                request.ImportId);
+
+            // Issues reach the review page, so the exception text stays in the log.
             return new ReceiptInventoryImportResult(
                 ReceiptInventoryImportStatus.Failed,
                 [],
@@ -298,7 +307,7 @@ public sealed class ReceiptInventoryImporter(
                 [
                     new ReceiptImportIssue(
                         ReceiptImportIssueCode.PersistenceError,
-                        $"Receipt import failed: {ex.Message}")
+                        "Nothing was added to your pantry. Please try again.")
                 ]);
         }
     }

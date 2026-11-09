@@ -242,10 +242,10 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             if (result.Status ==
                 ReceiptInventoryImportStatus.ValidationFailed)
             {
+                LogRefusedImport(result);
+
                 ConfirmationMessage =
-                    BuildIssueMessage(
-                        "The receipt could not be imported because some information is invalid.",
-                        result);
+                    "The receipt could not be imported because some information is invalid. Review the items and try again.";
 
                 return;
             }
@@ -253,10 +253,10 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             if (result.Status ==
                 ReceiptInventoryImportStatus.IdempotencyConflict)
             {
+                LogRefusedImport(result);
+
                 ConfirmationMessage =
-                    BuildIssueMessage(
-                        "This import conflicts with an earlier import.",
-                        result);
+                    "This import conflicts with an earlier import. Scan the receipt again to start a new import.";
 
                 return;
             }
@@ -266,8 +266,10 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
                     "The receipt import failed.",
                     result);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogError(ex, "Import of receipt {ReceiptId} failed", _receiptId);
+
             IsApproved = false;
             ConfirmationMessage = "The receipt import failed. Please try again.";
         }
@@ -275,6 +277,19 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Validation and conflict issues are written for developers and quote entry IDs, so they go
+    /// to the log. The checks above catch what a user can fix before the importer is called.
+    /// </summary>
+    private void LogRefusedImport(ReceiptInventoryImportResult result)
+    {
+        _logger.LogWarning(
+            "Import of receipt {ReceiptId} was refused with {Status}: {Issues}",
+            _receiptId,
+            result.Status,
+            string.Join(" ", result.Issues.Select(issue => issue.Message)));
     }
 
     private static string BuildIssueMessage(
