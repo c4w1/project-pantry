@@ -2,6 +2,7 @@
     x:Class="ProjectPantry.App.Views.RecipesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
     Background="{ThemeResource PantryPageBackgroundBrush}">
 
     <ScrollViewer>
@@ -122,6 +123,43 @@
                                Style="{StaticResource PantryEmptyStateBodyStyle}" />
                 </StackPanel>
             </Border>
+
+            <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                        Visibility="{x:Bind ViewModel.HasRecipes, Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                    <TextBlock Text="Your recipes" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <TextBlock Text="These aren't saved. Generating again replaces them."
+                               Style="{StaticResource PantryCaptionStyle}" />
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Recipes}"
+                              AutomationProperties.Name="Generated recipes">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="{StaticResource StackSpacingDefault}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RecipeItemViewModel">
+                            <!-- A real Button, so each card is keyboard focusable and announces as a button. -->
+                            <Button Style="{StaticResource PantryCardButtonStyle}"
+                                    AutomationProperties.Name="{x:Bind Title}">
+                                <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                                    <TextBlock Text="{x:Bind Title}"
+                                               Style="{StaticResource PantryCardHeadingStyle}" />
+                                    <TextBlock Text="{x:Bind Description}"
+                                               Style="{StaticResource PantryBodySecondaryStyle}"
+                                               Visibility="{x:Bind HasDescription}" />
+                                    <TextBlock Text="{x:Bind SummaryText}"
+                                               Style="{StaticResource PantryCaptionStyle}" />
+                                    <TextBlock Text="{x:Bind IngredientCountsText}"
+                                               Style="{StaticResource PantryCaptionStyle}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>
