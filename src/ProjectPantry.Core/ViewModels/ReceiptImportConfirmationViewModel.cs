@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
@@ -6,12 +7,16 @@ public sealed record ReceiptImportConfirmation(
     int InventoryItemsAdded,
     int HistoryOnlyItems);
 
-public sealed class ReceiptImportConfirmationViewModel
+public partial class ReceiptImportConfirmationViewModel
     : ViewModelBase, INavigationAware
 {
-    public int InventoryItemsAdded { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryMessage))]
+    public partial int InventoryItemsAdded { get; set; }
 
-    public int HistoryOnlyItems { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HistoryMessage))]
+    public partial int HistoryOnlyItems { get; set; }
 
     public string SummaryMessage =>
         $"{InventoryItemsAdded} item{(InventoryItemsAdded == 1 ? "" : "s")} added to your pantry.";
@@ -35,7 +40,10 @@ public sealed class ReceiptImportConfirmationViewModel
             return;
         }
 
-        InventoryItemsAdded = confirmation.InventoryItemsAdded;
-        HistoryOnlyItems = confirmation.HistoryOnlyItems;
+        InventoryItemsAdded =
+            confirmation.InventoryItemsAdded;
+
+        HistoryOnlyItems =
+            confirmation.HistoryOnlyItems;
     }
 }
