@@ -9,7 +9,7 @@ tickets will inherit from your PR.
 
 ## How to contribute
 
-1. Create a feature branch from `main` (or fork the repository).
+1. Create a feature branch from `master` (or fork the repository).
 2. Make small, focused changes that relate to one topic or issue.
 3. Keep commits clear and descriptive.
 4. Open a pull request when your work is ready for review.
