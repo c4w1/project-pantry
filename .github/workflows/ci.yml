@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [master]
+  # Every PR, whatever its base branch, so stacked PRs are checked too.
   pull_request:
-    branches: [master]
   workflow_dispatch:
 
 # A newer push to the same branch/PR cancels the run still in progress.

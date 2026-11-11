@@ -146,7 +146,7 @@ docker build -t pantry-tests .
 
 ### Continuous integration
 
-Every pull request to `master` and every push to `master` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub Actions:
+Every pull request, whatever branch it targets, and every push to `master` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub Actions:
 
 | Job | What it checks |
 |---|---|
