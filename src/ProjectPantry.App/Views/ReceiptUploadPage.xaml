@@ -3,35 +3,47 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:viewModels="using:ProjectPantry.Core.ViewModels"
       x:Name="RootPage"
-      AllowDrop="True" Background="Transparent"
+      AllowDrop="True" Background="{ThemeResource PantryPageBackgroundBrush}"
       DragEnter="Page_DragEnter" DragOver="Page_DragOver"
       DragLeave="Page_DragLeave" Drop="Page_Drop">
   <ScrollViewer>
-    <StackPanel Spacing="20" Padding="32" MaxWidth="720" HorizontalAlignment="Left">
+    <StackPanel Spacing="{StaticResource SectionSpacing}"
+                Padding="{StaticResource PagePadding}"
+                MaxWidth="720"
+                HorizontalAlignment="Left">
 
-      <StackPanel Spacing="4">
-        <TextBlock Text="Upload a grocery receipt" Style="{StaticResource TitleTextBlockStyle}"/>
+      <StackPanel Spacing="{StaticResource StackSpacingTight}">
+        <TextBlock Text="Upload a grocery receipt" Style="{StaticResource PantryPageTitleStyle}"/>
         <TextBlock Text="We'll read the items and let you review them before anything is added to your pantry."
-                   TextWrapping="Wrap" Opacity="0.7"/>
+                   Style="{StaticResource PantryPageSubtitleStyle}"/>
       </StackPanel>
 
-      <StackPanel Spacing="4">
-        <TextBlock Text="1. Take a clear, well-lit photo or screenshot of your receipt."/>
-        <TextBlock Text="2. Drag it into the box below, or click Browse."/>
-        <TextBlock Text="3. Check the preview, then press Scan receipt."/>
-        <TextBlock Text="Supported: JPG, PNG, WebP, up to 5 MB." Opacity="0.7"/>
+      <StackPanel Spacing="{StaticResource StackSpacingTight}">
+        <TextBlock Text="1. Take a clear, well-lit photo or screenshot of your receipt."
+                   Style="{StaticResource PantryBodyStyle}"/>
+        <TextBlock Text="2. Drag it into the box below, or click Browse."
+                   Style="{StaticResource PantryBodyStyle}"/>
+        <TextBlock Text="3. Check the preview, then press Scan receipt."
+                   Style="{StaticResource PantryBodyStyle}"/>
+        <TextBlock Text="Supported: JPG, PNG, WebP, up to 5 MB."
+                   Style="{StaticResource PantryCaptionStyle}"/>
       </StackPanel>
 
-      <Border x:Name="DropZone" MinHeight="240" Padding="16"
-              BorderThickness="2" CornerRadius="8"
-              BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+      <Border x:Name="DropZone" MinHeight="240" Padding="{StaticResource CardPadding}"
+              BorderThickness="2" CornerRadius="{StaticResource CardCornerRadius}"
+              Background="{ThemeResource PantryCardBackgroundBrush}"
+              BorderBrush="{ThemeResource PantryCardBorderBrush}"
               AutomationProperties.Name="Receipt drop zone">
         <Grid>
-          <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+          <StackPanel Spacing="{StaticResource StackSpacingTight}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
                       Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
-            <FontIcon Glyph="&#xE898;" FontSize="40" HorizontalAlignment="Center"/>
-            <TextBlock Text="Drop a receipt image here" HorizontalAlignment="Center"/>
-            <Button Content="Browse…" Click="Browse_Click" HorizontalAlignment="Center"/>
+            <FontIcon Glyph="&#xE898;" FontSize="40" Foreground="{ThemeResource PantryAccentBrush}"
+                      HorizontalAlignment="Center"/>
+            <TextBlock Text="Drop a receipt image here" Style="{StaticResource PantryBodyStyle}"
+                       HorizontalAlignment="Center"/>
+            <Button Content="Browse…" Style="{StaticResource PantryButtonStyle}"
+                    Click="Browse_Click" HorizontalAlignment="Center"/>
           </StackPanel>
 
           <Image x:Name="Preview" Stretch="Uniform" MaxHeight="360"
@@ -40,23 +52,28 @@
         </Grid>
       </Border>
 
-      <StackPanel Orientation="Horizontal" Spacing="12"
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}"
                   Visibility="{x:Bind ViewModel.HasFile, Mode=OneWay}">
-        <TextBlock Text="{x:Bind ViewModel.FileName, Mode=OneWay}" VerticalAlignment="Center"/>
-        <TextBlock Text="{x:Bind ViewModel.FileSizeText, Mode=OneWay}" Opacity="0.7" VerticalAlignment="Center"/>
-        <Button Content="Replace" Click="Browse_Click"/>
-        <Button Content="Remove" Click="Remove_Click"/>
+        <TextBlock Text="{x:Bind ViewModel.FileName, Mode=OneWay}"
+                   Style="{StaticResource PantryBodyStyle}" VerticalAlignment="Center"/>
+        <TextBlock Text="{x:Bind ViewModel.FileSizeText, Mode=OneWay}"
+                   Style="{StaticResource PantryCaptionStyle}" VerticalAlignment="Center"/>
+        <Button Content="Replace" Style="{StaticResource PantryButtonStyle}" Click="Browse_Click"/>
+        <Button Content="Remove" Style="{StaticResource PantryButtonStyle}" Click="Remove_Click"/>
       </StackPanel>
 
       <InfoBar Severity="Error" IsClosable="False"
                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"/>
 
-      <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.HasOcrResult, Mode=OneWay}">
-        <StackPanel Spacing="4">
-          <TextBlock Text="Review extracted text" Style="{StaticResource SubtitleTextBlockStyle}"/>
-          <TextBlock Text="Correct anything that looks wrong before the items are classified." TextWrapping="Wrap" Opacity="0.7"/>
-          <TextBlock Text="{x:Bind ViewModel.OverallConfidenceText, Mode=OneWay}" Opacity="0.7"/>
+      <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                  Visibility="{x:Bind ViewModel.HasOcrResult, Mode=OneWay}">
+        <StackPanel Spacing="{StaticResource StackSpacingTight}">
+          <TextBlock Text="Review extracted text" Style="{StaticResource PantrySectionHeadingStyle}"/>
+          <TextBlock Text="Correct anything that looks wrong before the items are classified."
+                     Style="{StaticResource PantryBodySecondaryStyle}"/>
+          <TextBlock Text="{x:Bind ViewModel.OverallConfidenceText, Mode=OneWay}"
+                     Style="{StaticResource PantryCaptionStyle}"/>
         </StackPanel>
         <InfoBar Severity="Warning" IsClosable="False" IsOpen="{x:Bind ViewModel.HasLowConfidence, Mode=OneWay}"
                  Title="Some lines may need a check"
@@ -65,31 +82,39 @@
                   AutomationProperties.Name="Editable extracted receipt text">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="viewModels:ReceiptOcrLineViewModel">
-              <Grid ColumnSpacing="12" Padding="0,6">
+              <Grid ColumnSpacing="{StaticResource StackSpacingDefault}" Padding="0,6">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBox Grid.Column="0" Header="Extracted line" Text="{x:Bind Text, Mode=TwoWay}" AutomationProperties.Name="Editable extracted line"/>
-                <TextBlock Grid.Column="1" Text="{x:Bind ConfidenceText}" VerticalAlignment="Bottom" Margin="0,0,0,8" Opacity="0.7"/>
-                <Button Grid.Column="2" Content="Remove" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                <TextBox Grid.Column="0" Header="Extracted line"
+                         Style="{StaticResource PantryTextBoxStyle}"
+                         Text="{x:Bind Text, Mode=TwoWay}" AutomationProperties.Name="Editable extracted line"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind ConfidenceText}"
+                           Style="{StaticResource PantryCaptionStyle}"
+                           VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                <Button Grid.Column="2" Content="Remove" Style="{StaticResource PantryButtonStyle}"
+                        VerticalAlignment="Bottom" Margin="0,0,0,4"
                         Command="{Binding ViewModel.RemoveReviewedLineCommand, ElementName=RootPage}" CommandParameter="{Binding}"/>
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
-        <StackPanel Orientation="Horizontal" Spacing="12">
-          <Button Content="Add line" Command="{x:Bind ViewModel.AddReviewedLineCommand}"/>
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+          <Button Content="Add line" Style="{StaticResource PantryButtonStyle}"
+                  Command="{x:Bind ViewModel.AddReviewedLineCommand}"/>
           <Button Content="Classify ingredients" Style="{StaticResource AccentButtonStyle}"
                   Command="{x:Bind ViewModel.ClassifyIngredientsCommand}"/>
         </StackPanel>
       </StackPanel>
 
-      <StackPanel Orientation="Horizontal" Spacing="12">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
         <Button Content="Scan receipt" Style="{StaticResource AccentButtonStyle}"
                 Command="{x:Bind ViewModel.SubmitCommand}"/>
-        <Button Content="Cancel" Command="{x:Bind ViewModel.SubmitCancelCommand}"
+        <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
+                Command="{x:Bind ViewModel.SubmitCancelCommand}"
                 Visibility="{x:Bind ViewModel.SubmitCommand.IsRunning, Mode=OneWay}"/>
         <ProgressRing Width="20" Height="20"
                       IsActive="{x:Bind ViewModel.SubmitCommand.IsRunning, Mode=OneWay}"/>
-        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" VerticalAlignment="Center"/>
+        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}"
+                   Style="{StaticResource PantryBodySecondaryStyle}" VerticalAlignment="Center"/>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
