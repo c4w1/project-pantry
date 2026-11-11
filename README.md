@@ -96,7 +96,7 @@ Namespaces mirror project + folder path, including the `.Core` segment — a fil
 - **Pages resolve their own ViewModel** via `App.GetService<T>()`, *before* `InitializeComponent()` — WinUI builds pages with a parameterless constructor during `Frame.Navigate`, so constructor injection isn't available to them. This is the one sanctioned exception to the DI rules.
 - **The database initializes itself on first run** at `%LOCALAPPDATA%\ProjectPantry\pantry.db`, applying EF Core migrations.
 
-Full conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Full conventions are in [CONTRIBUTING.MD](CONTRIBUTING.MD).
 
 ---
 
@@ -206,7 +206,7 @@ In progress:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, the review workflow, folder and namespace rules, the MVVM / DI / navigation conventions, and how to diagnose WinUI's less helpful build and startup errors. Every change needs review from at least one other contributor before merge.
+See [CONTRIBUTING.MD](CONTRIBUTING.MD) for branch naming, the review workflow, folder and namespace rules, the MVVM / DI / navigation conventions, and how to diagnose WinUI's less helpful build and startup errors. Every change needs review from at least one other contributor before merge.
 
 ## License
 
