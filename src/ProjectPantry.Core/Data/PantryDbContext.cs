@@ -171,36 +171,56 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        StampTimestamps();
+        var stamped = StampTimestamps();
 
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch
+        {
+            RestoreTimestamps(stamped);
+            throw;
+        }
     }
 
-    public override Task<int> SaveChangesAsync(
+    public override async Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        StampTimestamps();
+        var stamped = StampTimestamps();
 
-        return base.SaveChangesAsync(
-            acceptAllChangesOnSuccess,
-            cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(
+                acceptAllChangesOnSuccess,
+                cancellationToken);
+        }
+        catch
+        {
+            RestoreTimestamps(stamped);
+            throw;
+        }
     }
 
-    private void StampTimestamps()
+    /// <summary>Sets the audit timestamps and returns what each entity held before, in case the save fails.</summary>
+    private List<(ITimestamped Entity, DateTime CreatedAt, DateTime UpdatedAt)> StampTimestamps()
     {
         var now = DateTime.UtcNow;
+        var previous = new List<(ITimestamped, DateTime, DateTime)>();
 
         foreach (var entry in ChangeTracker.Entries<ITimestamped>())
         {
             switch (entry.State)
             {
                 case EntityState.Added:
+                    previous.Add((entry.Entity, entry.Entity.CreatedAt, entry.Entity.UpdatedAt));
                     entry.Entity.CreatedAt = now;
                     entry.Entity.UpdatedAt = now;
                     break;
 
                 case EntityState.Modified:
+                    previous.Add((entry.Entity, entry.Entity.CreatedAt, entry.Entity.UpdatedAt));
                     entry.Entity.UpdatedAt = now;
 
                     entry.Property(nameof(ITimestamped.CreatedAt))
@@ -208,6 +228,22 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
                     break;
             }
+        }
+
+        return previous;
+    }
+
+    /// <summary>
+    /// Puts the timestamps back after a failed save. UpdatedAt is the concurrency token, and
+    /// repositories save the caller's own object: if it kept a timestamp that never reached the
+    /// database, the caller's next attempt would be rejected as a conflict.
+    /// </summary>
+    private static void RestoreTimestamps(List<(ITimestamped Entity, DateTime CreatedAt, DateTime UpdatedAt)> stamped)
+    {
+        foreach (var (entity, createdAt, updatedAt) in stamped)
+        {
+            entity.CreatedAt = createdAt;
+            entity.UpdatedAt = updatedAt;
         }
     }
 }

@@ -158,6 +158,55 @@ public class InventoryRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_CanBeRetried_AfterASaveThatFailed()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var added = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        var item = (await inventory.GetByIdAsync(added.Id))!;
+        var loadedAt = item.UpdatedAt;
+
+        await Task.Delay(20);
+        item.Quantity = -1;   // breaks the non-negative check constraint, so the save fails
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.UpdateAsync(item));
+
+        // Nothing changed in the database, so the corrected retry must not be reported as a conflict.
+        item.Quantity = 5;
+        await inventory.UpdateAsync(item);
+
+        Assert.Equal(5, (await inventory.GetByIdAsync(added.Id))!.Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LeavesTheCallersTimestampAlone_WhenTheSaveFails()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var added = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        var item = (await inventory.GetByIdAsync(added.Id))!;
+        var loadedAt = item.UpdatedAt;
+
+        await Task.Delay(20);
+        item.Quantity = -1;
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.UpdateAsync(item));
+
+        Assert.Equal(loadedAt, item.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task AddAsync_LeavesTheTimestampsUnset_WhenTheSaveFails()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var item = new InventoryItemEntity { IngredientId = milk.Id, Quantity = -1 };
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.AddAsync(item));
+
+        Assert.Equal(default, item.CreatedAt);
+        Assert.Equal(default, item.UpdatedAt);
+    }
+
+    [Fact]
     public async Task DeleteAsync_RemovesRow_ButKeepsIngredient()
     {
         using var test = await TestDatabase.CreateAsync();
