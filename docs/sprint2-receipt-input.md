@@ -95,7 +95,7 @@ Follows the repo split: anything needing `Microsoft.UI.*` is in App, everything 
 1. **Select** (Browse or drop). `SetReceiptFile` validates the file, assigns a new `ReceiptId`, and the page shows the preview.
 2. **Confirm.** The user checks the preview and can Replace or Remove. Nothing is saved or processed yet.
 3. **Scan receipt.** The ViewModel prepares the image (see "Large photos and HEIC"), saves the result into local storage (REC-05), opens the **stored copy**, validates it against the INT-01 contract, and calls OCR. The outcome is logged.
-4. **Result.** The status or error is shown. The stored copy is kept either way.
+4. **Result.** The status or error is shown. The stored copy is kept only when the scan produced something to review.
 
 ### ViewModel behavior
 
@@ -146,7 +146,8 @@ Receipts are saved to:
 - **Saving the same ID again replaces the copy**, so retries are safe.
 - **The folder is created on the first save.** The service constructor does no I/O, as the DI rules require (`ValidateOnBuild` constructs the graph at startup).
 - **The original file is never modified or moved.**
-- **Kept after failures.** The stored copy stays when OCR fails or is cancelled, since those are the receipts most likely to be reprocessed.
+- **Deleted when the scan comes to nothing.** The stored copy is deleted when OCR fails, the scan is cancelled, or the user removes or replaces the receipt before sending it to classification. There is no retention rule beyond that.
+- **Kept once it goes to classification.** From then on the receipt may have been imported and purchase history refers to it by `ReceiptId`, so the upload page no longer deletes it. A receipt that is classified but never imported keeps its copy.
 
 `IReceiptStorageService` offers `SaveAsync`, `Find(receiptId)`, `OpenRead(receipt)` and `Delete(receiptId)`. Later lanes can reprocess a receipt by finding it by `ReceiptId` and passing the stream to `IReceiptOcrProcessor`.
 
@@ -295,7 +296,7 @@ No ViewModel or page code changes.
 - **UI-06 state:** `HasFile`, `IsEmpty` and `FileSizeText` for the initial, accepted, replaced and rejected cases, their `PropertyChanged` notifications, and `Clear()` (resets everything, disables Scan, clears the error and status, works on an empty ViewModel, and lets the same file be picked again with a new `ReceiptId`).
 - **What OCR receives:** content type from the file's bytes (including a PNG saved as `.jpg`), file name only, contract-valid input, and a stream that is readable during the call and disposed after.
 - **Preparation:** OCR reads the prepared image, temporary files are removed, a failed HEIC conversion stops the scan with the export message, and any other failure scans the original.
-- **Storage:** a copy is saved under the `ReceiptId`, kept when OCR fails, and a storage failure shows the save error without calling OCR.
+- **Storage:** a copy is saved under the `ReceiptId`; it is deleted when OCR fails, the scan is cancelled or the receipt is removed or replaced, and kept once the receipt goes to classification. A storage failure shows the save error without calling OCR.
 - **`ReceiptId`:** reused for the same file, changed for a different file.
 - **OCR outcomes:** success, partial, failed (with no diagnostic leak), mismatched `ReceiptId`, empty text, and failed without error info.
 - **Cancellation and exceptions,** with no exception text leaking to the user.

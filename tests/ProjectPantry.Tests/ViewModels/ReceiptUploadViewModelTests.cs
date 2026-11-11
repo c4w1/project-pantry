@@ -623,14 +623,126 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Submit_KeepsTheStoredCopy_WhenOcrFails()
+    public async Task Submit_DeletesTheStoredCopy_WhenOcrFails()
     {
         _ocr.Respond = i => new ReceiptOcrResult(i.ReceiptId, ReceiptOcrStatus.Failed, "", ErrorCode: "X");
         _vm.SetReceiptFile(CreateFile("receipt.jpg"));
 
         await SubmitAsync();
 
-        Assert.NotNull(_storage.Find(_ocr.LastInput!.ReceiptId));
+        Assert.Null(_storage.Find(_ocr.LastInput!.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Submit_DeletesTheStoredCopy_WhenTheResultBreaksTheContract()
+    {
+        _ocr.Respond = i => new ReceiptOcrResult(i.ReceiptId, ReceiptOcrStatus.Succeeded, "");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.True(_vm.HasError);
+        Assert.Null(_storage.Find(_ocr.LastInput!.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Submit_DeletesTheStoredCopy_WhenOcrThrows()
+    {
+        _ocr.ThrowOnExtract = new InvalidOperationException("engine fell over");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.Null(_storage.Find(_ocr.LastInput!.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Submit_DeletesTheStoredCopy_WhenTheScanIsCancelled()
+    {
+        var ocr = new GatedOcrProcessor();
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        Assert.NotNull(_storage.Find(ocr.ReceiptId));
+        vm.SubmitCancelCommand.Execute(null);
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.Equal("Scan cancelled.", vm.Status);
+        Assert.Null(_storage.Find(ocr.ReceiptId));
+    }
+
+    [Fact]
+    public async Task Clear_DeletesTheStoredCopyOfTheScannedReceipt()
+    {
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        var receiptId = _ocr.LastInput!.ReceiptId;
+        Assert.NotNull(_storage.Find(receiptId));
+
+        _vm.Clear();
+
+        Assert.Null(_storage.Find(receiptId));
+    }
+
+    [Fact]
+    public async Task Clear_DuringAScan_DeletesTheStoredCopyOnceTheScanStops()
+    {
+        var ocr = new GatedOcrProcessor();
+        var vm = new ReceiptUploadViewModel(ocr, _storage, _imagePreparer, _navigation, NullLogger<ReceiptUploadViewModel>.Instance);
+        vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        var scan = vm.SubmitCommand.ExecuteAsync(null);
+        await ocr.Started.Task;
+        vm.Clear();
+        ocr.Release.SetResult();
+        await scan;
+
+        Assert.Null(_storage.Find(ocr.ReceiptId));
+    }
+
+    [Fact]
+    public async Task ChoosingAnotherFile_DeletesTheStoredCopyOfTheReceiptItReplaces()
+    {
+        _vm.SetReceiptFile(CreateFile("first.jpg"));
+        await SubmitAsync();
+        var firstId = _ocr.LastInput!.ReceiptId;
+
+        _vm.SetReceiptFile(CreateFile("second.jpg"));
+
+        Assert.Null(_storage.Find(firstId));
+    }
+
+    [Fact]
+    public async Task Clear_KeepsTheStoredCopy_OnceTheReceiptWentToClassification()
+    {
+        // The receipt may have been imported by then, and purchase history refers to it by ID.
+        RespondWithLines("WALMART", "MILK 3.48");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        var receiptId = _ocr.LastInput!.ReceiptId;
+        _vm.ClassifyIngredientsCommand.Execute(null);
+
+        _vm.Clear();
+
+        Assert.NotNull(_storage.Find(receiptId));
+    }
+
+    [Fact]
+    public async Task Submit_FailedRescan_KeepsTheStoredCopyBehindTheScanStillOnThePage()
+    {
+        RespondWithLines("WALMART", "MILK 3.48");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+        await SubmitAsync();
+        var receiptId = _ocr.LastInput!.ReceiptId;
+
+        _ocr.ThrowOnExtract = new InvalidOperationException("engine fell over");
+        await SubmitAsync();
+
+        Assert.True(_vm.HasOcrResult);
+        Assert.NotNull(_storage.Find(receiptId));
     }
 
     [Fact]
@@ -1032,11 +1144,13 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public CancellationToken Token { get; private set; }
+        public Guid ReceiptId { get; private set; }
         public Exception? Failure { get; init; }
 
         public async Task<ReceiptOcrResult> ExtractAsync(ReceiptImageInput image, CancellationToken cancellationToken = default)
         {
             Token = cancellationToken;
+            ReceiptId = image.ReceiptId;
             Started.TrySetResult();
             await Release.Task;
 

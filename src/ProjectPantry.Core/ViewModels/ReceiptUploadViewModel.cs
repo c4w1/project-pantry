@@ -43,6 +43,10 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     private Guid? _reviewReceiptId;
     private ReceiptOcrStatus _reviewStatus;
 
+    // Once a receipt has gone to classification it may have been imported, and purchase history
+    // refers to it by this ID. From then on its stored copy is no longer this page's to delete.
+    private Guid? _handedOffReceiptId;
+
     public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, IReceiptImagePreparer imagePreparer,
         INavigationService navigation, ILogger<ReceiptUploadViewModel> logger)
     {
@@ -123,6 +127,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         AbandonScan();
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        DeleteReviewedCopy();
         ClearReview();
 
         var ext = Path.GetExtension(path);
@@ -186,6 +191,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         FileSizeText = string.Empty;
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        DeleteReviewedCopy();
         ClearReview();
     }
 
@@ -205,6 +211,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
         ErrorMessage = string.Empty;
         ReviewNote = string.Empty;
+        var scanned = false;
         try
         {
             var stored = await PrepareAndStoreAsync(receiptId, sourcePath, contentType, ct);
@@ -251,6 +258,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             }
 
             PopulateReview(result);
+            scanned = true;
             _logger.LogInformation("Receipt {ReceiptId} scanned with status {OcrStatus} ({LineCount} lines)",
                 receiptId, result.Status, ReviewedLines.Count);
             Show(result.Status == ReceiptOcrStatus.PartiallySucceeded && !IsReadByAi
@@ -266,6 +274,36 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         {
             _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", receiptId);
             Show(string.Empty, "Something went wrong while scanning.");
+        }
+        finally
+        {
+            // A scan that failed or was cancelled leaves nothing to review, so its copy isn't kept.
+            // The exception is a rescan of a receipt whose earlier scan is still on the page.
+            // This runs after the stream above is closed, which Windows needs before it can delete.
+            if (!scanned && _reviewReceiptId != receiptId)
+                DeleteStoredCopy(receiptId);
+        }
+    }
+
+    /// <summary>Deletes the copy behind the scan on the page, when the user removes or replaces the receipt.</summary>
+    private void DeleteReviewedCopy()
+    {
+        if (_reviewReceiptId is Guid receiptId)
+            DeleteStoredCopy(receiptId);
+    }
+
+    private void DeleteStoredCopy(Guid receiptId)
+    {
+        if (receiptId == Guid.Empty || receiptId == _handedOffReceiptId)
+            return;
+
+        try
+        {
+            _storage.Delete(receiptId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not delete the stored copy of receipt {ReceiptId}", receiptId);
         }
     }
 
@@ -381,6 +419,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         if (ReviewedOcrResult is not { } result) return;
         _logger.LogInformation("Receipt {ReceiptId} sent to ingredient classification ({LineCount} lines)",
             result.ReceiptId, result.Lines?.Count ?? 0);
+        _handedOffReceiptId = result.ReceiptId;
         _navigation.NavigateTo<IngredientClassificationViewModel>(result);
     }
 
