@@ -14,6 +14,8 @@ public sealed class NonProductLineFilterTests
     [InlineData("TAX 1 7.250 % 0.36", NonProductLineReason.Tax)]
     [InlineData("T = MN TAX 6.87500 on 17.27 1.19", NonProductLineReason.Tax)]
     [InlineData("HST 13% 2.60", NonProductLineReason.Tax)]
+    [InlineData("SALES TAX 0.42", NonProductLineReason.Tax)]
+    [InlineData("PST 7% 1.40", NonProductLineReason.Tax)]
     [InlineData("VISA TEND 32.49", NonProductLineReason.Payment)]
     [InlineData("CASH TEND 30.00", NonProductLineReason.Payment)]
     [InlineData("CHANGE DUE 0.00", NonProductLineReason.Payment)]
@@ -38,6 +40,8 @@ public sealed class NonProductLineFilterTests
     [InlineData("STORE 00412 (513) 555-0199", NonProductLineReason.StoreInfo)]
     [InlineData("MANAGER JANE DOE", NonProductLineReason.StoreInfo)]
     [InlineData("2900 S MAIN ST", NonProductLineReason.StoreInfo)]
+    [InlineData("4521 W 95TH ST", NonProductLineReason.StoreInfo)]
+    [InlineData("12 OAK DR", NonProductLineReason.StoreInfo)]
     [InlineData("1801 10th Ave NW", NonProductLineReason.StoreInfo)]
     [InlineData("Issaquah, WA 98027", NonProductLineReason.StoreInfo)]
     [InlineData("RECEIPT ID: 1234-5678-9012-3456", NonProductLineReason.StoreInfo)]
@@ -65,6 +69,49 @@ public sealed class NonProductLineFilterTests
     public void GetReason_keeps_product_lines(string line)
     {
         Assert.Null(NonProductLineFilter.GetReason(Line(line)));
+    }
+
+    // A leading count or item code followed by a word such as DR, PL or LN looked like a street address.
+    [Theory]
+    [InlineData("12 PK DR PEPPER 5.99")]
+    [InlineData("078000082401 DR PEPPER 12PK 5.98")]
+    [InlineData("6 CT PL TOMATOES 2.50")]
+    [InlineData("3 LN CUISINE MEALS 9.00")]
+    [InlineData("MANAGER SPECIAL BEEF 5.99")]
+    [InlineData("BREAD BEST BY 11/12/26 2.99")]
+    public void GetReason_keeps_a_priced_line_that_looks_like_store_information(string line)
+    {
+        Assert.Null(NonProductLineFilter.GetReason(Line(line)));
+    }
+
+    // PST is also how receipts abbreviate pasta.
+    [Theory]
+    [InlineData("BARILLA PST 16OZ 1.99")]
+    [InlineData("PST SAUCE 2.49")]
+    public void GetReason_keeps_a_product_abbreviated_to_PST(string line)
+    {
+        Assert.Null(NonProductLineFilter.GetReason(Line(line)));
+    }
+
+    [Fact]
+    public void Filter_keeps_priced_products_and_still_drops_the_address_and_tax_lines()
+    {
+        var result = Filter(
+            "KROGER",
+            "2900 S MAIN ST",
+            "MILK WHL 1GAL 2.99",
+            "12 PK DR PEPPER 5.99",
+            "078000082401 DR PEPPER 12PK 5.98",
+            "6 CT PL TOMATOES 2.50",
+            "BARILLA PST 16OZ 1.99",
+            "TAX 1.25",
+            "TOTAL 19.71");
+
+        Assert.Equal(
+            ["MILK WHL 1GAL 2.99", "12 PK DR PEPPER 5.99", "078000082401 DR PEPPER 12PK 5.98", "6 CT PL TOMATOES 2.50", "BARILLA PST 16OZ 1.99"],
+            result.Products.Select(line => line.RawText));
+        Assert.Contains(result.Removed, removed => removed.Line.RawText == "2900 S MAIN ST");
+        Assert.Contains(result.Removed, removed => removed.Line.RawText == "TAX 1.25" && removed.Reason == NonProductLineReason.Tax);
     }
 
     [Fact]

@@ -21,7 +21,11 @@ public static class NonProductLineFilter
     private static readonly Regex GrandTotal = new(
         @"^\W*(?:TOTAL|BALANCE(?:\s+DUE)?|AMOUNT\s+DUE)\b[^A-Z]*$", Options);
 
-    private static readonly Regex Tax = new(@"\b(?:TAX(?:ES)?|HST|GST|PST|VAT)\b", Options);
+    private static readonly Regex Tax = new(@"\b(?:TAX(?:ES)?|HST|GST|VAT)\b", Options);
+
+    // PST is provincial sales tax, but receipts also abbreviate pasta to it ("BARILLA PST 16OZ").
+    // It only counts as tax when nothing else is named on the line ("PST 7% 1.40").
+    private static readonly Regex ProvincialSalesTax = new(@"^\W*PST\b[^A-Z]*$", Options);
 
     private static readonly Regex Payment = new(
         @"\b(?:VISA|MASTER\s*CARD|AMEX|AMERICAN\s+EXPRESS|DISCOVER|DEBIT|CREDIT|CASH|CHANGE|TEND(?:ER(?:ED)?)?|EBT|SNAP|APPROV(?:AL|ED)|AUTH(?:ORIZATION)?|PAYMENT|PURCHASE|MERCHANT|TVR|TSI|ARQC|CONTACTLESS|PIN\s+VERIFIED|RESP)\b|\bAID\s*:?\s*A\d|^\W*AMOUNT\b|\bTRAN(?:S|SACTION)?\s*(?:ID|#)",
@@ -117,15 +121,21 @@ public static class NonProductLineFilter
         var text = line.RawText;
 
         if (Total.IsMatch(text)) return NonProductLineReason.Total;
-        if (Tax.IsMatch(text)) return NonProductLineReason.Tax;
+        if (Tax.IsMatch(text) || ProvincialSalesTax.IsMatch(text)) return NonProductLineReason.Tax;
         if (CardNumber.IsMatch(text)) return NonProductLineReason.CardNumber;
         if (line.Price is < 0 || Discount.IsMatch(text)) return NonProductLineReason.Discount;
         if (Loyalty.IsMatch(text)) return NonProductLineReason.Loyalty;
         if (Payment.IsMatch(text)) return NonProductLineReason.Payment;
         if (Footer.IsMatch(text)) return NonProductLineReason.Footer;
-        if (StoreInfo.IsMatch(text) || Phone.IsMatch(text) || Address.IsMatch(text)
-            || CityStateZip.IsMatch(text) || DateOrTime.IsMatch(text))
+
+        // Store and address lines never end in a price. A line that does is something that was
+        // bought, even if it starts like an address ("12 PK DR PEPPER 5.99") or names store staff
+        // ("MANAGER SPECIAL BEEF 5.99").
+        if (line.Price is null
+            && (StoreInfo.IsMatch(text) || Phone.IsMatch(text) || Address.IsMatch(text)
+                || CityStateZip.IsMatch(text) || DateOrTime.IsMatch(text)))
             return NonProductLineReason.StoreInfo;
+
         if (line.Price is null && Departments.Contains(line.Description.Trim()))
             return NonProductLineReason.DepartmentHeader;
 
