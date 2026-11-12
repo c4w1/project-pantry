@@ -4,6 +4,8 @@ An AI-assisted desktop pantry and meal-planning app for people who shop first an
 
 **WinUI 3 · C# / .NET 10 · MVVM · SQLite**
 
+[![CI](https://github.com/c4w1/project-pantry/actions/workflows/ci.yml/badge.svg)](https://github.com/c4w1/project-pantry/actions/workflows/ci.yml)
+
 ---
 
 ## Overview
@@ -141,6 +143,18 @@ Or in Docker — same result on every machine, and the image build fails if a te
 ```bash
 docker build -t pantry-tests .
 ```
+
+### Continuous integration
+
+Every pull request, whatever branch it targets, and every push to `master` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub Actions:
+
+| Job | What it checks |
+|---|---|
+| **Tests (Linux)** | The full test suite on Ubuntu |
+| **Build app + tests (Windows)** | The WinUI 3 app compiles for x64 and ARM64 (catches XAML / `x:Bind` errors) and the tests pass on Windows |
+| **Docker test image** | `docker build` still succeeds, so the Dockerfile and devcontainer keep working |
+
+Results show up as checks on the PR and on the **Actions** tab. A red check means don't merge yet.
 
 ---
 

@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  # Every PR, whatever its base branch, so stacked PRs are checked too.
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Keeps the NuGet cache to this repo's packages, not whatever the runner image ships with.
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  test:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          # There is no packages.lock.json, so the project files key the NuGet cache.
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore
+        run: dotnet restore tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
+
+      - name: Build
+        run: dotnet build tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj --configuration Release --no-restore
+
+      - name: Test
+        run: >
+          dotnet test tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
+          --configuration Release --no-build
+          --logger "console;verbosity=normal"
+
+  windows:
+    name: Build app + tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          # There is no packages.lock.json, so the project files key the NuGet cache.
+          cache-dependency-path: '**/*.csproj'
+
+      # The WinUI 3 app only builds on Windows; this catches XAML and x:Bind errors.
+      - name: Build WinUI app (x64)
+        run: dotnet build src/ProjectPantry.App/ProjectPantry.App.csproj --configuration Release -p:Platform=x64
+
+      - name: Build WinUI app (ARM64)
+        run: dotnet build src/ProjectPantry.App/ProjectPantry.App.csproj --configuration Release -p:Platform=ARM64
+
+      # Windows locks open SQLite files, so DB tests can behave differently here than on Linux.
+      - name: Test
+        run: >
+          dotnet test tests/ProjectPantry.Tests/ProjectPantry.Tests.csproj
+          --configuration Release
+          --logger "console;verbosity=normal"
+
+  docker:
+    name: Docker test image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Dockerfile runs the test suite during the build, and .devcontainer reuses it,
+      # so this keeps both working for anyone who develops or tests in a container.
+      - name: Build test image
+        run: docker build --tag pantry-tests .
