@@ -22,6 +22,7 @@ public class DatabaseServiceTests
         Assert.Contains("Ingredients", tables);
         Assert.Contains("Inventory", tables);
         Assert.Contains("PurchaseHistory", tables);
+        Assert.Contains("SavedRecipes", tables);
         Assert.Contains("UserSettings", tables);
     }
 

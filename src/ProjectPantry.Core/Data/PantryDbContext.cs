@@ -23,6 +23,8 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
     public DbSet<ReceiptImportLedgerEntity> ReceiptImportLedger =>
         Set<ReceiptImportLedgerEntity>();
 
+    public DbSet<SavedRecipeEntity> SavedRecipes => Set<SavedRecipeEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<IngredientEntity>(e =>
@@ -134,6 +136,15 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
                 .HasMaxLength(64);
 
             e.HasIndex(x => x.ReceiptId);
+        });
+
+        modelBuilder.Entity<SavedRecipeEntity>(e =>
+        {
+            e.ToTable("SavedRecipes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).IsRequired().HasMaxLength(200);
+            e.Property(x => x.RecipeJson).IsRequired();
+            e.HasIndex(x => x.SavedAt);
         });
     }
 

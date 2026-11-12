@@ -21,5 +21,6 @@ public static class ViewRegistry
         navigation.Register<IngredientClassificationViewModel, IngredientClassificationPage>();   // UI-08
         navigation.Register<RecipeGenerationViewModel, RecipesPage>();
         navigation.Register<RecipeDetailViewModel, RecipeDetailPage>();
+        navigation.Register<SavedRecipesViewModel, SavedRecipesPage>();
     }
 }
