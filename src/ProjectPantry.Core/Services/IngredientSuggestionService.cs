@@ -12,17 +12,20 @@ namespace ProjectPantry.Core.Services;
 public sealed class IngredientSuggestionService : IIngredientSuggestionService
 {
     private readonly IIngredientRepository _ingredients;
+    private readonly IInventoryRepository _inventory;
     private readonly IIngredientClassifier _classifier;
     private readonly ILogger<IngredientSuggestionService> _logger;
     private readonly IngredientAliasDictionary _aliases;
 
     public IngredientSuggestionService(
         IIngredientRepository ingredients,
+        IInventoryRepository inventory,
         IIngredientClassifier classifier,
         ILogger<IngredientSuggestionService> logger,
         IngredientAliasDictionary? aliases = null)
     {
         _ingredients = ingredients;
+        _inventory = inventory;
         _classifier = classifier;
         _logger = logger;
         _aliases = aliases ?? new IngredientAliasDictionary();
@@ -48,6 +51,55 @@ public sealed class IngredientSuggestionService : IIngredientSuggestionService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    public async Task<IReadOnlyList<IReadOnlyList<string>>> GetExistingIngredientMatchesAsync(
+        IReadOnlyList<string> ingredientNames,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ingredientNames);
+
+        IReadOnlyList<string> pantryNames;
+        try
+        {
+            pantryNames = (await _inventory.GetAllAsync(cancellationToken))
+                .Where(item => item.Quantity > 0)
+                .Select(item => item.Ingredient?.Name.Trim())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name!)
+                .Where(name => name.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not load stocked pantry ingredients for duplicate recognition");
+            return ingredientNames.Select(_ => (IReadOnlyList<string>)[]).ToArray();
+        }
+
+        return ingredientNames
+            .Select(name => FindExistingMatches(name, pantryNames))
+            .ToArray();
+    }
+
+    private IReadOnlyList<string> FindExistingMatches(string ingredientName, IReadOnlyList<string> pantryNames)
+    {
+        var targetTokens = CoreTokens(ingredientName);
+        if (targetTokens.Length == 0)
+            return [];
+
+        return pantryNames
+            .Select(name => (Name: name, Tokens: CoreTokens(name)))
+            .Where(match => match.Tokens.Length > 0 && targetTokens.SequenceEqual(match.Tokens))
+            .OrderByDescending(match => string.Equals(match.Name, ingredientName.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ThenBy(match => match.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(match => match.Name)
+            .ToArray();
+    }
+
+    private string[] CoreTokens(string name)
+        => IngredientAliasDictionary.Tokenize(name)
+            .Where(token => !_aliases.IsDescriptor(token))
+            .ToArray();
 
     public async Task<IReadOnlyList<IReadOnlyList<string>>> GetCandidatesAsync(
         IReadOnlyList<string> receiptDescriptions,

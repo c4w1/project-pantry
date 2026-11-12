@@ -1,0 +1,5 @@
+{
+  "lines": [
+    { "index": 1, "raw": "Walmart", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 2, "raw": "Save money. Live better.", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 8, "raw": "GV WHL MLK 1GAL     007874235186 F   3.27 N", "is_food": true, "name": "whole mi

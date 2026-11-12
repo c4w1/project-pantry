@@ -253,6 +253,43 @@ public class InventoryRepositoryTests
     }
 
     [Fact]
+    public async Task GetAllAsync_DoesNotCombineDifferentExpirationDates()
+    {
+        // One row carries one expiration date, so combining these would lose a date.
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var soon = new DateOnly(2026, 12, 1);
+        var later = new DateOnly(2026, 12, 8);
+
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Liter, ExpirationDate = soon });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = later });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 4, Unit = MeasurementUnit.Liter });
+
+        var all = await inventory.GetAllAsync();
+
+        Assert.Equal(3, all.Count);
+        Assert.Equal(1, all.Single(row => row.ExpirationDate == soon).Quantity);
+        Assert.Equal(2, all.Single(row => row.ExpirationDate == later).Quantity);
+        Assert.Equal(4, all.Single(row => row.ExpirationDate is null).Quantity);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_CombinesRowsThatShareAnExpirationDate()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var expires = new DateOnly(2026, 12, 1);
+
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Liter, ExpirationDate = expires });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = expires });
+
+        var row = Assert.Single(await inventory.GetAllAsync());
+
+        Assert.Equal(3, row.Quantity);
+        Assert.Equal(expires, row.ExpirationDate);
+    }
+
+    [Fact]
     public async Task GetAllAsync_DoesNotCombineDifferentStorageLocations()
     {
         using var test =
@@ -560,6 +597,55 @@ public class InventoryRepositoryTests
             (await inventory.GetByIdAsync(
                 added.Id))!
             .Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_CanBeRetried_AfterASaveThatFailed()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var added = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        var item = (await inventory.GetByIdAsync(added.Id))!;
+        var loadedAt = item.UpdatedAt;
+
+        await Task.Delay(20);
+        item.Quantity = -1;   // breaks the non-negative check constraint, so the save fails
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.UpdateAsync(item));
+
+        // Nothing changed in the database, so the corrected retry must not be reported as a conflict.
+        item.Quantity = 5;
+        await inventory.UpdateAsync(item);
+
+        Assert.Equal(5, (await inventory.GetByIdAsync(added.Id))!.Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LeavesTheCallersTimestampAlone_WhenTheSaveFails()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var added = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1 });
+        var item = (await inventory.GetByIdAsync(added.Id))!;
+        var loadedAt = item.UpdatedAt;
+
+        await Task.Delay(20);
+        item.Quantity = -1;
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.UpdateAsync(item));
+
+        Assert.Equal(loadedAt, item.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task AddAsync_LeavesTheTimestampsUnset_WhenTheSaveFails()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var (inventory, milk) = await SetUpAsync(test);
+        var item = new InventoryItemEntity { IngredientId = milk.Id, Quantity = -1 };
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => inventory.AddAsync(item));
+
+        Assert.Equal(default, item.CreatedAt);
+        Assert.Equal(default, item.UpdatedAt);
     }
 
     [Fact]

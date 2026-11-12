@@ -18,11 +18,9 @@ public sealed partial class ReceiptImportReviewPage : Page
         InitializeComponent();
     }
 
-    protected override void OnNavigatedTo(
-        NavigationEventArgs e)
+    protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-
         ViewModel.OnNavigatedTo(e.Parameter);
     }
 

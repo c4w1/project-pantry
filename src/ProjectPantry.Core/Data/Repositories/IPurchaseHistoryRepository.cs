@@ -2,21 +2,12 @@ using ProjectPantry.Core.Models.Receipts;
 
 namespace ProjectPantry.Core.Data.Repositories;
 
-/// <summary>Persists receipt-line history independently from current inventory quantities.</summary>
+/// <summary>
+/// Reads receipt-line history, which is kept independently from current inventory quantities.
+/// The rows are written by <c>ReceiptInventoryImporter</c> in the same transaction as the rest of an import.
+/// </summary>
 public interface IPurchaseHistoryRepository
 {
-    /// <summary>
-    /// Tracks history rows in the supplied context without saving or committing. A transaction-owning
-    /// importer can use this to commit history and inventory changes together.
-    /// </summary>
-    Task<bool> StageImportAsync(PantryDbContext context, IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Saves every line in one import atomically. Returns false when the same import and records
-    /// were already saved; reusing an import with different history records is rejected.
-    /// </summary>
-    Task<bool> SaveImportAsync(IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default);
-
     Task<IReadOnlyList<PurchaseHistoryRecord>> GetAllAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PurchaseHistoryRecord>> GetByImportIdAsync(Guid importId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PurchaseHistoryRecord>> GetByReceiptIdAsync(Guid receiptId, CancellationToken cancellationToken = default);

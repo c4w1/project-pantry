@@ -120,6 +120,28 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
+                                        <TextBlock Text="{x:Bind ExistingPantryMatchMessage, Mode=OneWay}"
+                                                   Style="{StaticResource PantryBodySecondaryStyle}"
+                                                   TextWrapping="Wrap"
+                                                   Visibility="{x:Bind HasExistingPantryIngredient, Mode=OneWay}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}"
+                                                    Visibility="{x:Bind HasPantryCandidates, Mode=OneWay}">
+                                            <TextBlock Text="Possible pantry match:" Style="{StaticResource PantryCaptionStyle}"
+                                                       VerticalAlignment="Center" />
+                                            <ItemsControl ItemsSource="{x:Bind PantryCandidates}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:IngredientCandidate">
+                                                        <Button Content="{x:Bind Name}" Command="{x:Bind PickCommand}"
+                                                                Style="{StaticResource PantrySubtleButtonStyle}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
                                         <!-- The label carries the meaning; the warning colour only reinforces it. -->
                                         <TextBlock Text="{x:Bind StatusText, Mode=OneWay}"
                                                    Style="{StaticResource PantryBodyWarningStyle}" TextWrapping="Wrap"

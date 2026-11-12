@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Entities;
 using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Tests.Services;
@@ -8,6 +9,7 @@ namespace ProjectPantry.Tests.Services;
 public sealed class IngredientSuggestionServiceTests
 {
     private readonly FakeIngredientRepository _repository = new();
+    private readonly FakeInventoryRepository _inventory = new();
 
     [Fact]
     public async Task Known_names_list_the_users_pantry_ingredients_first()
@@ -51,6 +53,36 @@ public sealed class IngredientSuggestionServiceTests
     }
 
     [Fact]
+    public async Task Existing_ingredient_matches_include_case_and_descriptor_variants()
+    {
+        _inventory.Items = new[] { "Milk", "Whole Milk", "Oat Milk" }
+            .Select(name => new InventoryItemEntity
+            {
+                Quantity = 1,
+                Unit = MeasurementUnit.Count,
+                Ingredient = new IngredientEntity { Name = name }
+            })
+            .ToList();
+
+        var matches = await CreateService().GetExistingIngredientMatchesAsync(
+            ["milk", "Organic Whole Milk", "Oat Milk"]);
+
+        Assert.Equal(["Milk", "Whole Milk"], matches[0]);
+        Assert.Equal(["Milk", "Whole Milk"], matches[1]);
+        Assert.Equal(["Oat Milk"], matches[2]);
+    }
+
+    [Fact]
+    public async Task Existing_ingredient_without_stock_is_not_reported_as_in_the_pantry()
+    {
+        _repository.Names = ["Milk"];
+
+        var matches = await CreateService().GetExistingIngredientMatchesAsync(["Milk"]);
+
+        Assert.Empty(matches.Single());
+    }
+
+    [Fact]
     public async Task Candidates_list_every_meaning_of_an_ambiguous_line_and_nothing_otherwise()
     {
         var candidates = await CreateService().GetCandidatesAsync(["PEPPER", "KRFT SHRD CHDR", "ZZQX PRDCT", "MlLK 2% GAL"]);
@@ -69,7 +101,7 @@ public sealed class IngredientSuggestionServiceTests
     }
 
     private IngredientSuggestionService CreateService()
-        => new(_repository, new RuleBasedIngredientClassifier(), NullLogger<IngredientSuggestionService>.Instance);
+        => new(_repository, _inventory, new RuleBasedIngredientClassifier(), NullLogger<IngredientSuggestionService>.Instance);
 
     internal sealed class FakeIngredientRepository : IIngredientRepository
     {
@@ -86,7 +118,23 @@ public sealed class IngredientSuggestionServiceTests
         public Task<IngredientEntity?> GetByIdAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IngredientEntity?> GetByNameAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IngredientEntity> AddAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IngredientEntity> AddWithFirstInventoryItemAsync(IngredientEntity ingredient, InventoryItemEntity firstItem, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task UpdateAsync(IngredientEntity ingredient, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    internal sealed class FakeInventoryRepository : IInventoryRepository
+    {
+        public IReadOnlyList<InventoryItemEntity> Items { get; set; } = [];
+
+        public Task<IReadOnlyList<InventoryItemEntity>> GetAllAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(Items);
+
+        public Task<InventoryItemEntity?> GetByIdAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<InventoryItemEntity>> GetByIngredientIdAsync(int ingredientId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<InventoryItemEntity>> GetExpiringAsync(DateOnly onOrBefore, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<InventoryItemEntity> AddAsync(InventoryItemEntity item, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task UpdateAsync(InventoryItemEntity item, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

@@ -1,0 +1,30 @@
+{
+  "lines": [
+    { "index": 1, "raw": "Walmart", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 2, "raw": "Save money. Live better.", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 3, "raw": "( 501 ) 555 - 0123", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 4, "raw": "MANAGER JAMIE COOK", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 5, "raw": "2110 W WALNUT ST", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 6, "raw": "ROGERS AR 72756", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 7, "raw": "ST# 05260 OP# 009044 TE# 44 TR# 01962", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 8, "raw": "GV WHL MLK 1GAL     007874235186 F   3.27 N", "is_food": true, "name": "whole milk", "weight": { "value": 1, "unit": "gallon" }, "price": 3.27 },
+    { "index": 9, "raw": "BANANAS             000000004011 KF  1.26 N\n  2.13 lb @ 1 lb /0.59", "is_food": true, "name": "bananas", "weight": { "value": 2.13, "unit": "pound" }, "price": 1.26 },
+    { "index": 11, "raw": "GV LG EGGS 18CT     007874206787 F   4.12 N", "is_food": true, "name": "large eggs", "weight": { "value": 18, "unit": "count" }, "price": 4.12 },
+    { "index": 12, "raw": "TYSON BNLS CHKN BRST 002370001234 F  9.84 N", "is_food": true, "name": "boneless chicken breast", "weight": null, "price": 9.84 },
+    { "index": 13, "raw": "BNLS CHKN BRST      002370001234 F   9.84 N", "is_food": true, "name": "boneless chicken breast", "weight": null, "price": 9.84 },
+    { "index": 14, "raw": "GV PEANUT BUTTER    007874237021 F   2.18 N", "is_food": true, "name": "peanut butter", "weight": null, "price": 2.18 },
+    { "index": 15, "raw": "BOUNTY PAPER TOWEL  003700074712     8.97 X", "is_food": false, "name": "paper towels", "weight": null, "price": 8.97 },
+    { "index": 16, "raw": "DEL MONTE CORN 15OZ 002400016287 F   2.96 N\n2 @ 1.48", "is_food": true, "name": "corn", "weight": { "value": 30, "unit": "ounce" }, "price": 2.96 },
+    { "index": 18, "raw": "             SUBTOTAL                42.44", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 19, "raw": "TAX 1  6.500 %                        0.58", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 20, "raw": "             TOTAL                   43.02", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 21, "raw": "             VISA TEND               43.02", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 22, "raw": "VISA CREDIT     **** **** **** 4417", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 23, "raw": "APPROVAL # 08812Z", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 24, "raw": "REF # 629000123456", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 25, "raw": "CHANGE DUE                            0.00", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 26, "raw": "# ITEMS SOLD 9", "is_food": false, "name": null, "weight": null, "price": null },
+    { "index": 27, "raw": "10/25/26        14:03:11", "is_food": false, "name": null, "weight": null, "price": null }
+  ],
+  "subtotal": 42.44
+}

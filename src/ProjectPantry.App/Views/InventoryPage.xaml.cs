@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -127,8 +128,9 @@ public sealed partial class InventoryPage : Page
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
                 await ViewModel.DeleteInventoryItemAsync(itemId);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            App.GetService<ILogger<InventoryPage>>().LogError(ex, "The delete confirmation failed");
             ViewModel.ErrorMessage = "The delete confirmation could not be opened. Please try again.";
         }
         finally

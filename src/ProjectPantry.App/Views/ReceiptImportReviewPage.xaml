@@ -48,6 +48,11 @@
                         Text="{Binding ReviewSummary}"
                         Style="{StaticResource PantryBodySecondaryStyle}" />
 
+                    <CalendarDatePicker
+                        Header="Purchase date"
+                        Date="{x:Bind ViewModel.PurchaseDate, Mode=TwoWay}"
+                        PlaceholderText="Unknown" />
+
                 </StackPanel>
 
             </Border>
@@ -65,6 +70,7 @@
                                     Style="{StaticResource PantryCheckBoxStyle}"
                                     Content="Add to pantry"
                                     IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind CanIncludeInInventory}"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="Add receipt item to pantry" />
 
@@ -97,8 +103,14 @@
                                 <ComboBox
                                     Header="Unit"
                                     Style="{StaticResource PantryComboBoxStyle}"
-                                    ItemsSource="{Binding DataContext.AvailableUnits, ElementName=RootPage}"
-                                    SelectedItem="{x:Bind Unit, Mode=TwoWay}" />
+                                    ItemsSource="{x:Bind UnitOptions}"
+                                    SelectedItem="{x:Bind SelectedUnit, Mode=TwoWay}" />
+
+                                <CalendarDatePicker
+                                    Header="Expires (optional)"
+                                    Date="{x:Bind ExpirationDate, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind IncludeInInventory, Mode=OneWay}"
+                                    PlaceholderText="No date" />
 
                             </StackPanel>
 
@@ -107,12 +119,6 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <InfoBar Severity="Error"
-                     IsClosable="False"
-                     IsOpen="{Binding HasError}"
-                     Title="Import needs attention"
-                     Message="{Binding ErrorMessage}" />
 
             <TextBlock
                 Text="{Binding ConfirmationMessage}"
@@ -133,7 +139,7 @@
                     Content="Approve Import"
                     Command="{Binding ApproveImportCommand}"
                     IsEnabled="{Binding IsNotBusy}"
-                    Style="{StaticResource PantryButtonStyle}" />
+                    Style="{StaticResource PantryAccentButtonStyle}" />
 
             </StackPanel>
 

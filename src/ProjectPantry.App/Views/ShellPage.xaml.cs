@@ -17,6 +17,7 @@ public sealed partial class ShellPage : Page
     {
         ["Dashboard"] = typeof(DashboardViewModel),
         ["Inventory"] = typeof(InventoryViewModel),
+        ["Recipes"] = typeof(RecipeGenerationViewModel),
         ["ReceiptHistory"] = typeof(ReceiptHistoryViewModel),
         ["Settings"]  = typeof(SettingsViewModel),
         ["Receipts"] = typeof(ReceiptUploadViewModel),
@@ -49,6 +50,17 @@ public sealed partial class ShellPage : Page
         {
             // Returns false when it's the destination we're already on, which is
             // exactly what keeps a duplicate off the back stack.
+            _navigation.NavigateTo(viewModelType);
+        }
+    }
+
+    // SelectionChanged doesn't fire for the item that's already highlighted, which is the case on a
+    // sub-page such as receipt review. A click there should still go to that item's page.
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag } &&
+            TagToViewModel.TryGetValue(tag, out var viewModelType))
+        {
             _navigation.NavigateTo(viewModelType);
         }
     }

@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ProjectPantry.Core.Data.Entities"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
     Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
@@ -31,12 +32,12 @@
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="Pantry" Style="{StaticResource PantryPageTitleStyle}" />
                 <Button Style="{StaticResource PantryHelpButtonStyle}"
-                        ToolTipService.ToolTip="Each row is a separate pantry entry. Search by ingredient, filter by category, or sort by quantity. Select a row to view or edit its details."
+                        ToolTipService.ToolTip="Each row is the total for one ingredient and unit; its separate entries are listed in Pantry Details. Search by ingredient, filter by category, or sort by quantity. Select a row to view or edit its details."
                         AutomationProperties.Name="Help for the Pantry page">
                     <FontIcon Glyph="&#xE897;" />
                 </Button>
             </StackPanel>
-            <TextBlock Text="Each row is a separate pantry entry. Keep purchases and storage locations separate here."
+            <TextBlock Text="Matching ingredients are shown as totals. Select a group to manage its individual entries."
                        Style="{StaticResource PantryPageSubtitleStyle}" />
         </StackPanel>
 
@@ -120,21 +121,20 @@
                 <ListView x:Name="InventoryList"
                           MaxHeight="480"
                           ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
-                          ItemsSource="{Binding InventoryItems}"
+                          ItemsSource="{Binding InventoryGroups}"
                           SelectionMode="Single"
                           IsItemClickEnabled="False"
-                          SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
-                          SelectionChanged="InventoryList_SelectionChanged"
+                          SelectedItem="{Binding SelectedInventoryGroup, Mode=TwoWay}"
                           Visibility="{x:Bind ViewModel.HasInventoryItems, Mode=OneWay}">
+                    <!-- One row per ingredient and unit; individual purchase entries remain available in details. -->
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="data:InventoryItemEntity">
+                        <DataTemplate x:DataType="vm:InventoryGroupViewModel">
                             <StackPanel Margin="{StaticResource StackItemMargin}"
                                         Spacing="{StaticResource StackSpacingTight}">
-                                <TextBlock Text="{x:Bind Ingredient.Name}"
+                                <TextBlock Text="{x:Bind IngredientName}"
                                            Style="{StaticResource PantryCardHeadingStyle}" />
-                                <TextBlock Text="{x:Bind Quantity}" Style="{StaticResource PantryBodySecondaryStyle}" />
-                                <TextBlock Text="{x:Bind Unit}" Style="{StaticResource PantryBodySecondaryStyle}" />
-                                <TextBlock Text="{x:Bind StorageLocation}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind TotalQuantityText}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind EntryCountText}" Style="{StaticResource PantryBodySecondaryStyle}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -202,6 +202,25 @@
             <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
             <StackPanel Spacing="{StaticResource StackSpacingDefault}">
                 <TextBlock Text="Pantry Details" Style="{StaticResource PantrySectionHeadingStyle}" />
+                <TextBlock Text="{Binding SelectedGroupDetails}"
+                           Style="{StaticResource PantryBodyStyle}"
+                           TextWrapping="WrapWholeWords" />
+                <ListView ItemsSource="{Binding SelectedInventoryGroup.Entries}"
+                          ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
+                          SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
+                          SelectionMode="Single"
+                          MaxHeight="180"
+                          AutomationProperties.Name="Entries in selected pantry total">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="data:InventoryItemEntity">
+                            <StackPanel Margin="{StaticResource StackItemMargin}">
+                                <TextBlock Text="{x:Bind Quantity}" Style="{StaticResource PantryCardHeadingStyle}" />
+                                <TextBlock Text="{x:Bind StorageLocation}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind Store}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
                 <TextBlock Text="{Binding SelectedIngredientDetails}"
                            Style="{StaticResource PantryBodyStyle}"
                            TextWrapping="WrapWholeWords" />

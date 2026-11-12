@@ -107,8 +107,8 @@ public partial class EditInventoryItemViewModel : ViewModelBase, INavigationAwar
         {
             if (InventoryItemId <= 0)
                 return "Select a pantry item to edit.";
-            if (!double.IsFinite(Quantity) || Quantity < 0)
-                return "Quantity must be a non-negative number.";
+            if (!double.IsFinite(Quantity) || Quantity <= 0)
+                return "Quantity must be greater than zero.";
             if (!Enum.IsDefined(Unit))
                 return "Select a valid unit.";
             if (!Enum.IsDefined(StorageLocation))

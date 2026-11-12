@@ -1,5 +1,8 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Repositories;
+using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
+using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
 
@@ -17,12 +20,12 @@ public sealed class ReceiptHistoryViewModelTests
         var firstImportId = Guid.NewGuid();
         var earlierDate = new DateOnly(2026, 10, 10);
         var laterDate = new DateOnly(2026, 10, 12);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(firstReceiptId, "Oat milk", "Milk", earlierDate, "Target", 1m, "Liter", firstImportId, 2),
             CreateRecord(firstReceiptId, "Large eggs", "Eggs", earlierDate, "Target", 12m, "Count", firstImportId, 1)
         ]);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(secondReceiptId, "Organic apples", "Apples", laterDate, "Walmart", 3m, "Count")
         ]);
@@ -43,6 +46,39 @@ public sealed class ReceiptHistoryViewModelTests
     }
 
     [Fact]
+    public async Task LoadAsync_DisplaysReceiptImportedIntoInventoryAndPurchaseHistory()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var receiptId = Guid.NewGuid();
+        var importer = new ReceiptInventoryImporter(test.Factory, NullLogger<ReceiptInventoryImporter>.Instance);
+        var result = await importer.ImportAsync(new ReceiptInventoryImportRequest(
+            Guid.NewGuid(),
+            receiptId,
+            [new ReceiptIngredientEntry(
+                Guid.NewGuid(), "ORGANIC OAT MILK", ReceiptIngredientStatus.Classified,
+                "Oat milk", Quantity: 2m, Unit: MeasurementUnit.Liter,
+                OcrLineSequenceNumber: 3, IncludeInInventory: true)],
+            new DateOnly(2026, 10, 26),
+            new RetailerIdentificationResult(RetailerIdentificationStatus.Identified, "Walmart")));
+
+        Assert.Equal(ReceiptInventoryImportStatus.Imported, result.Status);
+
+        var viewModel = new ReceiptHistoryViewModel(new PurchaseHistoryRepository(test.Factory));
+        await viewModel.LoadAsync();
+
+        var receipt = Assert.Single(viewModel.Receipts);
+        var item = Assert.Single(receipt.Items);
+        Assert.Equal(receiptId, receipt.ReceiptId);
+        Assert.Equal("Walmart", receipt.RetailerDisplay);
+        Assert.Equal("ORGANIC OAT MILK", item.ReceiptDescription);
+        Assert.Equal("Oat milk", item.IngredientDisplay);
+        Assert.Equal("2 Liter", item.QuantityDisplay);
+        Assert.Equal(3, item.OcrLineSequenceNumber);
+        Assert.Equal(result.PurchaseHistoryRecords.Single().InventoryItemId,
+            (await new PurchaseHistoryRepository(test.Factory).GetAllAsync()).Single().InventoryItemId);
+    }
+
+    [Fact]
     public async Task LoadAsync_SeparatesImportsForOneReceipt_AndUsesKnownDateWhenSomeAreMissing()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -50,12 +86,12 @@ public sealed class ReceiptHistoryViewModelTests
         var receiptId = Guid.NewGuid();
         var importId = Guid.NewGuid();
         var knownDate = new DateOnly(2026, 10, 12);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Known-date item", "Milk", knownDate, "Target", 1m, "Liter", importId),
             CreateRecord(receiptId, "Missing-date item", "Milk", null, "Target", 1m, "Liter", importId)
         ]);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Reimported item", "Milk", knownDate, "Target", 1m, "Liter")
         ]);
@@ -92,7 +128,7 @@ public sealed class ReceiptHistoryViewModelTests
         using var test = await TestDatabase.CreateAsync();
         var repository = new PurchaseHistoryRepository(test.Factory);
         var receiptId = Guid.NewGuid();
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Mystery item", null, null, null, null, null)
         ]);
@@ -147,12 +183,6 @@ public sealed class ReceiptHistoryViewModelTests
 
     private sealed class FailingPurchaseHistoryRepository : IPurchaseHistoryRepository
     {
-        public Task<bool> StageImportAsync(ProjectPantry.Core.Data.PantryDbContext context, IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<bool> SaveImportAsync(IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
         public Task<IReadOnlyList<PurchaseHistoryRecord>> GetAllAsync(CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("Storage unavailable.");
 

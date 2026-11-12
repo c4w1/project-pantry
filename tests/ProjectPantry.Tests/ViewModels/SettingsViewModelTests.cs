@@ -1,9 +1,11 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
-using Microsoft.Extensions.Logging.Abstractions;
+using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.ViewModels;
 
@@ -30,6 +32,72 @@ public class SettingsViewModelTests
         Assert.Equal("Not configured", vm.ConnectionStatus);
         Assert.False(vm.IsBusy);
     }
+
+    [Fact]
+    public async Task Reading_receipts_with_AI_is_off_until_it_is_turned_on()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.False(vm.ReadReceiptsWithAi);
+    }
+
+    [Fact]
+    public async Task The_receipt_toggle_is_kept_when_the_page_is_left_and_can_be_turned_off_again()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var settings = new UserSettingsRepository(test.Factory);
+        var first = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        first.ReadReceiptsWithAi = true;
+
+        await first.SaveAsync();
+
+        Assert.Equal("true", await settings.GetAsync(AiReceiptOcrProcessor.SettingKey));
+        var second = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await second.LoadAsync();
+        Assert.True(second.ReadReceiptsWithAi);
+
+        second.ReadReceiptsWithAi = false;
+        await second.SaveAsync();
+
+        Assert.Equal("false", await settings.GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Fact]
+    public async Task The_receipt_toggle_saves_even_with_no_key_entered()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ReadReceiptsWithAi = true;
+        vm.ApiKey = "   ";
+
+        await vm.SaveAsync();
+
+        Assert.Equal("true", await new UserSettingsRepository(test.Factory).GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Fact]
+    public async Task A_rejected_key_leaves_the_receipt_toggle_unsaved()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ReadReceiptsWithAi = true;
+        vm.ApiKey = "not-a-key";
+
+        await vm.SaveAsync();
+
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiReceiptOcrProcessor.SettingKey));
+    }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData("", false)]
+    [InlineData("yes", false)]
+    public void Only_the_saved_value_true_turns_it_on(string saved, bool turnedOn)
+        => Assert.Equal(turnedOn, AiReceiptOcrProcessor.IsTurnedOn(saved));
 
     [Fact]
     public async Task SaveAsync_ThenLoadInNewViewModel_RestoresProviderAndItsKey()
@@ -71,6 +139,171 @@ public class SettingsViewModelTests
         Assert.False(storage.Keys.ContainsKey("Anthropic"));
         Assert.Equal("Not configured", vm.ConnectionStatus);
         Assert.Equal("Settings saved. Stored API key removed.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WithNothingSaved_SelectsTheLowestCostModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal(AiModelCatalog.ForProvider("Anthropic"), vm.AvailableModels);
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public void A_new_ViewModel_already_lists_the_default_providers_models()
+    {
+        // The ComboBox binds as soon as the page sets its DataContext, before LoadAsync has finished.
+        var vm = new SettingsViewModel(
+            new ThrowingSettingsRepository(new InvalidOperationException()), new FakeApiKeyStorage(),
+            new FakeAiConnectionService(), NullLogger<SettingsViewModel>.Instance);
+
+        Assert.NotEmpty(vm.AvailableModels);
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ThenLoadInNewViewModel_RestoresTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var first = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        first.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+
+        await first.SaveAsync();
+
+        Assert.Equal(
+            "claude-opus-5-5",
+            await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+
+        var second = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await second.LoadAsync();
+
+        Assert.Equal("claude-opus-5-5", second.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task Changing_provider_offers_that_providers_models_and_each_keeps_its_own_choice()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await vm.LoadAsync();
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-sonnet-5-5");
+        await vm.SaveAsync();
+
+        vm.SelectedAiProvider = "OpenAI";
+
+        Assert.Equal(AiModelCatalog.ForProvider("OpenAI"), vm.AvailableModels);
+        Assert.Equal("gpt-6-luna", vm.SelectedAiModel!.Id);
+
+        vm.SelectedAiModel = ModelOf("OpenAI", "gpt-6.1-sol");
+        await vm.SaveAsync();
+
+        vm.SelectedAiProvider = "Anthropic";
+        Assert.Equal("claude-sonnet-5-5", vm.SelectedAiModel!.Id);
+
+        vm.SelectedAiProvider = "OpenAI";
+        Assert.Equal("gpt-6.1-sol", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task Changing_provider_discards_an_unsaved_model_choice()
+    {
+        // The same as an unsaved API key, which a provider change also reloads from storage.
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await vm.LoadAsync();
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+
+        vm.SelectedAiProvider = "OpenAI";
+        vm.SelectedAiProvider = "Anthropic";
+
+        Assert.Equal("claude-haiku-5-5", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task LoadAsync_SavedModelNoLongerOffered_SelectsTheDefault()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await new UserSettingsRepository(test.Factory).SetAsync(AiModelCatalog.SettingKey("OpenAI"), "gpt-5-mini");
+        await new UserSettingsRepository(test.Factory).SetAsync("AiProvider", "OpenAI");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal("gpt-6-luna", vm.SelectedAiModel!.Id);
+    }
+
+    [Fact]
+    public async Task A_saved_provider_Settings_no_longer_offers_shows_no_models()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        await new UserSettingsRepository(test.Factory).SetAsync("AiProvider", "Mistral");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+        await vm.SaveAsync();
+
+        Assert.Empty(vm.AvailableModels);
+        Assert.Null(vm.SelectedAiModel);
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Mistral")));
+    }
+
+    [Fact]
+    public async Task A_ComboBox_clearing_the_provider_or_model_does_not_throw()
+    {
+        // Two-way bindings can push null back when a ComboBox has no matching item.
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        vm.SelectedAiModel = null;
+        vm.SelectedAiProvider = null!;
+
+        Assert.Empty(vm.AvailableModels);
+        Assert.Null(vm.SelectedAiModel);
+    }
+
+    [Fact]
+    public async Task SaveAsync_BlankKey_StillSavesTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-sonnet-5-5");
+
+        await vm.SaveAsync();
+
+        Assert.Equal(
+            "claude-sonnet-5-5",
+            await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+    }
+
+    [Fact]
+    public async Task SaveAsync_InvalidKey_DoesNotSaveTheModel()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.SelectedAiModel = ModelOf("Anthropic", "claude-opus-5-5");
+        vm.ApiKey = "short";
+
+        await vm.SaveAsync();
+
+        Assert.Null(await new UserSettingsRepository(test.Factory).GetAsync(AiModelCatalog.SettingKey("Anthropic")));
+    }
+
+    [Fact]
+    public async Task SaveAsync_NeverPutsTheApiKeyInUserSettings()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.ApiKey = AnthropicKey;
+
+        await vm.SaveAsync();
+
+        var saved = await new UserSettingsRepository(test.Factory).GetAllAsync();
+        Assert.NotEmpty(saved);
+        Assert.DoesNotContain(AnthropicKey, saved.Values);
     }
 
     [Theory]
@@ -199,6 +432,56 @@ public class SettingsViewModelTests
         Assert.False(vm.IsBusy);
     }
 
+    // ---------------------------------------------------------------- credential store failures
+
+    [Fact]
+    public async Task LoadApiKeyForSelectedProvider_WhenTheStoreFails_SaysSoInsteadOfNotConfigured()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage { ThrowOnGet = true };
+        var logger = new CapturingLogger<SettingsViewModel>();
+        var vm = new SettingsViewModel(new UserSettingsRepository(test.Factory), storage, new FakeAiConnectionService(), logger);
+
+        vm.LoadApiKeyForSelectedProvider();   // the page calls this from a selection handler, so it must not throw
+
+        Assert.Equal("Unavailable", vm.ConnectionStatus);
+        Assert.Contains("couldn't be read", vm.StatusMessage);
+        Assert.Equal(string.Empty, vm.ApiKey);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error && entry.Exception is InvalidOperationException);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WhenTheStoreFails_KeepsTheExplanationOnThePage()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage { ThrowOnGet = true }, new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal("Unavailable", vm.ConnectionStatus);
+        Assert.Contains("couldn't be read", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_Success_IsStillReported_WhenTheSavedKeyCannotBeRead()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.ApiKey = AnthropicKey;
+        storage.ThrowOnGet = true;
+        ConnectionTestFeedback? feedback = null;
+        vm.ConnectionTested += (_, f) => feedback = f;
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal("Connected", vm.ConnectionStatus);
+        Assert.NotNull(feedback);
+        Assert.True(feedback!.Success);
+        Assert.Contains("Save Settings", feedback.Message);
+    }
+
     [Fact]
     public async Task TestConnectionAsync_WhenServiceThrows_ReportsError()
     {
@@ -271,6 +554,24 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task LoadAsync_WhenSettingsCannotBeRead_LogsAndShowsAFriendlyMessage()
+    {
+        var failure = new InvalidOperationException("SQLite Error 1: no such table: UserSettings");
+        var logger = new CapturingLogger<SettingsViewModel>();
+        var vm = new SettingsViewModel(
+            new ThrowingSettingsRepository(failure), new FakeApiKeyStorage(), new FakeAiConnectionService(), logger);
+
+        await vm.LoadAsync();
+
+        Assert.False(vm.IsBusy);
+        Assert.DoesNotContain("SQLite", vm.StatusMessage);
+        Assert.Contains("couldn't be loaded", vm.StatusMessage);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Same(failure, entry.Exception);
+    }
+
+    [Fact]
     public async Task TestConnectionAsync_ServiceThrows_ShowsFailure()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -302,6 +603,9 @@ public class SettingsViewModelTests
         Assert.Equal(new ConnectionTestFeedback(false, "Connection not tested", expectedMessage), feedback);
     }
 
+    private static AiModelOption ModelOf(string provider, string id) =>
+        AiModelCatalog.ForProvider(provider).Single(model => model.Id == id);
+
     /// <summary>Records each ConnectionTested event and whether IsBusy was still set when it fired.</summary>
     private static List<(ConnectionTestFeedback Feedback, bool WasBusy)> CaptureFeedback(SettingsViewModel vm)
     {
@@ -314,13 +618,30 @@ public class SettingsViewModelTests
         TestDatabase test, FakeApiKeyStorage storage, FakeAiConnectionService connection)
         => new(new UserSettingsRepository(test.Factory), storage, connection, NullLogger<SettingsViewModel>.Instance);
 
+    private sealed class ThrowingSettingsRepository(Exception failure) : IUserSettingsRepository
+    {
+        public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+            => Task.FromException<string?>(failure);
+
+        public Task<IReadOnlyDictionary<string, string>> GetAllAsync(CancellationToken cancellationToken = default)
+            => Task.FromException<IReadOnlyDictionary<string, string>>(failure);
+
+        public Task SetAsync(string key, string value, CancellationToken cancellationToken = default)
+            => Task.FromException(failure);
+
+        public Task<bool> DeleteAsync(string key, CancellationToken cancellationToken = default)
+            => Task.FromException<bool>(failure);
+    }
+
     /// <summary>In-memory stand-in for Windows Credential Locker (App-side WindowsApiKeyStorageService).</summary>
     private sealed class FakeApiKeyStorage : IApiKeyStorageService
     {
         public Dictionary<string, string> Keys { get; } = [];
         public bool ThrowOnSave { get; init; }
+        public bool ThrowOnGet { get; set; }
 
-        public string? GetApiKey(string provider) => Keys.GetValueOrDefault(provider);
+        public string? GetApiKey(string provider)
+            => ThrowOnGet ? throw new InvalidOperationException("vault unavailable") : Keys.GetValueOrDefault(provider);
 
         public void SaveApiKey(string provider, string apiKey)
         {

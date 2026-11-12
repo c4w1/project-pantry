@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -46,9 +47,10 @@ public sealed partial class SettingsPage : Page
 
             await dialog.ShowAsync();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // The inline status text already shows the result.
+            App.GetService<ILogger<SettingsPage>>().LogWarning(ex, "Could not show the connection test result");
         }
         finally
         {
@@ -60,9 +62,17 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
 
-        await _viewModel.LoadAsync();
+        try
+        {
+            await _viewModel.LoadAsync();
 
-        ApiKeyPasswordBox.Password = _viewModel.ApiKey;
+            ApiKeyPasswordBox.Password = _viewModel.ApiKey;
+        }
+        catch (Exception ex)
+        {
+            // async void: an exception escaping from here would end the app.
+            _viewModel.ReportLoadFailure(ex);
+        }
     }
 
     private void AiProviderComboBox_SelectionChanged(

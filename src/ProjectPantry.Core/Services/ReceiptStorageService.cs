@@ -3,7 +3,7 @@ namespace ProjectPantry.Core.Services;
 
 /// <summary>
 /// Stores receipt images under %LOCALAPPDATA%\ProjectPantry\receipts as {receiptId:N}.{ext}.
-/// The constructor does no I/O (ValidateOnBuild constructs the graph at startup); the folder is
+/// The constructor does no I/O, as the DI rules require of every service; the folder is
 /// created on the first save.
 /// </summary>
 public sealed class ReceiptStorageService : IReceiptStorageService

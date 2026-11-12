@@ -24,6 +24,24 @@ public static class IngredientClassificationPolicy
     public static bool RequiresConfirmation(ReceiptIngredientStatus status)
         => status is ReceiptIngredientStatus.Uncertain or ReceiptIngredientStatus.Unresolved;
 
+    /// <summary>
+    /// True when the user decided which ingredient a printed line means: they renamed it, or confirmed
+    /// a line the classifier was unsure about. Only these lines are learned; an untouched line or a
+    /// quantity-only correction teaches nothing, and the dictionary already handles it next time.
+    /// </summary>
+    public static bool IsUserNameDecision(ReceiptIngredientEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (entry.Status != ReceiptIngredientStatus.UserCorrected || string.IsNullOrWhiteSpace(entry.IngredientName))
+            return false;
+
+        var renamed = !string.Equals(entry.IngredientName.Trim(), entry.SuggestedIngredientName?.Trim(), StringComparison.OrdinalIgnoreCase);
+        return renamed
+               || entry.MatchKind is IngredientMatchKind.Ambiguous or IngredientMatchKind.None
+               || entry.ClassificationConfidence is null or < ConfirmationThreshold;
+    }
+
     public static ReceiptIngredientEntry CreateEntry(
         Guid entryId,
         ReceiptLineItem line,
@@ -42,7 +60,8 @@ public static class IngredientClassificationPolicy
             Unit: quantity?.Unit,
             ProductIdentifier: line.ProductIdentifier,
             OcrLineSequenceNumber: line.SequenceNumber > 0 ? line.SequenceNumber : null,
-            ClassificationConfidence: Math.Clamp(classification.Confidence, 0m, 1m));
+            ClassificationConfidence: Math.Clamp(classification.Confidence, 0m, 1m),
+            MatchKind: classification.MatchKind);
 
         if (classification.IsNonFood)
             return entry with { Status = ReceiptIngredientStatus.NonFood };

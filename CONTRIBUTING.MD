@@ -22,7 +22,7 @@ Branch names should include the type of work, the topic or component, and the ne
 <type>/<topic>/<netID>
 ```
 
-Types in use: `feature`, `bugfix`, `chore`, `docs`.
+Types in use: `feature`, `fix` (older branches use `bugfix`), `chore`, `docs`.
 
 Examples:
 
@@ -75,7 +75,7 @@ project-pantry/
 │       │   └── Repositories/       # repository layer (DB-07)
 │       ├── Helpers/                # small, stateless utilities (e.g. AppPaths)
 │       ├── Models/                 # domain models the UI binds to (PAN-01, PAN-02, SET-02)
-│       ├── Services/               # DatabaseService (DB-02), IAppInfoService, INavigationService
+│       ├── Services/               # DatabaseService (DB-02), IDatabaseService, INavigationService
 │       └── ViewModels/             # MVVM view models
 └── tests/
     └ ProjectPantry.Tests/          # xUnit tests for Core — mirror Core's folders
@@ -94,7 +94,7 @@ project-pantry/
 | `Data/Repositories/` | Core | Repository classes that read/write those entities |
 | `Helpers/` | Core | Small, stateless utility classes |
 | `Models/` | Core | Domain models that ViewModels bind to |
-| `Services/` | Core | App-level services and **all service interfaces** (`DatabaseService`, `IAppInfoService`, `INavigationService`) |
+| `Services/` | Core | App-level services and **all service interfaces** (`DatabaseService`, `IDatabaseService`, `INavigationService`) |
 | `ViewModels/` | Core | MVVM view models — **always Core, never App** |
 
 **Rule of thumb: if it needs `Microsoft.UI.*`, it goes in App. Everything else goes in Core so it can be tested.**
@@ -131,9 +131,9 @@ Namespaces mirror the **project plus folder path**, including the `.Core` segmen
 | `src/ProjectPantry.Core/Services/DatabaseService.cs` | `ProjectPantry.Core.Services` |
 | `src/ProjectPantry.Core/Services/INavigationService.cs` | `ProjectPantry.Core.Services` |
 | `src/ProjectPantry.Core/Data/Entities/PantryItem.cs` | `ProjectPantry.Core.Data.Entities` |
-| `src/ProjectPantry.Core/ViewModels/MainViewModel.cs` | `ProjectPantry.Core.ViewModels` |
+| `src/ProjectPantry.Core/ViewModels/DashboardViewModel.cs` | `ProjectPantry.Core.ViewModels` |
 | `src/ProjectPantry.App/Services/NavigationService.cs` | `ProjectPantry.App.Services` |
-| `src/ProjectPantry.App/Views/MainPage.xaml.cs` | `ProjectPantry.App.Views` |
+| `src/ProjectPantry.App/Views/DashboardPage.xaml.cs` | `ProjectPantry.App.Views` |
 | `src/ProjectPantry.App/App.xaml.cs` | `ProjectPantry.App` |
 
 Do **not** drop the `.Core` segment. A file in `Core/Services/` is `ProjectPantry.Core.Services`, never `ProjectPantry.Services`.
@@ -189,7 +189,7 @@ public partial string Status { get; set; } = string.Empty;
 
 - Views bind with `x:Bind ViewModel.Property` (add `Mode=OneWay` for anything that changes after load)
 
-See `MainViewModel` / `MainPage` for the reference pattern.
+See `DashboardViewModel` / `DashboardPage` for the reference pattern.
 
 ### New pages and shared UI theme
 
@@ -272,7 +272,7 @@ appearance.
 2. **Register the type the consumer actually asks for.** `DatabaseService`'s constructor takes `IDbContextFactory<PantryDbContext>`, so that interface is what gets registered, not the concrete `PantryDbContextFactory`.
 3. **No `new`'d services and no second `ServiceCollection`.** If you need a type injected, register it in `ConfigureServices`.
 4. **Nothing in Core references `App`.** Never call `App.GetService<T>()` from a ViewModel or service — Core must not depend on the App project, and the tests construct ViewModels directly with fakes. Dependencies come through the constructor.
-5. **Service constructors must stay cheap.** The provider is built with `ValidateOnBuild = true`, which constructs the whole graph during the `App` constructor. No file I/O, no opening connections, no migrations in a constructor — put that in a `Task InitializeAsync()` and await it from `OnLaunched` before the first window activates.
+5. **Service constructors must stay cheap.** The provider is built with `ValidateOnBuild = true`, which checks during the `App` constructor that every registration can be resolved. It does not construct the services: a singleton is created the first time it is resolved, which for most is during startup or the first navigation. No file I/O, no opening connections, no migrations in a constructor — put that in a `Task InitializeAsync()` and await it from `OnLaunched` before the first window activates.
 6. **Views are the one permanent exception**, and only for their own ViewModel. WinUI
    constructs pages through a parameterless constructor during `Frame.Navigate`, so a
    page cannot receive its ViewModel by constructor injection. Resolve it **before**
@@ -422,7 +422,7 @@ The image build fails if any test fails.
 
 ### Editor note
 
-VS Code's C# language server does a design-time build that **skips the XAML markup compiler**, so it never sees the generated `App.g.i.cs` / `MainPage.g.i.cs` partials. It will report phantom missing-assembly and `InitializeComponent` errors in `ProjectPantry.App` even when `dotnet build` succeeds.
+VS Code's C# language server does a design-time build that **skips the XAML markup compiler**, so it never sees the generated `App.g.i.cs` / `DashboardPage.g.i.cs` partials. It will report phantom missing-assembly and `InitializeComponent` errors in `ProjectPantry.App` even when `dotnet build` succeeds.
 
 - `dotnet build` is authoritative; the Problems panel is advisory **for the App project only**
 - Set `"dotnet.defaultSolution": "ProjectPantry.sln"` in `.vscode/settings.json` to reduce it

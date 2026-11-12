@@ -23,7 +23,7 @@
             </StackPanel>
 
             <TextBlock
-                Text="Configure the AI provider and API key used by Project Pantry."
+                Text="Configure the AI provider, model and API key used by Project Pantry."
                 Style="{StaticResource PantryPageSubtitleStyle}"
                 TextWrapping="Wrap" />
 
@@ -47,6 +47,24 @@
             </ComboBox>
 
             <TextBlock
+                Text="Model"
+                FontWeight="SemiBold"
+                Margin="0,12,0,0" />
+
+            <ComboBox
+                ItemsSource="{Binding AvailableModels}"
+                SelectedItem="{Binding SelectedAiModel, Mode=TwoWay}"
+                AutomationProperties.Name="AI model"
+                Width="320"
+                HorizontalAlignment="Left" />
+
+            <TextBlock
+                Text="Used to generate recipes. Each request is billed to your API key, so start with the lowest-cost model."
+                FontSize="12"
+                Opacity="0.7"
+                TextWrapping="Wrap" />
+
+            <TextBlock
                 Text="API Key"
                 Style="{StaticResource PantryCardHeadingStyle}"
                 Margin="{StaticResource StackItemMargin}" />
@@ -60,6 +78,17 @@
             <TextBlock
                 Text="Your API key is stored securely using Windows Credential Locker."
                 Style="{StaticResource PantryCaptionStyle}"
+                TextWrapping="Wrap" />
+
+            <ToggleSwitch
+                Header="Read receipts with AI (uses your API key)"
+                IsOn="{Binding ReadReceiptsWithAi, Mode=TwoWay}"
+                Margin="0,12,0,0" />
+
+            <TextBlock
+                Text="Sends each receipt photo to Anthropic to be read by Claude Haiku 5.5, billed to your Anthropic API key, whichever provider is chosen above. When this is off, photos stay on this PC and are read here. They're also read here if the AI reader can't be used."
+                FontSize="12"
+                Opacity="0.7"
                 TextWrapping="Wrap" />
 
             <StackPanel

@@ -53,7 +53,11 @@ public enum IngredientMatchKind
     /// <summary>The name matches several different ingredients equally well.</summary>
     Ambiguous,
     /// <summary>Nothing in the dictionary matches.</summary>
-    None
+    None,
+    /// <summary>The user confirmed or corrected this printed line on an earlier import.</summary>
+    Learned,
+    /// <summary>The AI receipt reader named this line from the photo, so the dictionary wasn't asked.</summary>
+    AiReader
 }
 
 /// <summary>One purchased product to classify. ProductName is the ING-03 normalized name.</summary>
@@ -70,6 +74,9 @@ public sealed record IngredientClassification(
     string? IngredientName = null,
     bool IsNonFood = false,
     IReadOnlyList<string>? Candidates = null);
+
+/// <summary>A printed line the user named in review, saved as a learned alias. NormalizedKey is the AliasKey of the line.</summary>
+public sealed record ConfirmedReceiptItem(string NormalizedKey, string IngredientName);
 
 /// <summary>
 /// UI-08 → import review handoff (navigation parameter): every reviewed INT-02 entry for one

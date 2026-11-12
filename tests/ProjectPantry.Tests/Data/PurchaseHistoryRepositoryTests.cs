@@ -9,7 +9,7 @@ namespace ProjectPantry.Tests.Data;
 public sealed class PurchaseHistoryRepositoryTests
 {
     [Fact]
-    public async Task SaveImportAsync_SavesAndRetrievesMultipleReceiptLines()
+    public async Task GetByReceiptIdAsync_ReturnsEveryLineOfTheReceipt()
     {
         using var test = await TestDatabase.CreateAsync();
         var repository = new PurchaseHistoryRepository(test.Factory);
@@ -20,7 +20,7 @@ public sealed class PurchaseHistoryRepositoryTests
             CreateRecord("Whole Milk, 1 gal", "Milk", date, "Walmart", MeasurementUnit.Gallon, 1m) with { OcrLineSequenceNumber = 2 }
         };
 
-        Assert.True(await repository.SaveImportAsync(records));
+        await test.SavePurchaseHistoryAsync(records);
 
         var loaded = await repository.GetByReceiptIdAsync(records[0].ReceiptId);
         Assert.Equal(2, loaded.Count);
@@ -38,13 +38,13 @@ public sealed class PurchaseHistoryRepositoryTests
     }
 
     [Fact]
-    public async Task SaveImportAsync_PreservesUnknownRetailerAndMissingPurchaseDate()
+    public async Task GetAllAsync_PreservesUnknownRetailerAndMissingPurchaseDate()
     {
         using var test = await TestDatabase.CreateAsync();
         var repository = new PurchaseHistoryRepository(test.Factory);
         var record = CreateRecord("Local apples", null, null, null, null, null);
 
-        await repository.SaveImportAsync([record]);
+        await test.SavePurchaseHistoryAsync([record]);
 
         var loaded = Assert.Single(await repository.GetAllAsync());
         Assert.Null(loaded.IngredientName);
@@ -55,7 +55,7 @@ public sealed class PurchaseHistoryRepositoryTests
     }
 
     [Fact]
-    public async Task SaveImportAsync_LinksHistoryToIngredientAndInventoryItem()
+    public async Task GetByIngredientIdAsync_ReturnsTheLinkedIngredientAndInventoryItem()
     {
         using var test = await TestDatabase.CreateAsync();
         var ingredient = await new IngredientRepository(test.Factory).AddAsync(new IngredientEntity { Name = "Milk" });
@@ -72,7 +72,7 @@ public sealed class PurchaseHistoryRepositoryTests
             InventoryItemId = inventoryItem.Id
         };
 
-        await repository.SaveImportAsync([record]);
+        await test.SavePurchaseHistoryAsync([record]);
 
         var byIngredient = Assert.Single(await repository.GetByIngredientIdAsync(ingredient.Id));
         Assert.Equal(inventoryItem.Id, byIngredient.InventoryItemId);
@@ -89,7 +89,7 @@ public sealed class PurchaseHistoryRepositoryTests
         {
             IngredientId = ingredient.Id
         };
-        await repository.SaveImportAsync([record]);
+        await test.SavePurchaseHistoryAsync([record]);
 
         var purchases = await repository.GetByRetailerNameAsync("  wALmArt  ");
         var knownRetailers = await repository.GetRetailerNamesAsync();
@@ -105,7 +105,7 @@ public sealed class PurchaseHistoryRepositoryTests
         using var test = await TestDatabase.CreateAsync();
         var repository = new PurchaseHistoryRepository(test.Factory);
         var unknown = CreateRecord("Local market apples", null, null, null, null, null);
-        await repository.SaveImportAsync([unknown]);
+        await test.SavePurchaseHistoryAsync([unknown]);
 
         Assert.Empty(await repository.GetByRetailerNameAsync("Local Market"));
         Assert.Empty(await repository.GetRetailerNamesAsync());
@@ -130,8 +130,8 @@ public sealed class PurchaseHistoryRepositoryTests
             ReceiptId = Guid.NewGuid(),
             IngredientId = ingredient.Id
         };
-        await repository.SaveImportAsync([earlier]);
-        await repository.SaveImportAsync([later]);
+        await test.SavePurchaseHistoryAsync([earlier]);
+        await test.SavePurchaseHistoryAsync([later]);
 
         Assert.Equal("Walmart", await repository.GetMostRecentRetailerForIngredientAsync(ingredient.Id));
 
@@ -149,50 +149,6 @@ public sealed class PurchaseHistoryRepositoryTests
         });
         await db.SaveChangesAsync();
         Assert.Null(await repository.GetMostRecentRetailerForIngredientAsync(ingredient.Id));
-    }
-
-    [Fact]
-    public async Task SaveImportAsync_IsIdempotentAndRejectsDifferentReplay()
-    {
-        using var test = await TestDatabase.CreateAsync();
-        var repository = new PurchaseHistoryRepository(test.Factory);
-        var record = CreateRecord("Milk", "Milk", null, null, MeasurementUnit.Count, 1m);
-
-        Assert.True(await repository.SaveImportAsync([record]));
-        Assert.False(await repository.SaveImportAsync([record]));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            repository.SaveImportAsync([record with { ReceiptDescription = "Different milk" }]));
-
-        Assert.Single(await repository.GetByImportIdAsync(record.ImportId));
-    }
-
-    [Fact]
-    public async Task StageImportAsync_UsesTheCallersTransaction()
-    {
-        using var test = await TestDatabase.CreateAsync();
-        var repository = new PurchaseHistoryRepository(test.Factory);
-        var record = CreateRecord("Milk", "Milk", null, null, null, null);
-
-        await using (var db = test.Factory.CreateDbContext())
-        await using (var transaction = await db.Database.BeginTransactionAsync())
-        {
-            Assert.True(await repository.StageImportAsync(db, [record]));
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
-        }
-
-        Assert.Single(await repository.GetByImportIdAsync(record.ImportId));
-    }
-
-    [Fact]
-    public async Task SaveImportAsync_RejectsUnknownLinkedIngredient()
-    {
-        using var test = await TestDatabase.CreateAsync();
-        var repository = new PurchaseHistoryRepository(test.Factory);
-        var record = CreateRecord("Milk", "Milk", null, null, null, null) with { IngredientId = 999 };
-
-        await Assert.ThrowsAsync<ArgumentException>(() => repository.SaveImportAsync([record]));
-        Assert.Empty(await repository.GetAllAsync());
     }
 
     private static PurchaseHistoryRecord CreateRecord(

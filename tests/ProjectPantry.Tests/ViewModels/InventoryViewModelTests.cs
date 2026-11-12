@@ -51,6 +51,57 @@ public partial class InventoryViewModelTests
     }
 
     [Fact]
+    public async Task LoadAsync_GroupsSameIngredientAndUnit_AndShowsTheirCombinedTotal()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+        // Two cartons that expire on different days are separate entries in one group. Rows that
+        // match in every respect, expiration date included, are merged when the pantry is read.
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1.5, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 1) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 8) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Gallon });
+
+        var vm = new InventoryViewModel(inventory, new FakeNavigationService());
+        await vm.LoadAsync();
+
+        Assert.Equal(2, vm.InventoryGroups.Count);
+        var literGroup = vm.InventoryGroups.Single(group => group.Unit == MeasurementUnit.Liter);
+        Assert.Equal("Milk", literGroup.IngredientName);
+        Assert.Equal(3.5, literGroup.TotalQuantity);
+        Assert.Equal("3.5 Liter", literGroup.TotalQuantityText);
+        Assert.Equal(2, literGroup.Entries.Count);
+        Assert.Contains("Total: 3.5 Liter", vm.SelectedGroupDetails);
+        Assert.Equal("2 pantry items", vm.ResultSummary);
+
+        vm.SelectedSortOption = InventorySortOption.All.Single(option => option.Order == InventorySortOrder.QuantityAscending);
+        Assert.Equal(MeasurementUnit.Gallon, vm.InventoryGroups[0].Unit);
+        vm.SelectedSortOption = InventorySortOption.All.Single(option => option.Order == InventorySortOrder.QuantityDescending);
+        Assert.Equal(MeasurementUnit.Liter, vm.InventoryGroups[0].Unit);
+    }
+
+    [Fact]
+    public async Task SelectingBatchWithinGroupKeepsEditAndDeleteTargetSpecific()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 1) });
+        var second = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 8) });
+        var navigation = new FakeNavigationService();
+        var vm = new InventoryViewModel(inventory, navigation);
+        await vm.LoadAsync();
+
+        vm.SelectedInventoryItem = vm.SelectedInventoryGroup!.Entries.Single(item => item.Id == second.Id);
+        vm.EditInventoryItemCommand.Execute(null);
+
+        Assert.Equal(typeof(EditInventoryItemViewModel), navigation.LastRequestedType);
+        Assert.Equal(second.Id, navigation.LastParameter);
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenPantryIsEmpty_ShowsHelpfulEmptyState()
     {
         var vm = new InventoryViewModel(new FakeInventoryRepository(), new FakeNavigationService());

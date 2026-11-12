@@ -65,6 +65,17 @@ public sealed class ReceiptQuantityParserTests
     }
 
     [Theory]
+    [InlineData("BNLS CHKN BRST 2 @ 3.49", 2, MeasurementUnit.Count)]   // the total was taken as the price
+    [InlineData("BNLS CHKN BRST 2 @", 2, MeasurementUnit.Count)]        // the only amount was taken as the price
+    [InlineData("LIMES 3 X 0.89", 3, MeasurementUnit.Count)]
+    [InlineData("COKE ZERO QTY 3", 3, MeasurementUnit.Count)]
+    [InlineData("DEL MONTE CORN 15OZ 2 @ 1.48", 30, MeasurementUnit.Ounce)]
+    public void Parse_reads_a_count_printed_on_the_item_line(string description, double quantity, MeasurementUnit unit)
+    {
+        Assert.Equal(new ParsedQuantity((decimal)quantity, unit), ReceiptQuantityParser.Parse(Item(description)));
+    }
+
+    [Theory]
     [InlineData("KRFT SHRD CHDR")]
     [InlineData("MILK 2% GAL")]          // a unit with no amount is not a quantity
     [InlineData("GRND BEEF 80/20")]      // a lean ratio is not a quantity

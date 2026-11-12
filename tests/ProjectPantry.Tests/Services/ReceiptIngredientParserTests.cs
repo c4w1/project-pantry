@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
+using ProjectPantry.Tests.Data;
 using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.Services;
@@ -196,14 +198,14 @@ public sealed class ReceiptIngredientParserTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => CreateParser().ParseAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.WalmartGrocery), cancelled.Token));
+            () => CreateParser().ParseAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.WalmartGrocery), cancellationToken: cancelled.Token));
     }
 
     [Fact]
     public async Task ParseAsync_uses_whichever_classifier_is_injected()
     {
         var classifier = new FixedClassifier(new IngredientClassification(IngredientMatchKind.Exact, 0.99m, "Mystery"));
-        var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
+        var parser = CreateParser(classifier);
 
         var entries = await parser.ParseAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.CostcoBulk));
 
@@ -214,7 +216,7 @@ public sealed class ReceiptIngredientParserTests
     [Fact]
     public async Task ParseAsync_rejects_a_classifier_that_drops_results()
     {
-        var parser = new ReceiptIngredientParser(new FixedClassifier(null), NullLogger<ReceiptIngredientParser>.Instance);
+        var parser = CreateParser(new FixedClassifier(null));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => parser.ParseAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.WalmartGrocery)));
@@ -233,8 +235,181 @@ public sealed class ReceiptIngredientParserTests
         Assert.Contains(entries, entry => entry.IngredientName == "Marinara Sauce");
     }
 
-    private static ReceiptIngredientParser CreateParser()
-        => new(new RuleBasedIngredientClassifier(), NullLogger<ReceiptIngredientParser>.Instance);
+    [Fact]
+    public async Task ParseAsync_prefers_a_learned_alias_over_the_dictionary()
+    {
+        var aliases = new FakeAliasRepository { Aliases = { ["GV WHL MLK 1GAL"] = "Oat Milk" } };
+
+        var entries = await CreateParser(aliases: aliases).ParseAsync(Receipt("GV WHL MLK 1GAL 3.27 N"), "Walmart");
+
+        var entry = Assert.Single(entries);
+        Assert.Equal(Classified, entry.Status);
+        Assert.Equal("Oat Milk", entry.IngredientName);
+        Assert.Equal("Oat Milk", entry.SuggestedIngredientName);
+        Assert.Equal(IngredientMatchKind.Learned, entry.MatchKind);
+        Assert.Equal(1m, entry.ClassificationConfidence);
+        Assert.True(entry.IncludeInInventory);
+        Assert.Equal("Walmart", aliases.LastStore);
+    }
+
+    [Fact]
+    public async Task ParseAsync_lets_a_learned_alias_overrule_a_non_food_match()
+    {
+        var aliases = new FakeAliasRepository { Aliases = { ["DAWN DISH SOAP"] = "Dish Soap" } };
+
+        var entry = Assert.Single(await CreateParser(aliases: aliases).ParseAsync(Receipt("DAWN DISH SOAP 3.97 X")));
+
+        Assert.Equal(Classified, entry.Status);
+        Assert.Equal("Dish Soap", entry.IngredientName);
+    }
+
+    [Theory]
+    [InlineData("Kroger", "Chicken Breast")]    // this store's alias
+    [InlineData("KROGER", "Chicken Breast")]
+    [InlineData("Walmart", "Boneless Chicken")] // no alias here, so the most recent from anywhere
+    [InlineData(null, "Boneless Chicken")]
+    public async Task ParseAsync_looks_up_the_stores_aliases_first(string? store, string expected)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var aliases = new AliasRepository(test.Factory);
+        await aliases.UpsertAsync([new ConfirmedReceiptItem("BNLS CHKN BRST", "Chicken Breast")], "Kroger");
+        await Task.Delay(5);
+        await aliases.UpsertAsync([new ConfirmedReceiptItem("BNLS CHKN BRST", "Boneless Chicken")], "Aldi");
+
+        var entry = Assert.Single(await CreateParser(aliases: aliases).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N"), store));
+
+        Assert.Equal(expected, entry.IngredientName);
+    }
+
+    [Fact]
+    public async Task ParseAsync_finds_an_alias_through_ocr_noise_and_item_codes()
+    {
+        var aliases = new FakeAliasRepository { Aliases = { ["BANANAS"] = "Plantains", ["BROCCOLI CROWNS"] = "Broccolini" } };
+
+        var entries = await CreateParser(aliases: aliases).ParseAsync(Receipt("4011 BANANAS 1.12 F", "BROCC0LI CROWNS 1.99 F"));
+
+        Assert.Equal(["Plantains", "Broccolini"], entries.Select(entry => entry.IngredientName));
+    }
+
+    [Fact]
+    public async Task ParseAsync_skips_the_classifier_when_every_line_is_learned()
+    {
+        var classifier = new FixedClassifier(null);   // would be rejected if it were asked
+        var aliases = new FakeAliasRepository { Aliases = { ["GV WHL MLK"] = "Milk", ["GV HONEY"] = "Honey" } };
+
+        var entries = await CreateParser(classifier, aliases).ParseAsync(Receipt("GV WHL MLK 3.27 N", "GV HONEY 3.84 N"));
+
+        Assert.Equal(2, entries.Count);
+        Assert.Empty(classifier.Requests);
+    }
+
+    [Fact]
+    public async Task ParseAsync_sends_only_unlearned_lines_to_the_classifier_and_keeps_receipt_order()
+    {
+        var classifier = new FixedClassifier(new IngredientClassification(IngredientMatchKind.Exact, 0.99m, "From Classifier"));
+        var aliases = new FakeAliasRepository { Aliases = { ["GV WHL MLK"] = "From Alias" } };
+
+        var entries = await CreateParser(classifier, aliases).ParseAsync(Receipt("GV HONEY 3.84 N", "GV WHL MLK 3.27 N", "GV OATS 2.18 N"));
+
+        Assert.Equal(["From Classifier", "From Alias", "From Classifier"], entries.Select(entry => entry.IngredientName));
+        Assert.Equal(["GV HONEY", "GV OATS"], classifier.Requests.Select(request => request.ReceiptDescription));
+    }
+
+    [Fact]
+    public async Task ParseAsync_still_reads_the_printed_quantity_of_a_learned_line()
+    {
+        var aliases = new FakeAliasRepository { Aliases = { ["BANANAS"] = "Plantains" } };
+
+        var entry = Assert.Single(await CreateParser(aliases: aliases).ParseAsync(Receipt("BANANAS 1.26 N", "2.13 lb @ 0.59 /lb")));
+
+        Assert.Equal(2.13m, entry.Quantity);
+        Assert.Equal(MeasurementUnit.Pound, entry.Unit);
+    }
+
+    [Fact]
+    public async Task ParseAsync_reuses_the_pantry_spelling_of_a_matched_name()
+    {
+        var pantry = new IngredientSuggestionServiceTests.FakeIngredientRepository { Names = ["chicken breasts"] };
+
+        var entry = Assert.Single(await CreateParser(ingredients: pantry).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N")));
+
+        Assert.Equal("chicken breasts", entry.IngredientName);
+        Assert.Equal("chicken breasts", entry.SuggestedIngredientName);
+    }
+
+    [Fact]
+    public async Task ParseAsync_does_not_swap_a_matched_name_for_a_similar_ingredient()
+    {
+        var classifier = new FixedClassifier(new IngredientClassification(IngredientMatchKind.Exact, 0.99m, "Custard"));
+        var pantry = new IngredientSuggestionServiceTests.FakeIngredientRepository { Names = ["Mustard"] };
+
+        var entry = Assert.Single(await CreateParser(classifier, ingredients: pantry).ParseAsync(Receipt("VANILLA CUSTARD 2.50 N")));
+
+        Assert.Equal("Custard", entry.IngredientName);
+    }
+
+    [Theory]
+    [InlineData(IngredientMatchKind.Phrase, 0.5, "Brocolli", "Broccoli")]    // uncertain guess
+    [InlineData(IngredientMatchKind.None, 0.0, null, "Greek Yogurt")]        // the cleaned printed name, unmatched
+    public async Task ParseAsync_offers_the_pantry_spelling_on_a_line_the_user_must_confirm(
+        IngredientMatchKind kind, double confidence, string? classified, string expected)
+    {
+        var classifier = new FixedClassifier(new IngredientClassification(kind, (decimal)confidence, classified));
+        var pantry = new IngredientSuggestionServiceTests.FakeIngredientRepository { Names = ["Broccoli", "Greek Yogurt"] };
+
+        var entry = Assert.Single(await CreateParser(classifier, ingredients: pantry).ParseAsync(Receipt("GREEK YOGHURT 5.49 N")));
+
+        Assert.True(IngredientClassificationPolicy.RequiresConfirmation(entry.Status));
+        Assert.Equal(expected, entry.SuggestedIngredientName);
+    }
+
+    [Fact]
+    public async Task ParseAsync_uses_the_dictionary_when_aliases_cannot_be_read()
+    {
+        var aliases = new FakeAliasRepository { Throw = new InvalidOperationException("no such table") };
+
+        var entry = Assert.Single(await CreateParser(aliases: aliases).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N")));
+
+        Assert.Equal("Chicken Breast", entry.IngredientName);
+    }
+
+    [Fact]
+    public async Task ParseAsync_keeps_the_classified_name_when_the_pantry_cannot_be_read()
+    {
+        var pantry = new IngredientSuggestionServiceTests.FakeIngredientRepository { Throw = new InvalidOperationException("locked") };
+
+        var entry = Assert.Single(await CreateParser(ingredients: pantry).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N")));
+
+        Assert.Equal("Chicken Breast", entry.IngredientName);
+    }
+
+    [Fact]
+    public async Task ParseAsync_does_not_treat_a_cancelled_lookup_as_a_failed_one()
+    {
+        var aliases = new FakeAliasRepository { Throw = new OperationCanceledException() };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateParser(aliases: aliases).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N")));
+    }
+
+    [Fact]
+    public async Task ParseAsync_lets_a_classifier_failure_reach_the_caller()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateParser(new ThrowingClassifier()).ParseAsync(Receipt("BNLS CHKN BRST 9.84 N")));
+    }
+
+    private static ReceiptOcrResult Receipt(params string[] lines) => new RawTextPayload(lines).ToOcrResult(Guid.NewGuid());
+
+    private static ReceiptIngredientParser CreateParser(
+        IIngredientClassifier? classifier = null,
+        IAliasRepository? aliases = null,
+        IIngredientRepository? ingredients = null)
+        => new(
+            classifier ?? new RuleBasedIngredientClassifier(),
+            aliases ?? new FakeAliasRepository(),
+            ingredients ?? new IngredientSuggestionServiceTests.FakeIngredientRepository(),
+            NullLogger<ReceiptIngredientParser>.Instance);
 
     private static Task<IReadOnlyList<ReceiptIngredientEntry>> ParseFixtureAsync(string fixture)
         => CreateParser().ParseAsync(ReceiptFixtures.LoadOcr(fixture));
@@ -251,5 +426,12 @@ public sealed class ReceiptIngredientParserTests
             IReadOnlyList<IngredientClassification> results = result is null ? [] : products.Select(_ => result).ToList();
             return Task.FromResult(results);
         }
+    }
+
+    private sealed class ThrowingClassifier : IIngredientClassifier
+    {
+        public Task<IReadOnlyList<IngredientClassification>> ClassifyAsync(
+            IReadOnlyList<ProductClassificationRequest> products, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The classifier is unavailable.");
     }
 }

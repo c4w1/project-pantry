@@ -49,7 +49,8 @@ The aim is to reduce food waste, save time, and make dinner decisions based on r
 | Navigation | `NavigationView` shell + `INavigationService`, routed by ViewModel type |
 | Database | SQLite via EF Core, local to the machine |
 | Testing | xUnit |
-| AI/ML support | Claude API for parsing receipt data and generating constrained meal suggestions |
+| OCR | Tesseract, run locally (x64 only; see [ARM64](#arm64)) |
+| AI support | Optional, with the user's own API key: recipe generation through Anthropic, OpenAI or Google Gemini, and receipt reading through Anthropic |
 
 This is a **local desktop application**. There is no server, no account system, and no cloud database — user data lives in a SQLite file on their own machine.
 
@@ -72,15 +73,15 @@ project-pantry/
 ├── src/
 │   ├── ProjectPantry.App/
 │   │   ├── Assets/  Converters/  Styles/
-│   │   ├── Services/               # NavigationService, ViewRegistry (need Microsoft.UI.*)
-│   │   ├── Views/                  # ShellPage, DashboardPage, InventoryPage, SettingsPage
+│   │   ├── Services/               # NavigationService, ViewRegistry and other services that need Microsoft.UI.* or WinRT
+│   │   ├── Views/                  # ShellPage plus one page per destination (pantry, receipts, recipes, settings)
 │   │   ├── App.xaml(.cs)           # composition root — DI container
 │   │   └── MainWindow.xaml(.cs)    # hosts ShellPage in a root Frame
 │   └── ProjectPantry.Core/
 │       ├── Data/                   # DbContext, Entities/, Repositories/
 │       ├── Helpers/                # AppPaths, small stateless utilities
 │       ├── Models/                 # domain models the UI binds to
-│       ├── Services/               # DatabaseService, AppInfoService, INavigationService
+│       ├── Services/               # DatabaseService, INavigationService, receipt and AI services
 │       └── ViewModels/             # all ViewModels — never in App
 └── tests/ProjectPantry.Tests/
 ```
@@ -93,7 +94,7 @@ Namespaces mirror project + folder path, including the `.Core` segment — a fil
 
 - **`App.xaml.cs` is the single composition root.** Services and ViewModels are resolved from the DI container, never newed up inline. Services are registered as singletons, ViewModels as transients. Registrations happen in exactly one place: `ConfigureServices()`.
 - **ViewModels take dependencies through the constructor.** Nothing in Core references the App project, which is what makes ViewModels unit-testable with fakes.
-- **Service constructors stay cheap.** The provider is built with `ValidateOnBuild = true`, so the whole object graph is constructed at startup. Real work (opening the database, running migrations) goes in `InitializeAsync()`, awaited from `OnLaunched` before the first window appears.
+- **Service constructors stay cheap.** The provider is built with `ValidateOnBuild = true`, which checks at startup that every registration can be resolved. It does not construct anything: a singleton is created the first time something asks for it, which for most services is during startup or the first navigation. Real work (opening the database, running migrations) goes in `InitializeAsync()`, awaited from `OnLaunched` before the first window appears.
 - **Navigation goes through `INavigationService` and is requested by ViewModel type**, never by page type or string. `ShellPage` owns the `NavigationView` and the content `Frame`; the frame is private to the service. ViewModel-to-Page pairs are declared in one place, `App/Services/ViewRegistry.cs`, one line per destination. The interface is Core-side and `Frame`-free so ViewModels stay testable; the implementation is App-side because it holds the frame.
 - **Pages resolve their own ViewModel** via `App.GetService<T>()`, *before* `InitializeComponent()` — WinUI builds pages with a parameterless constructor during `Frame.Navigate`, so constructor injection isn't available to them. This is the one sanctioned exception to the DI rules.
 - **The database initializes itself on first run** at `%LOCALAPPDATA%\ProjectPantry\pantry.db`, applying EF Core migrations.
@@ -171,6 +172,10 @@ dotnet test  tests/ProjectPantry.Tests
 
 That covers most of the codebase — ViewModels, services, repositories, and entities all live in Core. Only Views and the navigation *implementation* require Windows.
 
+### ARM64
+
+The app builds and runs on ARM64, but **receipt scanning on the PC isn't supported there yet.** The Tesseract package ships x86 and x64 native libraries only, so an ARM64 build can't load the OCR engine. Scanning a receipt shows "Receipt scanning isn't supported on ARM64 yet" instead of a generic error. Reading receipts with AI (the **Read receipts with AI** switch in Settings) doesn't use Tesseract and works on ARM64. Everything else in the app is unaffected.
+
 Build Core on its own before pushing even on Windows. It's the only check that catches a WinUI type leaking into Core; building App alone won't, because App supplies the WinUI assemblies to its project reference.
 
 Avoid building the same working tree from both a Linux container and Windows; the `obj/` folders end up with conflicting runtime identifiers. `git clean -xdf src tests` clears it.
@@ -193,27 +198,31 @@ Avoid building the same working tree from both a Linux container and Windows; th
 
 ## Current status
 
-Sprint 1 — application shell, local database, and pantry inventory.
+Sprint 3 — AI-assisted features on top of the pantry and the receipt pipeline.
 
-Landed:
+Built:
 
-- WinUI 3 solution with the App / Core / Tests split
-- MVVM baseline (`ViewModelBase`, `MainViewModel`, `MainPage`)
-- DI container in `App.xaml.cs` with documented lifetime conventions *(APP-04)*
-- SQLite + EF Core database with startup migration *(DB-02, DB-06)*
-- xUnit test project running in CI via Docker
+- **App shell.** `NavigationView` with Home, Pantry, Recipes, Receipt Import, Receipt History and Settings; DI container in `App.xaml.cs`; logging to `%LOCALAPPDATA%\ProjectPantry\logs`
+- **Pantry.** Add, edit and delete ingredients and pantry entries; search, category filter and quantity sort; a Home summary
+- **Database.** SQLite + EF Core, created and migrated at startup
+- **Receipts.** Upload a JPG, PNG, WebP or HEIC photo; local OCR with Tesseract; rule-based ingredient classification with a review step; import into the pantry; purchase history and retailer detection
+- **Alias learning.** Corrections made during review are remembered for the next receipt
+- **AI, optional.** Recipe generation from what is in the pantry, soonest-to-expire first, through Anthropic, OpenAI or Google Gemini; receipt reading through Anthropic instead of local OCR
+- **Tests.** xUnit tests for Core, run with `dotnet test` or the Docker image
 
-In progress:
+Not built yet:
 
-- `NavigationView` shell, `INavigationService`, and three placeholder destinations — Home, Pantry, Settings *(APP-07)*
-- entity and repository layer
-- pantry inventory UI
+- dietary and cooking-time filters
+- meal completion tracking that deducts what was cooked from the pantry
+- waste reporting
+
+The design notes for each lane are in [`docs/`](docs/).
 
 ## Roadmap
 
 1. **Sprint 1** — app shell, navigation, SQLite database, manual pantry inventory
-2. **Sprint 2** — receipt pipeline: parse receipt text and photos into inventory items via the Claude API
-3. **Sprint 3** — meal suggestions ranked by what's on hand and what's expiring soon
+2. **Sprint 2** — receipt pipeline: OCR, ingredient classification, review and import into the pantry, purchase history
+3. **Sprint 3** — recipes from what's on hand and what's expiring soon, alias learning, AI receipt reading
 4. **Later** — dietary and cooking-time filters, usage tracking, waste reporting
 
 ---

@@ -16,9 +16,9 @@ public static class ReceiptLineExtractor
         RegexOptions.IgnoreCase |
         RegexOptions.CultureInvariant;
 
-    // Single letters printed beside a price to mark tax/food-stamp status.
+    // Letters printed beside a price to mark tax/food-stamp status (Walmart N/F/X/KF, Target NF/T, Costco A/E).
     private const string TaxFlag =
-        "(?:NF|FT|TF|TX|FN|N|F|T|X|A|E|B|S)";
+        "(?:KF|NF|FT|TF|TX|FN|N|F|T|X|A|E|B|S)";
 
     /*
      * Receipt OCR commonly confuses a decimal point with a comma:
@@ -41,6 +41,16 @@ public static class ReceiptLineExtractor
         @"(?<![\w.,])\d{5,14}(?![\w.,%])",
         Options);
 
+    // A tax flag left behind an item code once OCR has moved the price to a line of its own.
+    private static readonly Regex FlagAfterItemCode = new(
+        $@"(?<=(?<![\w.,])\d{{5,14}})\s+{TaxFlag}\s*$",
+        Options);
+
+    // The amount printed after a unit price is what the item cost: "2 @ 3.49 6.98", "2.13 LB @ $0.59 /LB 1.26".
+    private static readonly Regex DetailTotal = new(
+        @"(?:@|X|AT)\s*(?:1\s*[A-Z]+\s*/\s*)?\$?\d+\.\d{2}(?:\s*/\s*[A-Z]+)?\s+\$?(?<total>\d{1,5}\.\d{2})",
+        Options);
+
     // Costco prints a one-letter flag before the item number.
     private static readonly Regex LeadingItemFlag = new(
         @"^[EA]\s+(?=\d{4,}\b)",
@@ -53,6 +63,10 @@ public static class ReceiptLineExtractor
     private static readonly Regex Whitespace = new(
         @"\s+",
         Options);
+
+    /// <summary>A weight or multi-buy line printed under an item ("2 @ 3.99"), which belongs to that item.</summary>
+    public static bool IsQuantityLine(string text) =>
+        Continuation.IsMatch(Whitespace.Replace(text, " ").Trim());
 
     public static IReadOnlyList<ReceiptLineItem> Extract(
         ReceiptOcrResult ocrResult)
@@ -93,6 +107,10 @@ public static class ReceiptLineExtractor
                             previous.Detail is null
                                 ? text
                                 : $"{previous.Detail}\n{text}",
+
+                        Price =
+                            previous.Price ??
+                            ReadDetailTotal(text),
 
                         LineConfidence =
                             MinConfidence(
@@ -223,6 +241,11 @@ public static class ReceiptLineExtractor
                 text,
                 string.Empty);
 
+        text =
+            FlagAfterItemCode.Replace(
+                text,
+                string.Empty);
+
         string? identifier =
             null;
 
@@ -253,6 +276,19 @@ public static class ReceiptLineExtractor
             description,
             price,
             identifier);
+    }
+
+    private static decimal? ReadDetailTotal(
+        string detail)
+    {
+        var total =
+            DetailTotal.Match(detail);
+
+        return total.Success
+            ? decimal.Parse(
+                total.Groups["total"].Value,
+                CultureInfo.InvariantCulture)
+            : null;
     }
 
     private static decimal? MinConfidence(

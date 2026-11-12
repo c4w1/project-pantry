@@ -21,13 +21,20 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         {
             [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
             [".png"] = "image/png",  [".webp"] = "image/webp",
+            [".heic"] = "image/heic", [".heif"] = "image/heif",
         };
 
     public static IReadOnlyCollection<string> AllowedExtensions => ContentTypes.Keys;
-    public const long MaxBytes = 5 * 1024 * 1024;   // upload-level limit; OCR lane may want a different one
+    public const long MaxBytes = 20 * 1024 * 1024;   // upload-level limit; phone photos can be this large
+
+    /// <summary>Longer photos are shrunk to this before OCR. Receipt text stays well above the size Tesseract needs.</summary>
+    public const int MaxOcrLongEdgePixels = 3000;
+
+    private const string HeifUnreadableMessage = "This PC can't read that HEIC photo. Export it as a JPG and try again.";
 
     private readonly IReceiptOcrProcessor _ocr;
     private readonly IReceiptStorageService _storage;
+    private readonly IReceiptImagePreparer _imagePreparer;
     private readonly INavigationService _navigation;
     private readonly ILogger<ReceiptUploadViewModel> _logger;
 
@@ -36,11 +43,16 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     private Guid? _reviewReceiptId;
     private ReceiptOcrStatus _reviewStatus;
 
-    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, INavigationService navigation,
-        ILogger<ReceiptUploadViewModel> logger)
+    // Once a receipt has gone to classification it may have been imported, and purchase history
+    // refers to it by this ID. From then on its stored copy is no longer this page's to delete.
+    private Guid? _handedOffReceiptId;
+
+    public ReceiptUploadViewModel(IReceiptOcrProcessor ocr, IReceiptStorageService storage, IReceiptImagePreparer imagePreparer,
+        INavigationService navigation, ILogger<ReceiptUploadViewModel> logger)
     {
         _ocr = ocr;
         _storage = storage;
+        _imagePreparer = imagePreparer;
         _navigation = navigation;
         _logger = logger;
         ReviewedLines.CollectionChanged += OnReviewedLinesChanged;
@@ -58,9 +70,20 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     public bool HasOcrResult => ReviewedLines.Count > 0;
     public bool HasLowConfidence => ReviewedLines.Any(line => line.IsLowConfidence);
-    public string OverallConfidenceText => OverallConfidence is decimal confidence
-        ? $"Overall confidence: {confidence:P0}"
-        : "Overall confidence unavailable";
+    public string OverallConfidenceText => IsReadByAi
+        ? ReceiptOcrLineViewModel.ReadByAiText
+        : OverallConfidence is decimal confidence
+            ? $"Overall confidence: {confidence:P0}"
+            : "Overall confidence unavailable";
+
+    private bool IsReadByAi => ReviewedLines.Any(line => line.Reading is not null);
+
+    /// <summary>A message about this scan that doesn't stop it being used, such as prices that don't add up.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReviewNote))]
+    public partial string ReviewNote { get; set; } = string.Empty;
+
+    public bool HasReviewNote => !string.IsNullOrEmpty(ReviewNote);
 
     public IReadOnlyList<string> ReviewedRawText => ReviewedLines
         .Select(line => line.Text.Trim())
@@ -72,7 +95,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
             HasLowConfidence ? ReceiptOcrStatus.PartiallySucceeded : _reviewStatus,
             string.Join(Environment.NewLine, ReviewedRawText),
             ReviewedLines.Where(line => !string.IsNullOrWhiteSpace(line.Text))
-                .Select((line, index) => new ReceiptOcrLine(index + 1, line.Text.Trim(), line.Confidence)).ToList(),
+                .Select((line, index) => new ReceiptOcrLine(index + 1, line.Text.Trim(), line.Confidence, line.Reading)).ToList(),
             OverallConfidence)
         : null;
 
@@ -101,19 +124,21 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
     public bool SetReceiptFile(string path)
     {
+        AbandonScan();
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        DeleteReviewedCopy();
         ClearReview();
 
         var ext = Path.GetExtension(path);
         if (!ContentTypes.ContainsKey(ext))
-            return Reject("Please choose a JPG, PNG, or WebP image.");
+            return Reject("Please choose a JPG, PNG, WebP, or HEIC image.");
         if (!File.Exists(path))
             return Reject("That file couldn't be found.");
 
         var length = new FileInfo(path).Length;
         if (length > MaxBytes)
-            return Reject("That image is over 5 MB. Try a smaller photo.");
+            return Reject($"That image is over {MaxBytes / (1024 * 1024)} MB. Try a smaller photo.");
 
         string? detected;
         try { detected = ReadSignature(path); }
@@ -130,8 +155,11 @@ public partial class ReceiptUploadViewModel : ViewModelBase
 
         if (detected is null) 
         {
-            return Reject("That file isn't a valid JPG, PNG, or WebP image.");
+            return Reject("That file isn't a valid JPG, PNG, WebP, or HEIC image.");
         }
+
+        if (ImageSignature.IsHeif(detected) && !_imagePreparer.CanReadHeif)
+            return Reject(HeifUnreadableMessage);
 
         _receiptId = Guid.NewGuid();
         _logger.LogDebug("Receipt {ReceiptId} selected: {ContentType}, {Bytes} bytes", _receiptId, detected, length);
@@ -143,15 +171,27 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         return true;
     }
 
-    /// <summary>Removes the chosen receipt and any messages (the Remove button).</summary>
+    /// <summary>Logs a failure in the page's file picker or drop handling and shows it.</summary>
+    public void ReportFileFailure(Exception exception)
+    {
+        _logger.LogError(exception, "Could not open the chosen receipt file");
+        Reject("That file couldn't be opened. Please try again.");
+    }
+
+    /// <summary>
+    /// Removes the chosen receipt, its scan and any messages, stopping a scan that is still running.
+    /// Used by the Remove button and when a new navigation reuses the cached page.
+    /// </summary>
     public void Clear()
     {
+        AbandonScan();
         _contentType = null;
         SelectedFilePath = null;
         FileName = NoFileText;
         FileSizeText = string.Empty;
         ErrorMessage = string.Empty;
         Status = string.Empty;
+        DeleteReviewedCopy();
         ClearReview();
     }
 
@@ -160,85 +200,199 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSubmit), IncludeCancelCommand = true)]
     private async Task SubmitAsync(CancellationToken ct)
     {
+        // Clear or a newly chosen file can take over the page during an await. This scan then has
+        // nothing left to report, because what's on the page is no longer the file it is reading.
+        var receiptId = _receiptId;
+        var sourcePath = SelectedFilePath!;
+        var contentType = _contentType!;
+        var fileName = FileName;
+
+        void Show(string status, string error = "") => ShowIfCurrent(receiptId, status, error);
+
         ErrorMessage = string.Empty;
+        ReviewNote = string.Empty;
+        var scanned = false;
         try
         {
-            StoredReceipt stored;
-            try
-            {
-                Status = "Saving receipt…";
-                stored = await _storage.SaveAsync(_receiptId, SelectedFilePath!, _contentType!, ct);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", _receiptId);
-                Status = string.Empty;
-                ErrorMessage = "We couldn't save a copy of that receipt. Check your disk space and try again.";
+            var stored = await PrepareAndStoreAsync(receiptId, sourcePath, contentType, ct);
+            if (stored is null)
                 return;
-            }
-            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", _receiptId);
 
-            Status = "Scanning receipt…";
+            Show("Scanning receipt…");
             await using var stream = _storage.OpenRead(stored);
-            var input = new ReceiptImageInput(_receiptId, stream, stored.ContentType, FileName);
+            var input = new ReceiptImageInput(receiptId, stream, stored.ContentType, fileName);
 
             var imageErrors = ReceiptContractValidation.ValidateImage(input);
             if (imageErrors.Count > 0)
             {
                 _logger.LogError("Image input for receipt {ReceiptId} failed contract validation: {Errors}",
-                    _receiptId, string.Join("; ", imageErrors));
-                Status = string.Empty;
-                ErrorMessage = "Something went wrong preparing that image.";
+                    receiptId, string.Join("; ", imageErrors));
+                Show(string.Empty, "Something went wrong preparing that image.");
                 return;
             }
 
             var result = await _ocr.ExtractAsync(input, ct);
 
+            // The engine only checks the token between lines, so it can finish a cancelled scan.
+            ct.ThrowIfCancellationRequested();
+
             var ocrErrors = ReceiptContractValidation.ValidateOcr(result);
-            if (result.ReceiptId != _receiptId || ocrErrors.Count > 0)
+            if (result.ReceiptId != receiptId || ocrErrors.Count > 0)
             {
                 _logger.LogError(
                     "OCR result for receipt {ReceiptId} violated the contract (result ID {ResultReceiptId}): {Errors}",
-                    _receiptId, result.ReceiptId, string.Join("; ", ocrErrors));
-                Status = string.Empty;
-                ErrorMessage = "The scanner returned an unexpected result. Please try again.";
+                    receiptId, result.ReceiptId, string.Join("; ", ocrErrors));
+                Show(string.Empty, "The scanner returned an unexpected result. Please try again.");
                 return;
             }
 
             if (result.Status == ReceiptOcrStatus.Failed)
             {
                 _logger.LogWarning("OCR failed for receipt {ReceiptId}: {ErrorCode} {ErrorMessage}",
-                    _receiptId, result.ErrorCode, result.ErrorMessage);
-                Status = string.Empty;
-                ErrorMessage = result.ErrorCode == "ENGINE_UNAVAILABLE"
-                    ? "The receipt scanner is unavailable. Please try again after restarting the app."
-                    : "We couldn't read that receipt. Try a clearer, well-lit photo.";
+                    receiptId, result.ErrorCode, result.ErrorMessage);
+                ReviewNote = result.ReviewNote ?? string.Empty;
+                Show(string.Empty, result.ErrorCode switch
+                {
+                    TesseractReceiptOcrProcessor.UnsupportedArchitectureErrorCode =>
+                        "Receipt scanning isn't supported on ARM64 yet. To scan on this PC, turn on Read receipts with AI in Settings.",
+                    "ENGINE_UNAVAILABLE" =>
+                        "The receipt scanner is unavailable. Please try again after restarting the app.",
+                    _ => "We couldn't read that receipt. Try a clearer, well-lit photo."
+                });
                 return;
             }
 
             PopulateReview(result);
+            scanned = true;
             _logger.LogInformation("Receipt {ReceiptId} scanned with status {OcrStatus} ({LineCount} lines)",
-                _receiptId, result.Status, ReviewedLines.Count);
-            Status = result.Status == ReceiptOcrStatus.PartiallySucceeded
+                receiptId, result.Status, ReviewedLines.Count);
+            Show(result.Status == ReceiptOcrStatus.PartiallySucceeded && !IsReadByAi
                 ? "Review the highlighted lines before continuing."
-                : "Receipt scanned. Review or edit the extracted text below.";
+                : "Receipt scanned. Review or edit the extracted text below.");
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("Scan of receipt {ReceiptId} was cancelled", _receiptId);
-            Status = "Scan cancelled.";
+            _logger.LogInformation("Scan of receipt {ReceiptId} was cancelled", receiptId);
+            Show("Scan cancelled.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", _receiptId);
-            Status = string.Empty;
-            ErrorMessage = "Something went wrong while scanning.";
+            _logger.LogError(ex, "Unexpected failure scanning receipt {ReceiptId}", receiptId);
+            Show(string.Empty, "Something went wrong while scanning.");
         }
+        finally
+        {
+            // A scan that failed or was cancelled leaves nothing to review, so its copy isn't kept.
+            // The exception is a rescan of a receipt whose earlier scan is still on the page.
+            // This runs after the stream above is closed, which Windows needs before it can delete.
+            if (!scanned && _reviewReceiptId != receiptId)
+                DeleteStoredCopy(receiptId);
+        }
+    }
+
+    /// <summary>Deletes the copy behind the scan on the page, when the user removes or replaces the receipt.</summary>
+    private void DeleteReviewedCopy()
+    {
+        if (_reviewReceiptId is Guid receiptId)
+            DeleteStoredCopy(receiptId);
+    }
+
+    private void DeleteStoredCopy(Guid receiptId)
+    {
+        if (receiptId == Guid.Empty || receiptId == _handedOffReceiptId)
+            return;
+
+        try
+        {
+            _storage.Delete(receiptId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not delete the stored copy of receipt {ReceiptId}", receiptId);
+        }
+    }
+
+    /// <summary>
+    /// Converts or shrinks the image if it needs it and saves the result, which is what OCR reads.
+    /// Returns null if that failed, having told the user why.
+    /// </summary>
+    private async Task<StoredReceipt?> PrepareAndStoreAsync(
+        Guid receiptId, string sourcePath, string contentType, CancellationToken ct)
+    {
+        PreparedReceiptImage prepared;
+        try
+        {
+            ShowIfCurrent(receiptId, "Preparing image…");
+            prepared = await _imagePreparer.PrepareAsync(sourcePath, contentType, MaxOcrLongEdgePixels, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (ImageSignature.IsHeif(contentType))
+            {
+                _logger.LogError(ex, "Could not convert HEIC receipt {ReceiptId}", receiptId);
+                ShowIfCurrent(receiptId, string.Empty, HeifUnreadableMessage);
+                return null;
+            }
+
+            // The scanner has its own decoders, and Windows only reads WebP with an optional
+            // extension installed, so the original may well scan even though this failed.
+            _logger.LogWarning(ex, "Could not prepare receipt {ReceiptId}; scanning the original image", receiptId);
+            prepared = new PreparedReceiptImage(sourcePath, contentType, IsTemporary: false);
+        }
+
+        try
+        {
+            ShowIfCurrent(receiptId, "Saving receipt…");
+            var stored = await _storage.SaveAsync(receiptId, prepared.Path, prepared.ContentType, ct);
+            _logger.LogDebug("Receipt {ReceiptId} saved to local storage", receiptId);
+            return stored;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Could not save receipt {ReceiptId} to local storage", receiptId);
+            ShowIfCurrent(receiptId, string.Empty, "We couldn't save a copy of that receipt. Check your disk space and try again.");
+            return null;
+        }
+        finally
+        {
+            if (prepared.IsTemporary)
+                TryDelete(prepared.Path);
+        }
+    }
+
+    private void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not delete a temporary receipt image");
+        }
+    }
+
+    private void ShowIfCurrent(Guid receiptId, string status, string error = "")
+    {
+        if (_receiptId != receiptId)
+            return;
+
+        Status = status;
+        ErrorMessage = error;
+    }
+
+    /// <summary>Called when the page moves on from the current file, so a running scan stops and can't report back.</summary>
+    private void AbandonScan()
+    {
+        _receiptId = Guid.Empty;
+        if (SubmitCommand.IsRunning)
+            SubmitCommand.Cancel();
     }
 
     private bool Reject(string message)
     {
         _logger.LogDebug("Receipt file rejected: {Reason}", message);
+        AbandonScan();
         _contentType = null;
         SelectedFilePath = null;
         FileName = NoFileText;
@@ -270,6 +424,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         if (ReviewedOcrResult is not { } result) return;
         _logger.LogInformation("Receipt {ReceiptId} sent to ingredient classification ({LineCount} lines)",
             result.ReceiptId, result.Lines?.Count ?? 0);
+        _handedOffReceiptId = result.ReceiptId;
         _navigation.NavigateTo<IngredientClassificationViewModel>(result);
     }
 
@@ -279,9 +434,10 @@ public partial class ReceiptUploadViewModel : ViewModelBase
         _reviewReceiptId = result.ReceiptId;
         _reviewStatus = result.Status;
         OverallConfidence = result.Confidence;
+        ReviewNote = result.ReviewNote ?? string.Empty;
         foreach (var line in result.Lines ?? [])
             if (!string.IsNullOrWhiteSpace(line.Text))
-                ReviewedLines.Add(new ReceiptOcrLineViewModel(line.SequenceNumber, line.Text, line.Confidence));
+                ReviewedLines.Add(new ReceiptOcrLineViewModel(line.SequenceNumber, line.Text, line.Confidence, line.Reading));
         if (ReviewedLines.Count == 0 && !string.IsNullOrWhiteSpace(result.Text))
             ReviewedLines.Add(new ReceiptOcrLineViewModel(1, result.Text, result.Confidence));
         NotifyReviewChanged();
@@ -291,6 +447,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     {
         ReviewedLines.Clear();
         OverallConfidence = null;
+        ReviewNote = string.Empty;
         _reviewReceiptId = null;
         _reviewStatus = ReceiptOcrStatus.Failed;
         NotifyReviewChanged();
@@ -312,6 +469,7 @@ public partial class ReceiptUploadViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(HasOcrResult));
         OnPropertyChanged(nameof(HasLowConfidence));
+        OnPropertyChanged(nameof(OverallConfidenceText));
         OnPropertyChanged(nameof(ReviewedRawText));
         OnPropertyChanged(nameof(ReviewedOcrResult));
         ClassifyIngredientsCommand.NotifyCanExecuteChanged();

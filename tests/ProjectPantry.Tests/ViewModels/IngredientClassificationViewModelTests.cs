@@ -10,6 +10,7 @@ namespace ProjectPantry.Tests.ViewModels;
 public sealed class IngredientClassificationViewModelTests
 {
     private readonly FakeParser _parser = new();
+    private readonly FakeRetailerIdentifier _retailerIdentifier = new();
     private readonly FakeNavigationService _navigation = new();
     private readonly FakeSuggestionService _suggestions = new();
 
@@ -176,6 +177,59 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     [Fact]
+    public async Task Continue_preserves_identified_retailer_for_import_history()
+    {
+        _parser.Entries = [Cheddar];
+        _retailerIdentifier.Result = new RetailerIdentificationResult(
+            RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+        var ocr = new ReceiptOcrResult(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "WALMART SUPERCENTER\nMILK");
+        var viewModel = CreateViewModel();
+
+        await viewModel.LoadCommand.ExecuteAsync(ocr);
+        viewModel.ContinueCommand.Execute(null);
+
+        Assert.Same(ocr, _retailerIdentifier.LastInput);
+        Assert.Equal(_retailerIdentifier.Result, Assert.IsType<ClassifiedReceipt>(_navigation.LastParameter).Retailer);
+    }
+
+    [Fact]
+    public async Task Load_gives_the_parser_the_identified_retailer()
+    {
+        _retailerIdentifier.Result = new RetailerIdentificationResult(
+            RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+
+        await CreateViewModel().LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Equal("Walmart", _parser.LastStore);
+    }
+
+    [Fact]
+    public async Task Load_parses_without_a_store_when_the_retailer_is_not_recognized()
+    {
+        _parser.Entries = [Cheddar];
+
+        var viewModel = CreateViewModel();
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Null(_parser.LastStore);
+        Assert.Single(viewModel.Items);
+    }
+
+    [Fact]
+    public async Task Load_still_parses_when_identifying_the_retailer_fails()
+    {
+        _parser.Entries = [Cheddar];
+        _retailerIdentifier.Throw = new InvalidOperationException("identifier failed");
+
+        var viewModel = CreateViewModel();
+        await viewModel.LoadCommand.ExecuteAsync(Ocr());
+
+        Assert.Null(_parser.LastStore);
+        Assert.Single(viewModel.Items);
+        Assert.Empty(viewModel.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Marking_a_non_food_row_as_food_blocks_continue_until_it_is_decided()
     {
         var viewModel = await LoadAsync(Cheddar, Soap);
@@ -327,10 +381,12 @@ public sealed class IngredientClassificationViewModelTests
     public async Task Works_end_to_end_with_the_real_parser_on_a_fixture()
     {
         var classifier = new RuleBasedIngredientClassifier();
-        var parser = new ReceiptIngredientParser(classifier, NullLogger<ReceiptIngredientParser>.Instance);
+        var parser = new ReceiptIngredientParser(classifier, new FakeAliasRepository(),
+            new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(), NullLogger<ReceiptIngredientParser>.Instance);
         var suggestions = new IngredientSuggestionService(new Services.IngredientSuggestionServiceTests.FakeIngredientRepository(),
+            new Services.IngredientSuggestionServiceTests.FakeInventoryRepository(),
             classifier, NullLogger<IngredientSuggestionService>.Instance);
-        var viewModel = new IngredientClassificationViewModel(parser, suggestions, _navigation,
+        var viewModel = new IngredientClassificationViewModel(parser, new RetailerIdentifier(), suggestions, _navigation,
             NullLogger<IngredientClassificationViewModel>.Instance);
 
         await viewModel.LoadCommand.ExecuteAsync(ReceiptFixtures.LoadOcr(ReceiptFixtures.NoisyAldi));
@@ -366,6 +422,41 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     [Fact]
+    public async Task Rows_offer_existing_pantry_names_for_descriptor_variants()
+    {
+        var entry = Cheddar with { IngredientName = "Milk", SuggestedIngredientName = "Milk" };
+        _parser.Entries = [entry];
+        _suggestions.PantryMatches = [["Whole Milk"]];
+
+        var viewModel = await LoadAsync(entry);
+        var item = Assert.Single(viewModel.Items);
+        Assert.True(item.HasPantryCandidates);
+        Assert.Equal("Whole Milk", item.PantryCandidates.Single().Name);
+
+        item.PantryCandidates.Single().PickCommand.Execute(null);
+
+        Assert.Equal("Whole Milk", item.IngredientName);
+        Assert.True(item.HasExistingPantryIngredient);
+        Assert.Equal("Whole Milk", item.ExistingPantryIngredientName);
+        Assert.False(item.HasPantryCandidates);
+    }
+
+    [Fact]
+    public async Task Rows_identify_an_exact_existing_pantry_ingredient()
+    {
+        var entry = Cheddar with { IngredientName = "Milk", SuggestedIngredientName = "Milk" };
+        _parser.Entries = [entry];
+        _suggestions.PantryMatches = [["Milk"]];
+
+        var viewModel = await LoadAsync(entry);
+        var item = Assert.Single(viewModel.Items);
+
+        Assert.True(item.HasExistingPantryIngredient);
+        Assert.Equal("Already tracked as Milk. This purchase will use that ingredient.", item.ExistingPantryMatchMessage);
+        Assert.Empty(item.PantryCandidates);
+    }
+
+    [Fact]
     public async Task Known_names_are_loaded_once_per_page()
     {
         _parser.Entries = [Cheddar];
@@ -398,12 +489,29 @@ public sealed class IngredientClassificationViewModelTests
     }
 
     private IngredientClassificationViewModel CreateViewModel()
-        => new(_parser, _suggestions, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+        => new(_parser, _retailerIdentifier, _suggestions, _navigation, NullLogger<IngredientClassificationViewModel>.Instance);
+
+    private sealed class FakeRetailerIdentifier : IRetailerIdentifier
+    {
+        public RetailerIdentificationResult Result { get; set; } = new(RetailerIdentificationStatus.Unrecognized);
+        public Exception? Throw { get; set; }
+        public ReceiptOcrResult? LastInput { get; private set; }
+
+        public Task<RetailerIdentificationResult> IdentifyAsync(
+            ReceiptOcrResult ocrResult,
+            CancellationToken cancellationToken = default)
+        {
+            LastInput = ocrResult;
+            if (Throw is not null) throw Throw;
+            return Task.FromResult(Result);
+        }
+    }
 
     private sealed class FakeSuggestionService : IIngredientSuggestionService
     {
         public IReadOnlyList<string> Names { get; set; } = [];
         public IReadOnlyList<string> Candidates { get; set; } = [];
+        public IReadOnlyList<IReadOnlyList<string>> PantryMatches { get; set; } = [];
         public Exception? Throw { get; set; }
         public int NameLoads { get; private set; }
         public List<string> CandidateRequests { get; } = [];
@@ -423,6 +531,13 @@ public sealed class IngredientClassificationViewModelTests
             IReadOnlyList<IReadOnlyList<string>> result = receiptDescriptions.Select(_ => Candidates).ToList();
             return Task.FromResult(result);
         }
+
+        public Task<IReadOnlyList<IReadOnlyList<string>>> GetExistingIngredientMatchesAsync(
+            IReadOnlyList<string> ingredientNames,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(PantryMatches.Count == ingredientNames.Count
+                ? PantryMatches
+                : (IReadOnlyList<IReadOnlyList<string>>)ingredientNames.Select(_ => (IReadOnlyList<string>)[]).ToList());
     }
 
     private static ReceiptOcrResult Ocr() => new(Guid.NewGuid(), ReceiptOcrStatus.Succeeded, "KRFT SHRD CHDR 2.98");
@@ -435,11 +550,14 @@ public sealed class IngredientClassificationViewModelTests
         public Task<IReadOnlyList<ReceiptIngredientEntry>>? Respond { get; set; }
         public Exception? Throw { get; set; }
         public ReceiptOcrResult? LastInput { get; private set; }
+        public string? LastStore { get; private set; }
         public Task Called => _called.Task;
 
-        public async Task<IReadOnlyList<ReceiptIngredientEntry>> ParseAsync(ReceiptOcrResult ocrResult, CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<ReceiptIngredientEntry>> ParseAsync(
+            ReceiptOcrResult ocrResult, string? store = null, CancellationToken cancellationToken = default)
         {
             LastInput = ocrResult;
+            LastStore = store;
             try
             {
                 if (Throw is not null) throw Throw;

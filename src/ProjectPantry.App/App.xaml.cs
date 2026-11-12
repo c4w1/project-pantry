@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using ProjectPantry.Core.Data;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Services;
@@ -59,9 +60,9 @@ public partial class App : Application
         services.AddPantryLogging();
 
         // ---- Services (singleton) ------------------------------------------
-        services.AddSingleton<IAppInfoService, AppInfoService>();
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
-        services.AddSingleton<IAiConnectionService, AiConnectionService>();
+        services.AddSingleton<IAiConnectionService>(
+            _ => new AiConnectionService(AiConnectionService.CreateHttpClient()));
         services.AddSingleton<IRetailerIdentifier, RetailerIdentifier>();
         services.AddSingleton<IIngredientClassifier, RuleBasedIngredientClassifier>();   // ING-06: swap for an AI classifier here
         services.AddSingleton<IReceiptIngredientParser, ReceiptIngredientParser>();      // ING-05
@@ -81,20 +82,48 @@ public partial class App : Application
             _ => PantryDbContextFactory.CreateDefault());
 
         services.AddSingleton<IDatabaseService, DatabaseService>();
+        services.AddSingleton<DatabaseStartup>();
         services.AddSingleton<IIngredientRepository, IngredientRepository>();
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
         services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
+        services.AddSingleton<IAliasRepository, AliasRepository>();
         services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
         services.AddSingleton<IReceiptInventoryImporter, ReceiptInventoryImporter>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
-        services.AddSingleton<IReceiptOcrProcessor, TesseractReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
+        // AI-11: reads on this PC unless "Read receipts with AI" is on. Tesseract is registered as itself
+        // because the AI processor falls back to it, and it is the IReceiptOcrProcessor everything else gets.
+        services.AddSingleton<TesseractReceiptOcrProcessor>();
+        services.AddSingleton<IAiReceiptReader>(sp => new AnthropicReceiptReader(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<AnthropicReceiptReader>>()));
+        services.AddSingleton<IReceiptOcrProcessor>(sp => new AiReceiptOcrProcessor(
+            sp.GetRequiredService<TesseractReceiptOcrProcessor>(),
+            sp.GetRequiredService<IAiReceiptReader>(),
+            sp.GetRequiredService<IReceiptImagePreparer>(),
+            sp.GetRequiredService<IUserSettingsRepository>(),
+            sp.GetRequiredService<IAiProviderConfigLoader>(),
+            sp.GetRequiredService<ILogger<AiReceiptOcrProcessor>>()));
         services.AddSingleton<IReceiptStorageService, ReceiptStorageService>();
+        services.AddSingleton<IReceiptImagePreparer, WindowsReceiptImagePreparer>();
+
+        // AI-01..10: recipe generation. Provider HTTP stays in these Core services; each client gets its
+        // own HttpClient with the generation timeout (longer than AiConnectionService's 10 s test).
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAiProviderConfigLoader, AiProviderConfigLoader>();
+        services.AddSingleton<IPantrySnapshotBuilder, PantrySnapshotBuilder>();
+        services.AddSingleton<IRecipePromptBuilder, RecipePromptBuilder>();
+        services.AddSingleton<IRecipeResponseParser, RecipeResponseParser>();
+        services.AddSingleton<IRecipeModelClient>(sp => new AnthropicRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<AnthropicRecipeClient>>()));
+        services.AddSingleton<IRecipeModelClient>(sp => new OpenAiRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<OpenAiRecipeClient>>()));
+        services.AddSingleton<IRecipeModelClient>(sp => new GeminiRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<GeminiRecipeClient>>()));
+        services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
 
         // ---- ViewModels (transient) ----------------------------------------
-        services.AddTransient<MainViewModel>();
         services.AddTransient<AddIngredientViewModel>();
         services.AddTransient<EditIngredientViewModel>();
         services.AddTransient<EditInventoryItemViewModel>();
@@ -108,6 +137,8 @@ public partial class App : Application
         services.AddTransient<ReceiptImportReviewViewModel>();
         services.AddTransient<ReceiptImportConfirmationViewModel>();
         services.AddTransient<IngredientClassificationViewModel>();   // UI-08
+        services.AddTransient<RecipeGenerationViewModel>();   // AI-09
+        services.AddTransient<RecipeDetailViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -115,10 +146,11 @@ public partial class App : Application
             // moment some page happens to navigate. Cheap insurance while the
             // graph is small; revisit if startup time ever becomes a problem.
             //
-            // NOTE for DB tickets: this constructs the whole graph at startup,
+            // NOTE for DB tickets: this validates registrations without constructing
+            // them, but singletons are still created on first use during startup,
             // so DatabaseService's CONSTRUCTOR must stay cheap — no file I/O,
             // no connection opening, no migrations. All of that belongs in
-            // InitializeAsync(), which OnLaunched awaits below. The current
+            // InitializeAsync(), which OnLaunched runs below. The current
             // primary-constructor form (it only stores the factory) is fine.
             ValidateOnBuild = true,
             ValidateScopes = true
@@ -135,27 +167,63 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // DB-06: create %LOCALAPPDATA%\ProjectPantry\pantry.db on first run and
-        // apply pending migrations. Resolved from the container — the same
-        // singleton instance every ViewModel will later be injected with, not a
-        // throwaway built with `new`.
-        //
-        // Awaited before the window is created so no page can query a database
-        // whose migrations haven't run yet.
-        GetService<ILogger<App>>().LogInformation("Project Pantry starting");
+        var logger = GetService<ILogger<App>>();
         try
         {
-            await GetService<IDatabaseService>().InitializeAsync();
+            logger.LogInformation("Project Pantry starting");
+
+            // DB-06: create %LOCALAPPDATA%\ProjectPantry\pantry.db on first run and
+            // apply pending migrations. Resolved from the container — the same
+            // singleton instance every ViewModel will later be injected with, not a
+            // throwaway built with `new`.
+            var startup = GetService<DatabaseStartup>();
+            var databaseReady = await startup.TryInitializeAsync();
+
+            var window = new MainWindow();
+            _window = window;
+            MainWindow = window;
+            window.Activate();
+
+            if (!databaseReady && !await startup.RecoverAsync(() => AskAboutDatabaseFailureAsync(window)))
+            {
+                logger.LogInformation("Quitting because the database could not be opened");
+                Exit();
+                return;
+            }
+
+            // The shell comes last so no page can query a database whose migrations haven't run yet.
+            window.ShowShell();
         }
         catch (Exception ex)
         {
-            GetService<ILogger<App>>().LogCritical(ex, "Database initialization failed; continuing against an uninitialized database");
-            // TODO: surface a real error dialog
+            // async void: an exception escaping from here would end the process with no explanation.
+            logger.LogCritical(ex, "Startup failed");
+            Exit();
         }
+    }
 
-        _window = new MainWindow();
-        MainWindow = _window;
-        _window.Activate();
+    private static async Task<DatabaseFailureChoice> AskAboutDatabaseFailureAsync(MainWindow window)
+    {
+        await window.WhenContentLoadedAsync();
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = window.Content.XamlRoot,
+            Title = "Project Pantry couldn't open its database",
+            Content = new TextBlock
+            {
+                Text = DatabaseStartup.FailureMessage,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true   // so the log folder path can be copied
+            },
+            PrimaryButtonText = "Retry",
+            CloseButtonText = "Quit",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary
+            ? DatabaseFailureChoice.Retry
+            : DatabaseFailureChoice.Quit;
     }
 
     private void RegisterGlobalExceptionLogging()

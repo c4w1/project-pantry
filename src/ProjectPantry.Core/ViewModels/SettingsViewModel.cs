@@ -11,12 +11,13 @@ namespace ProjectPantry.Core.ViewModels;
 
 public partial class SettingsViewModel : ViewModelBase
 {
-    private const string AiProviderKey = "AiProvider";
+    private const string AiProviderKey = AiProviderNames.SettingKey;
 
     private readonly IUserSettingsRepository _settingsRepository;
     private readonly IApiKeyStorageService _apiKeyStorageService;
     private readonly IAiConnectionService _aiConnectionService;
     private readonly ILogger<SettingsViewModel> _logger;
+    private readonly Dictionary<string, string?> _savedModels = [];
 
     public SettingsViewModel(
         IUserSettingsRepository settingsRepository,
@@ -30,13 +31,25 @@ public partial class SettingsViewModel : ViewModelBase
         _logger = logger;
 
         Title = "Settings";
+        ShowModelsForSelectedProvider();
     }
 
     [ObservableProperty]
-    public partial string SelectedAiProvider { get; set; } = "Anthropic";
+    public partial string SelectedAiProvider { get; set; } = AiProviderNames.Default;
+
+    /// <summary>The models the selected provider offers.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<AiModelOption> AvailableModels { get; set; } = [];
+
+    [ObservableProperty]
+    public partial AiModelOption? SelectedAiModel { get; set; }
 
     [ObservableProperty]
     public partial string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>Sends receipt photos to Anthropic instead of reading them on this PC. Off until turned on.</summary>
+    [ObservableProperty]
+    public partial bool ReadReceiptsWithAi { get; set; }
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
@@ -50,12 +63,30 @@ public partial class SettingsViewModel : ViewModelBase
     /// </summary>
     public event EventHandler<ConnectionTestFeedback>? ConnectionTested;
 
+    partial void OnSelectedAiProviderChanged(string value) => ShowModelsForSelectedProvider();
+
+    private void ShowModelsForSelectedProvider()
+    {
+        // The list goes first: replacing it makes the ComboBox clear its selection, and the two-way
+        // binding copies that back here. A ComboBox with no match can also send a null provider.
+        AvailableModels = AiModelCatalog.ForProvider(SelectedAiProvider);
+        SelectedAiModel = AiModelCatalog.Resolve(
+            SelectedAiProvider,
+            _savedModels.GetValueOrDefault(SelectedAiProvider ?? string.Empty));
+    }
+
     [RelayCommand]
     public async Task LoadAsync()
     {
         try
         {
             IsBusy = true;
+
+            foreach (var provider in AiModelCatalog.Providers)
+            {
+                _savedModels[provider] =
+                    await _settingsRepository.GetAsync(AiModelCatalog.SettingKey(provider));
+            }
 
             var savedProvider =
                 await _settingsRepository.GetAsync(AiProviderKey);
@@ -65,15 +96,18 @@ public partial class SettingsViewModel : ViewModelBase
                 SelectedAiProvider = savedProvider;
             }
 
-            LoadApiKeyForSelectedProvider();
+            ReadReceiptsWithAi = AiReceiptOcrProcessor.IsTurnedOn(
+                await _settingsRepository.GetAsync(AiReceiptOcrProcessor.SettingKey));
 
-            StatusMessage = string.Empty;
+            // Even if the provider didn't change, its saved model has only just arrived.
+            ShowModelsForSelectedProvider();
+
+            // Sets the status message itself: empty, or why the saved key couldn't be read.
+            LoadApiKeyForSelectedProvider();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Could not load application settings");
-            StatusMessage =
-                "Settings couldn't be loaded. Leave this page and reopen Settings to try again.";
+            ReportLoadFailure(ex);
         }
         finally
         {
@@ -81,10 +115,30 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Logs a failure loading this page and shows it. Also used by the page's async void handler.</summary>
+    public void ReportLoadFailure(Exception exception)
+    {
+        _logger.LogError(exception, "Could not load settings");
+        StatusMessage = "Your settings couldn't be loaded. Leave this page and come back to try again.";
+    }
+
     public void LoadApiKeyForSelectedProvider()
     {
-        ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
-            ?? string.Empty;
+        try
+        {
+            ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
+                ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            // The key may well still be saved, so don't call it "Not configured". The page also
+            // calls this from a selection handler, where an exception would end the app.
+            _logger.LogError(ex, "Could not read the saved {Provider} API key", SelectedAiProvider);
+            ApiKey = string.Empty;
+            ConnectionStatus = "Unavailable";
+            StatusMessage = $"Your saved {SelectedAiProvider} API key couldn't be read from Windows. Restart the app, or enter the key again and save.";
+            return;
+        }
 
         ConnectionStatus = string.IsNullOrWhiteSpace(ApiKey)
             ? "Not configured"
@@ -116,6 +170,19 @@ public partial class SettingsViewModel : ViewModelBase
             await _settingsRepository.SetAsync(
                 AiProviderKey,
                 SelectedAiProvider);
+
+            if (SelectedAiModel is { } model)
+            {
+                await _settingsRepository.SetAsync(
+                    AiModelCatalog.SettingKey(SelectedAiProvider),
+                    model.Id);
+
+                _savedModels[SelectedAiProvider] = model.Id;
+            }
+
+            await _settingsRepository.SetAsync(
+                AiReceiptOcrProcessor.SettingKey,
+                AiReceiptOcrProcessor.ToSavedValue(ReadReceiptsWithAi));
 
             if (string.IsNullOrWhiteSpace(ApiKey))
             {
@@ -205,7 +272,15 @@ public partial class SettingsViewModel : ViewModelBase
                 StatusMessage = failureMessage;
                 feedback = new(false, FailedTitle, failureMessage);
             }
-            else if (_apiKeyStorageService.GetApiKey(SelectedAiProvider) == testedKey)
+            else if (IsSavedKey(testedKey) is not bool isSaved)
+            {
+                // The test itself passed; only the check against the saved key failed.
+                feedback = new(
+                    true,
+                    "Connection successful",
+                    $"{result.Message}\n\nWindows couldn't say whether this key is saved. Click Save Settings to keep it.");
+            }
+            else if (isSaved)
             {
                 feedback = new(true, "Connection successful", result.Message);
             }
@@ -238,68 +313,23 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Whether <paramref name="key"/> is the saved key for the selected provider; null if the store couldn't be read.</summary>
+    private bool? IsSavedKey(string key)
+    {
+        try
+        {
+            return _apiKeyStorageService.GetApiKey(SelectedAiProvider) == key;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not read the saved {Provider} API key", SelectedAiProvider);
+            return null;
+        }
+    }
+
     private static bool IsApiKeyFormatValid(
         string provider,
         string apiKey,
         out string message)
-    {
-        var trimmedKey = apiKey.Trim();
-
-        if (trimmedKey.Length < 10)
-        {
-            message =
-                "The API key appears to be too short.";
-            return false;
-        }
-
-        if (trimmedKey.Contains(' ') ||
-            trimmedKey.Contains('\t') ||
-            trimmedKey.Contains('\n') ||
-            trimmedKey.Contains('\r'))
-        {
-            message =
-                "API keys cannot contain whitespace.";
-            return false;
-        }
-
-        switch (provider)
-        {
-            case "Anthropic":
-                if (!trimmedKey.StartsWith(
-                        "sk-ant-",
-                        StringComparison.Ordinal))
-                {
-                    message =
-                        "Anthropic API keys should begin with 'sk-ant-'.";
-                    return false;
-                }
-
-                break;
-
-            case "OpenAI":
-                if (!trimmedKey.StartsWith(
-                        "sk-",
-                        StringComparison.Ordinal))
-                {
-                    message =
-                        "The OpenAI API key does not appear to use the expected key format.";
-                    return false;
-                }
-
-                break;
-
-            case "Google Gemini":
-                // Gemini now supports multiple API-key types,
-                // so avoid enforcing a specific prefix.
-                break;
-
-            default:
-                message =
-                    $"Unsupported AI provider: {provider}";
-                return false;
-        }
-
-        message = string.Empty;
-        return true;
-    }
+        => ApiKeyFormatValidator.IsValid(provider, apiKey, out message);
 }

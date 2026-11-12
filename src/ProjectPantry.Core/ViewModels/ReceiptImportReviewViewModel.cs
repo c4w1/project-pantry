@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -10,16 +11,17 @@ using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
-public partial class ReceiptImportReviewViewModel
-    : ViewModelBase, INavigationAware
+public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAware
 {
+    private const string AlreadyImportedMessage =
+        "This receipt has already been imported. Check Receipt History or return to the Pantry to see the saved items.";
+
     private readonly IReceiptInventoryImporter _inventoryImporter;
     private readonly INavigationService _navigationService;
     private readonly ILogger<ReceiptImportReviewViewModel> _logger;
 
+    private readonly Guid _importId = Guid.NewGuid();
     private Guid _receiptId;
-    private Guid _importId;
-
     private RetailerIdentificationResult? _retailer;
 
     public ReceiptImportReviewViewModel(
@@ -32,17 +34,21 @@ public partial class ReceiptImportReviewViewModel
         _logger = logger;
 
         Title = "Review Receipt Import";
-
-        AvailableUnits =
-            Enum.GetValues<MeasurementUnit>();
-
-        Items.CollectionChanged +=
-            OnItemsCollectionChanged;
+        Items.CollectionChanged += OnItemsCollectionChanged;
     }
 
-    public IReadOnlyList<MeasurementUnit> AvailableUnits { get; }
+    private const string UnrecognizedRetailer = "Unrecognized retailer";
 
     public ObservableCollection<ReceiptImportReviewItem> Items { get; } = [];
+
+    /// <summary>The store the receipt came from, as shown above the items.</summary>
+    [ObservableProperty]
+    public partial string RetailerDisplayName { get; set; } = UnrecognizedRetailer;
+
+    public int SelectedItemCount => Items.Count(item => item.IncludeInInventory);
+
+    public string ReviewSummary =>
+        $"{Items.Count} {(Items.Count == 1 ? "item" : "items")} found • {SelectedItemCount} selected for pantry";
 
     [ObservableProperty]
     public partial string ConfirmationMessage { get; set; } = string.Empty;
@@ -50,160 +56,156 @@ public partial class ReceiptImportReviewViewModel
     [ObservableProperty]
     public partial bool IsApproved { get; set; }
 
+    /// <summary>The receipt is already in the import ledger, so approving again would do nothing.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError))]
-    public partial string ErrorMessage { get; set; } = string.Empty;
+    [NotifyCanExecuteChangedFor(nameof(ApproveImportCommand))]
+    public partial bool IsAlreadyImported { get; set; }
 
+    /// <summary>Starts as today. Cleared means unknown, which the import contract allows.</summary>
     [ObservableProperty]
-    public partial string RetailerDisplayName { get; set; } = "Unrecognized retailer";
+    public partial DateTimeOffset? PurchaseDate { get; set; }
 
-    public bool HasError =>
-        !string.IsNullOrWhiteSpace(
-            ErrorMessage);
-
-    public int SelectedItemCount =>
-        Items.Count(item =>
-            item.IncludeInInventory);
-
-    public string ReviewSummary
-    {
-        get
-        {
-            var itemWord =
-                Items.Count == 1
-                    ? "item"
-                    : "items";
-
-            return
-                $"{Items.Count} {itemWord} found • {SelectedItemCount} selected for pantry";
-        }
-    }
-
-    public void OnNavigatedTo(
-        object? parameter)
+    public void OnNavigatedTo(object? parameter)
     {
         Items.Clear();
+        ConfirmationMessage = string.Empty;
+        IsApproved = false;
+        IsAlreadyImported = false;
+        PurchaseDate = new DateTimeOffset(DateTime.Today);
+        _retailer = null;
+        RetailerDisplayName = UnrecognizedRetailer;
 
-        ErrorMessage =
-            string.Empty;
-
-        ConfirmationMessage =
-            string.Empty;
-
-        IsApproved =
-            false;
-
-        _retailer =
-            null;
-
-        RetailerDisplayName =
-            "Unrecognized retailer";
-
-        if (parameter is not
-            ClassifiedReceipt receipt)
+        if (parameter is not ClassifiedReceipt receipt || receipt.ReceiptId == Guid.Empty || receipt.Entries.Count == 0)
         {
-            ErrorMessage =
-                "There is no classified receipt to review. Start a new receipt import first.";
-
+            _receiptId = Guid.Empty;
+            ConfirmationMessage = "There are no classified receipt items to review. Scan a receipt first.";
             return;
         }
 
-        _receiptId =
-            receipt.ReceiptId;
-
-        _importId =
-            Guid.NewGuid();
-
-        _retailer =
-            receipt.Retailer;
-
-        if (_retailer?.Status ==
-                RetailerIdentificationStatus.Identified &&
-            !string.IsNullOrWhiteSpace(
-                _retailer.NormalizedName))
+        _receiptId = receipt.ReceiptId;
+        _retailer = receipt.Retailer;
+        if (_retailer?.Status == RetailerIdentificationStatus.Identified
+            && !string.IsNullOrWhiteSpace(_retailer.NormalizedName))
         {
-            RetailerDisplayName =
-                _retailer.NormalizedName;
+            RetailerDisplayName = _retailer.NormalizedName;
         }
 
-        foreach (var entry
-                 in receipt.Entries)
-        {
-            Items.Add(
-                new ReceiptImportReviewItem(
-                    entry));
-        }
+        foreach (var entry in receipt.Entries)
+            Items.Add(new ReceiptImportReviewItem(entry));
 
-        if (Items.Count == 0)
-        {
-            ErrorMessage =
-                "No receipt items were available for import.";
-        }
-
-        NotifyReviewSummaryChanged();
+        _ = CheckAlreadyImportedAsync();
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// Going Back from the confirmation page recreates this page for the same receipt, so
+    /// look the receipt up as soon as it opens rather than waiting for Approve to be refused.
+    /// </summary>
+    public async Task CheckAlreadyImportedAsync(CancellationToken cancellationToken = default)
+    {
+        var receiptId = _receiptId;
+        if (receiptId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _inventoryImporter.IsReceiptImportedAsync(receiptId, cancellationToken)
+                && receiptId == _receiptId)
+            {
+                ShowAlreadyImported();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Approve stays available: the importer repeats this check inside its transaction.
+            _logger.LogWarning(ex, "Could not check whether receipt {ReceiptId} was already imported", receiptId);
+        }
+    }
+
+    private void ShowAlreadyImported()
+    {
+        IsAlreadyImported = true;
+        ConfirmationMessage = AlreadyImportedMessage;
+    }
+
+    private bool CanApproveImport() => !IsAlreadyImported;
+
+    [RelayCommand(CanExecute = nameof(CanApproveImport))]
     private async Task ApproveImportAsync()
     {
-        if (IsBusy)
+        if (IsBusy || IsAlreadyImported)
         {
             return;
         }
 
-        ErrorMessage =
-            string.Empty;
-
-        ConfirmationMessage =
-            string.Empty;
-
-        if (_receiptId ==
-            Guid.Empty)
+        if (_receiptId == Guid.Empty || Items.Count == 0)
         {
-            ErrorMessage =
-                "The receipt information is missing. Start the receipt import again.";
-
+            IsApproved = false;
+            ConfirmationMessage = "There are no classified receipt items to review. Scan a receipt first.";
             return;
         }
 
-        var selectedItems =
-            Items
-                .Where(item =>
-                    item.IncludeInInventory)
-                .ToList();
-
-        if (selectedItems.Count == 0)
-        {
-            ErrorMessage =
-                "Select at least one ingredient before approving the import.";
-
-            return;
-        }
+        var selectedItems = Items
+            .Where(item => item.IncludeInInventory)
+            .ToList();
 
         if (selectedItems.Any(item =>
-                string.IsNullOrWhiteSpace(
-                    item.IngredientName)))
+                string.IsNullOrWhiteSpace(item.IngredientName)))
         {
-            ErrorMessage =
+            IsApproved = false;
+
+            ConfirmationMessage =
                 "Every selected item must have an ingredient name.";
 
             return;
         }
 
-        if (selectedItems.Any(item =>
-                item.Quantity <= 0))
+        if (Items.Any(item => item.HasQuantityError))
         {
-            ErrorMessage =
-                "Every selected item must have a quantity greater than zero.";
-
+            IsApproved = false;
+            ConfirmationMessage = "Enter a positive quantity and a unit, or clear both fields.";
             return;
         }
 
-        if (selectedItems.Any(item =>
-                item.Unit is null))
+        var purchaseDate = PurchaseDate is DateTimeOffset purchase
+            ? DateOnly.FromDateTime(purchase.DateTime)
+            : (DateOnly?)null;
+
+        if (purchaseDate > DateOnly.FromDateTime(DateTime.Today))
         {
-            ErrorMessage =
-                "Every selected item must have a measurement unit.";
+            IsApproved = false;
+            ConfirmationMessage = "The purchase date can't be in the future.";
+            return;
+        }
+
+        var entries = Items.Select(item => item.ToContract()).ToList();
+
+        var expiredBeforePurchase = entries.FirstOrDefault(entry => entry.ExpirationDate < purchaseDate);
+        if (expiredBeforePurchase is not null)
+        {
+            IsApproved = false;
+            ConfirmationMessage =
+                $"The expiration date for {expiredBeforePurchase.IngredientName} is before the purchase date.";
+            return;
+        }
+
+        var validationErrors = entries
+            .SelectMany(ReceiptContractValidation.ValidateIngredient)
+            .ToArray();
+        if (validationErrors.Length > 0)
+        {
+            IsApproved = false;
+            ConfirmationMessage = "Some receipt items are invalid. Review the ingredient names and selections.";
+            return;
+        }
+
+        if (selectedItems.Any(item => item.Quantity <= 0))
+        {
+            IsApproved = false;
+
+            ConfirmationMessage =
+                "Every selected item must have a quantity greater than zero.";
 
             return;
         }
@@ -216,45 +218,28 @@ public partial class ReceiptImportReviewViewModel
             ConfirmationMessage =
                 "Importing ingredients...";
 
-            var entries =
-                Items
-                    .Select(item =>
-                        item.ToContract())
-                    .ToList();
-
             var request =
                 new ReceiptInventoryImportRequest(
                     ImportId: _importId,
                     ReceiptId: _receiptId,
                     Entries: entries,
-                    PurchaseDate:
-                        DateOnly.FromDateTime(
-                            DateTime.Today),
+                    PurchaseDate: purchaseDate,
                     Retailer: _retailer);
 
             var result =
-                await _inventoryImporter
-                    .ImportAsync(request);
+                await _inventoryImporter.ImportAsync(request);
 
             if (result.Status ==
                 ReceiptInventoryImportStatus.Imported)
             {
+                // A purchase added to an existing pantry row reached the pantry just as a new row did.
                 var createdCount =
-                    result.InventoryChanges.Count(
-                        change =>
-                            change.Action is
-                                InventoryImportAction.InventoryRowCreated
-                                or
-                                InventoryImportAction.InventoryRowUpdated);
+                    result.InventoryChanges.Count(change =>
+                        change.Action is InventoryImportAction.InventoryRowCreated
+                            or InventoryImportAction.InventoryRowUpdated);
 
                 var historyOnlyCount =
-                    result.InventoryChanges.Count(
-                        change =>
-                            change.Action !=
-                                InventoryImportAction.InventoryRowCreated
-                            &&
-                            change.Action !=
-                                InventoryImportAction.InventoryRowUpdated);
+                    result.InventoryChanges.Count - createdCount;
 
                 IsApproved = true;
 
@@ -270,8 +255,7 @@ public partial class ReceiptImportReviewViewModel
             if (result.Status ==
                 ReceiptInventoryImportStatus.AlreadyImported)
             {
-                ErrorMessage =
-                    "This receipt has already been imported. Check Receipt History or return to the Pantry to see the saved items.";
+                ShowAlreadyImported();
 
                 return;
             }
@@ -279,10 +263,10 @@ public partial class ReceiptImportReviewViewModel
             if (result.Status ==
                 ReceiptInventoryImportStatus.ValidationFailed)
             {
-                ErrorMessage =
-                    BuildIssueMessage(
-                        "The receipt could not be imported because some information is invalid.",
-                        result);
+                LogRefusedImport(result);
+
+                ConfirmationMessage =
+                    "The receipt could not be imported because some information is invalid. Review the items and try again.";
 
                 return;
             }
@@ -290,84 +274,44 @@ public partial class ReceiptImportReviewViewModel
             if (result.Status ==
                 ReceiptInventoryImportStatus.IdempotencyConflict)
             {
-                ErrorMessage =
-                    BuildIssueMessage(
-                        "This import conflicts with an earlier import.",
-                        result);
+                LogRefusedImport(result);
+
+                ConfirmationMessage =
+                    "This import conflicts with an earlier import. Scan the receipt again to start a new import.";
 
                 return;
             }
 
-            ErrorMessage =
+            ConfirmationMessage =
                 BuildIssueMessage(
                     "The receipt import failed.",
                     result);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Receipt import failed for receipt {ReceiptId}", _receiptId);
-            IsApproved =
-                false;
+            _logger.LogError(ex, "Import of receipt {ReceiptId} failed", _receiptId);
 
-            ErrorMessage =
+            IsApproved = false;
+            ConfirmationMessage =
                 "The receipt import didn't complete. Your reviewed items are still here; check them and select Approve Import to try again.";
         }
         finally
         {
-            IsBusy =
-                false;
+            IsBusy = false;
         }
     }
 
-    private void OnItemsCollectionChanged(
-        object? sender,
-        NotifyCollectionChangedEventArgs e)
+    /// <summary>
+    /// Validation and conflict issues are written for developers and quote entry IDs, so they go
+    /// to the log. The checks above catch what a user can fix before the importer is called.
+    /// </summary>
+    private void LogRefusedImport(ReceiptInventoryImportResult result)
     {
-        if (e.OldItems is not null)
-        {
-            foreach (
-                ReceiptImportReviewItem item
-                in e.OldItems)
-            {
-                item.PropertyChanged -=
-                    OnReviewItemPropertyChanged;
-            }
-        }
-
-        if (e.NewItems is not null)
-        {
-            foreach (
-                ReceiptImportReviewItem item
-                in e.NewItems)
-            {
-                item.PropertyChanged +=
-                    OnReviewItemPropertyChanged;
-            }
-        }
-
-        NotifyReviewSummaryChanged();
-    }
-
-    private void OnReviewItemPropertyChanged(
-        object? sender,
-        PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName ==
-            nameof(
-                ReceiptImportReviewItem
-                    .IncludeInInventory))
-        {
-            NotifyReviewSummaryChanged();
-        }
-    }
-
-    private void NotifyReviewSummaryChanged()
-    {
-        OnPropertyChanged(
-            nameof(SelectedItemCount));
-
-        OnPropertyChanged(
-            nameof(ReviewSummary));
+        _logger.LogWarning(
+            "Import of receipt {ReceiptId} was refused with {Status}: {Issues}",
+            _receiptId,
+            result.Status,
+            string.Join(" ", result.Issues.Select(issue => issue.Message)));
     }
 
     private static string BuildIssueMessage(
@@ -382,116 +326,133 @@ public partial class ReceiptImportReviewViewModel
         var issueText =
             string.Join(
                 " ",
-                result.Issues.Select(
-                    issue =>
-                        issue.Message));
+                result.Issues.Select(issue =>
+                    issue.Message));
 
         return $"{heading} {issueText}";
     }
-}
 
-public partial class ReceiptImportReviewItem
-    : ObservableObject
-{
-    private readonly ReceiptIngredientEntry _originalEntry;
-    private readonly string _originalIngredientName;
-
-    public ReceiptImportReviewItem(
-        ReceiptIngredientEntry entry)
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        _originalEntry =
-            entry;
+        if (e.OldItems is not null)
+        {
+            foreach (ReceiptImportReviewItem item in e.OldItems)
+                item.PropertyChanged -= OnReviewItemPropertyChanged;
+        }
 
-        EntryId =
-            entry.EntryId;
+        if (e.NewItems is not null)
+        {
+            foreach (ReceiptImportReviewItem item in e.NewItems)
+                item.PropertyChanged += OnReviewItemPropertyChanged;
+        }
 
-        ReceiptDescription =
-            entry.ReceiptDescription;
-
-        IngredientName =
-            entry.IngredientName ??
-            string.Empty;
-
-        _originalIngredientName =
-            IngredientName;
-
-        Quantity =
-            entry.Quantity.HasValue
-                ? (double)entry.Quantity.Value
-                : 0;
-
-        Unit =
-            entry.Unit;
-
-        IncludeInInventory =
-            entry.IncludeInInventory;
+        NotifyReviewSummaryChanged();
     }
 
-    public Guid EntryId { get; }
+    private void OnReviewItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReceiptImportReviewItem.IncludeInInventory))
+            NotifyReviewSummaryChanged();
+    }
+
+    private void NotifyReviewSummaryChanged()
+    {
+        OnPropertyChanged(nameof(SelectedItemCount));
+        OnPropertyChanged(nameof(ReviewSummary));
+    }
+}
+
+public partial class ReceiptImportReviewItem : ObservableObject
+{
+    private static readonly IReadOnlyList<UnitOption> AllUnitOptions =
+    [
+        new UnitOption(null, "No unit"),
+        .. Enum.GetValues<MeasurementUnit>().Select(unit =>
+            new UnitOption(unit, Regex.Replace(unit.ToString(), "(?<=[a-z])(?=[A-Z])", " ")))
+    ];
+
+    private readonly ReceiptIngredientEntry _entry;
+    private readonly string? _originalIngredientName;
+
+    public ReceiptImportReviewItem(ReceiptIngredientEntry entry)
+    {
+        _entry = entry;
+        _originalIngredientName = entry.IngredientName;
+        ReceiptDescription = entry.ReceiptDescription;
+        IngredientName = entry.IngredientName ?? entry.SuggestedIngredientName ?? string.Empty;
+        Quantity = entry.Quantity is decimal quantity ? (double)quantity : double.NaN;
+        SelectedUnit = AllUnitOptions.Single(option => option.Unit == entry.Unit);
+        IncludeInInventory = entry.IncludeInInventory;
+        // Local midnight, so time-zone conversion in the date picker can't shift the calendar day.
+        ExpirationDate = entry.ExpirationDate is DateOnly expiration
+            ? new DateTimeOffset(expiration.ToDateTime(TimeOnly.MinValue))
+            : null;
+    }
+
+    public Guid EntryId => _entry.EntryId;
 
     public string ReceiptDescription { get; }
+
+    public IReadOnlyList<UnitOption> UnitOptions => AllUnitOptions;
+
+    public bool CanIncludeInInventory => _entry.Status is ReceiptIngredientStatus.Classified or ReceiptIngredientStatus.UserCorrected;
+
+    public bool HasQuantityError
+    {
+        get
+        {
+            var hasQuantity = !double.IsNaN(Quantity);
+            if (hasQuantity && (!double.IsFinite(Quantity) || Quantity <= 0 || Quantity > 1_000_000))
+                return true;
+
+            return hasQuantity != (SelectedUnit?.Unit is not null);
+        }
+    }
 
     [ObservableProperty]
     public partial string IngredientName { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
     public partial double Quantity { get; set; }
 
     [ObservableProperty]
-    public partial MeasurementUnit? Unit { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasQuantityError))]
+    public partial UnitOption SelectedUnit { get; set; }
 
     [ObservableProperty]
     public partial bool IncludeInInventory { get; set; }
 
+    /// <summary>Optional, and empty to start with: receipts don't print one.</summary>
+    [ObservableProperty]
+    public partial DateTimeOffset? ExpirationDate { get; set; }
+
     public ReceiptIngredientEntry ToContract()
     {
-        var normalizedName =
-            string.IsNullOrWhiteSpace(
-                IngredientName)
-                ? null
-                : IngredientName.Trim();
+        var normalizedName = IngredientName.Trim();
+        var quantity = double.IsFinite(Quantity) && Quantity > 0 && Quantity <= 1_000_000
+            ? (decimal?)Quantity
+            : null;
+        var unit = quantity.HasValue ? SelectedUnit?.Unit : null;
+        var wasEdited = !string.Equals(normalizedName, _originalIngredientName, StringComparison.OrdinalIgnoreCase)
+            || quantity != _entry.Quantity
+            || unit != _entry.Unit;
+        var status = wasEdited && _entry.Status is ReceiptIngredientStatus.Classified or ReceiptIngredientStatus.UserCorrected
+            ? ReceiptIngredientStatus.UserCorrected
+            : _entry.Status;
 
-        var status =
-            _originalEntry.Status;
-
-        if (!string.Equals(
-                normalizedName,
-                _originalIngredientName,
-                StringComparison.OrdinalIgnoreCase))
+        return _entry with
         {
-            status =
-                string.IsNullOrWhiteSpace(
-                    normalizedName)
-                    ? ReceiptIngredientStatus.Unresolved
-                    : ReceiptIngredientStatus.UserCorrected;
-        }
-
-        decimal? quantity =
-            Quantity > 0
-                ? (decimal)Quantity
-                : null;
-
-        MeasurementUnit? unit =
-            quantity.HasValue
-                ? Unit
-                : null;
-
-        return _originalEntry with
-        {
-            Status =
-                status,
-
-            IngredientName =
-                normalizedName,
-
-            Quantity =
-                quantity,
-
-            Unit =
-                unit,
-
-            IncludeInInventory =
-                IncludeInInventory
+            Status = status,
+            IngredientName = normalizedName.Length == 0 ? null : normalizedName,
+            Quantity = quantity,
+            Unit = unit,
+            IncludeInInventory = IncludeInInventory,
+            // Only pantry rows have an expiration date. Setting one doesn't correct the
+            // classification, so it deliberately doesn't count towards wasEdited.
+            ExpirationDate = IncludeInInventory && ExpirationDate is DateTimeOffset expiration
+                ? DateOnly.FromDateTime(expiration.DateTime)
+                : null
         };
     }
 }

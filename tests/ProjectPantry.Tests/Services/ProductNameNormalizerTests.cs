@@ -5,6 +5,63 @@ namespace ProjectPantry.Tests.Services;
 public sealed class ProductNameNormalizerTests
 {
     [Theory]
+    [InlineData(" bnls  chkn   brst ", "BNLS CHKN BRST")]
+    [InlineData("MlLK 2% GAL", "MILK 2% GAL")]
+    [InlineData("BROCC0LI CROWNS", "BROCCOLI CROWNS")]
+    [InlineData("4011 BANANAS", "BANANAS")]
+    [InlineData("GV SHRD MOZZ F", "GV SHRD MOZZ")]
+    [InlineData("BANANAS KF", "BANANAS")]
+    [InlineData("BANANAS 2.13 LB @ 0.59/LB", "BANANAS")]
+    [InlineData("BANANAS 2.13 LB @", "BANANAS")]
+    [InlineData("BNLS CHKN BRST 2 @ 3.49", "BNLS CHKN BRST")]
+    [InlineData("BNLS CHKN BRST 2 @", "BNLS CHKN BRST")]
+    [InlineData("3 X 0.89 LIMES", "LIMES")]
+    [InlineData("2 @ BANANAS", "BANANAS")]
+    [InlineData("COKE ZERO QTY 3", "COKE ZERO")]
+    [InlineData("**HONEY CRISP APPLES**", "HONEY CRISP APPLES")]
+    [InlineData("L'OVEN FRESH WHT BREAD", "L'OVEN FRESH WHT BREAD")]
+    [InlineData("CHOBANI GRK YOGURT 32OZ", "CHOBANI GRK YOGURT 32OZ")]
+    public void AliasKey_takes_off_only_what_changes_between_purchases(string description, string expected)
+    {
+        Assert.Equal(expected, ProductNameNormalizer.AliasKey(description));
+    }
+
+    [Theory]
+    [InlineData("MILK 2% GAL", "MILK 1% GAL")]
+    [InlineData("GV WHL MLK 1GAL", "GV WHL MLK")]
+    [InlineData("KRO LARGE EGGS", "GV LG EGGS")]
+    public void AliasKey_keeps_brands_and_sizes_apart(string first, string second)
+    {
+        Assert.NotEqual(ProductNameNormalizer.AliasKey(first), ProductNameNormalizer.AliasKey(second));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("4011")]
+    [InlineData("2 @ 3.49")]
+    [InlineData("***")]
+    public void AliasKey_is_empty_when_the_line_has_no_letters(string? description)
+    {
+        Assert.Equal(string.Empty, ProductNameNormalizer.AliasKey(description));
+    }
+
+    [Fact]
+    public void AliasKey_fits_the_alias_table()
+    {
+        var key = ProductNameNormalizer.AliasKey(new string('A', 300));
+
+        Assert.Equal(ProductNameNormalizer.MaxAliasKeyLength, key.Length);
+    }
+
+    [Fact]
+    public void Normalize_drops_a_printed_QTY_word()
+    {
+        Assert.Equal("Coke Zero", ProductNameNormalizer.Normalize("COKE ZERO QTY 3"));
+    }
+
+    [Theory]
     [InlineData("KRFT SHRD CHDR", "Shredded Cheddar")]
     [InlineData("GV WHL MLK 1GAL", "Whole Milk")]
     [InlineData("BNLS CHKN BRST", "Boneless Chicken Breast")]

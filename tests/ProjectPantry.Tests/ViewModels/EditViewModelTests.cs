@@ -111,6 +111,7 @@ public class EditViewModelTests
     }
 
     [Theory]
+    [InlineData(0)]
     [InlineData(-1)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -127,7 +128,7 @@ public class EditViewModelTests
         vm.Quantity = quantity;
 
         Assert.False(vm.SaveCommand.CanExecute(null));
-        Assert.Equal("Quantity must be a non-negative number.", vm.ValidationMessage);
+        Assert.Equal("Quantity must be greater than zero.", vm.ValidationMessage);
     }
 
     [Fact]

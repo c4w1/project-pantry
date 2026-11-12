@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Tests.Data;
@@ -41,6 +42,8 @@ public sealed class ReceiptPipelineEndToEndTests
         var parser =
             new ReceiptIngredientParser(
                 new RuleBasedIngredientClassifier(),
+                new AliasRepository(testDatabase.Factory),
+                new IngredientRepository(testDatabase.Factory),
                 NullLogger<ReceiptIngredientParser>.Instance);
 
         var retailerIdentifier =
@@ -48,7 +51,8 @@ public sealed class ReceiptPipelineEndToEndTests
 
         var importer =
             new ReceiptInventoryImporter(
-                testDatabase.Factory);
+                testDatabase.Factory,
+                NullLogger<ReceiptInventoryImporter>.Instance);
 
         //
         // OCR
@@ -265,6 +269,8 @@ public sealed class ReceiptPipelineEndToEndTests
         var parser =
             new ReceiptIngredientParser(
                 new RuleBasedIngredientClassifier(),
+                new AliasRepository(testDatabase.Factory),
+                new IngredientRepository(testDatabase.Factory),
                 NullLogger<ReceiptIngredientParser>.Instance);
 
         var retailerIdentifier =
@@ -272,7 +278,8 @@ public sealed class ReceiptPipelineEndToEndTests
 
         var importer =
             new ReceiptInventoryImporter(
-                testDatabase.Factory);
+                testDatabase.Factory,
+                NullLogger<ReceiptInventoryImporter>.Instance);
 
         //
         // Simulate the first upload.

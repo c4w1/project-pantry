@@ -23,6 +23,9 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
     public DbSet<ReceiptImportLedgerEntity> ReceiptImportLedger =>
         Set<ReceiptImportLedgerEntity>();
 
+    public DbSet<IngredientAliasEntity> IngredientAliases =>
+        Set<IngredientAliasEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<IngredientEntity>(e =>
@@ -135,40 +138,89 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
             e.HasIndex(x => x.ReceiptId);
         });
+
+        modelBuilder.Entity<IngredientAliasEntity>(e =>
+        {
+            e.ToTable("IngredientAliases");
+            e.HasKey(x => x.Id);
+
+            e.Property(x => x.NormalizedKey)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            e.Property(x => x.IngredientName)
+                .IsRequired()
+                .HasMaxLength(100)
+                .UseCollation("NOCASE");
+
+            e.Property(x => x.Store)
+                .HasMaxLength(100)
+                .UseCollation("NOCASE");
+
+            // SQLite treats NULLs as distinct in a unique index, so store-less rows need their own index.
+            e.HasIndex(x => new { x.NormalizedKey, x.Store })
+                .IsUnique()
+                .HasFilter("\"Store\" IS NOT NULL");
+
+            e.HasIndex(x => x.NormalizedKey)
+                .IsUnique()
+                .HasFilter("\"Store\" IS NULL")
+                .HasDatabaseName("IX_IngredientAliases_NormalizedKey_NoStore");
+        });
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        StampTimestamps();
+        var stamped = StampTimestamps();
 
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch
+        {
+            RestoreTimestamps(stamped);
+            throw;
+        }
     }
 
-    public override Task<int> SaveChangesAsync(
+    public override async Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        StampTimestamps();
+        var stamped = StampTimestamps();
 
-        return base.SaveChangesAsync(
-            acceptAllChangesOnSuccess,
-            cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(
+                acceptAllChangesOnSuccess,
+                cancellationToken);
+        }
+        catch
+        {
+            RestoreTimestamps(stamped);
+            throw;
+        }
     }
 
-    private void StampTimestamps()
+    /// <summary>Sets the audit timestamps and returns what each entity held before, in case the save fails.</summary>
+    private List<(ITimestamped Entity, DateTime CreatedAt, DateTime UpdatedAt)> StampTimestamps()
     {
         var now = DateTime.UtcNow;
+        var previous = new List<(ITimestamped, DateTime, DateTime)>();
 
         foreach (var entry in ChangeTracker.Entries<ITimestamped>())
         {
             switch (entry.State)
             {
                 case EntityState.Added:
+                    previous.Add((entry.Entity, entry.Entity.CreatedAt, entry.Entity.UpdatedAt));
                     entry.Entity.CreatedAt = now;
                     entry.Entity.UpdatedAt = now;
                     break;
 
                 case EntityState.Modified:
+                    previous.Add((entry.Entity, entry.Entity.CreatedAt, entry.Entity.UpdatedAt));
                     entry.Entity.UpdatedAt = now;
 
                     entry.Property(nameof(ITimestamped.CreatedAt))
@@ -176,6 +228,22 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
                     break;
             }
+        }
+
+        return previous;
+    }
+
+    /// <summary>
+    /// Puts the timestamps back after a failed save. UpdatedAt is the concurrency token, and
+    /// repositories save the caller's own object: if it kept a timestamp that never reached the
+    /// database, the caller's next attempt would be rejected as a conflict.
+    /// </summary>
+    private static void RestoreTimestamps(List<(ITimestamped Entity, DateTime CreatedAt, DateTime UpdatedAt)> stamped)
+    {
+        foreach (var (entity, createdAt, updatedAt) in stamped)
+        {
+            entity.CreatedAt = createdAt;
+            entity.UpdatedAt = updatedAt;
         }
     }
 }

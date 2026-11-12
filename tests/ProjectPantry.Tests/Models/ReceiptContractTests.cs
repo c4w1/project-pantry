@@ -66,4 +66,23 @@ public sealed class ReceiptContractTests
         Assert.Contains(errors, error => error.Contains("EntryId values must be unique"));
         Assert.Contains(errors, error => error.Contains("Quantity and Unit"));
     }
+
+    [Theory]
+    [InlineData("2026-10-17", "2026-10-18", true)]
+    [InlineData("2026-10-18", "2026-10-18", false)]
+    [InlineData("2026-10-19", "2026-10-18", false)]
+    [InlineData("2020-01-01", null, false)] // No purchase date to compare with, so an old date can stand.
+    public void Import_rejects_an_expiration_date_before_the_purchase_date(string expiration, string? purchase, bool rejected)
+    {
+        var entry = new ReceiptIngredientEntry(
+            Guid.NewGuid(), "Milk", ReceiptIngredientStatus.Classified, "Milk",
+            ExpirationDate: DateOnly.Parse(expiration));
+        var request = new ReceiptInventoryImportRequest(
+            Guid.NewGuid(), Guid.NewGuid(), [entry],
+            PurchaseDate: purchase is null ? null : DateOnly.Parse(purchase));
+
+        var errors = ReceiptContractValidation.ValidateImportRequest(request);
+
+        Assert.Equal(rejected, errors.Any(error => error.Contains("ExpirationDate")));
+    }
 }

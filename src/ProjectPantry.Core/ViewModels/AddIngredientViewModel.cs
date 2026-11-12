@@ -8,7 +8,11 @@ using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
-/// <summary>Creates catalog ingredients or adds inventory entries for existing ingredients.</summary>
+/// <summary>
+/// Creates a catalog ingredient with its first pantry entry, or adds another entry for an existing
+/// ingredient. Either way the entry needs a quantity above zero: PantrySnapshotBuilder skips zero
+/// rows, so stock saved at zero would never reach recipe generation.
+/// </summary>
 public partial class AddIngredientViewModel : ViewModelBase
 {
     private static readonly TimeSpan IngredientLookupDelay = TimeSpan.FromMilliseconds(250);
@@ -53,6 +57,7 @@ public partial class AddIngredientViewModel : ViewModelBase
     public partial MeasurementUnit DefaultUnit { get; set; } = MeasurementUnit.Count;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial double Quantity { get; set; }
@@ -64,16 +69,19 @@ public partial class AddIngredientViewModel : ViewModelBase
     public partial MeasurementUnit Unit { get; set; } = MeasurementUnit.Count;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial StorageLocation StorageLocation { get; set; } = StorageLocation.Pantry;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial string Store { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial bool HasExpirationDate { get; set; }
@@ -85,11 +93,13 @@ public partial class AddIngredientViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial DateTimeOffset? ExpirationDate { get; set; }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial bool HasPurchaseDate { get; set; }
@@ -101,6 +111,7 @@ public partial class AddIngredientViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddAnotherPantryEntryCommand))]
     [NotifyPropertyChangedFor(nameof(ValidationMessage))]
     public partial DateTimeOffset? PurchaseDate { get; set; }
@@ -160,30 +171,28 @@ public partial class AddIngredientViewModel : ViewModelBase
             if (Name.Trim().Length > 100)
                 return "Ingredient name must be 100 characters or fewer.";
 
-            if (IsExistingIngredient)
+            if (!IsExistingIngredient)
             {
-                if (!double.IsFinite(Quantity) || Quantity < 0)
-                    return "Quantity must be a non-negative number.";
-                if (!Enum.IsDefined(Unit))
-                    return "Select a valid unit.";
-                if (!Enum.IsDefined(StorageLocation))
-                    return "Select a valid storage location.";
-                if (Store.Trim().Length > 100)
-                    return "Store name must be 100 characters or fewer.";
-                if (HasExpirationDate && ExpirationDate is null)
-                    return "Select an expiration date or turn off the expiration date option.";
-                if (HasPurchaseDate && PurchaseDate is null)
-                    return "Select a purchase date or turn off the purchase date option.";
-                if (HasExpirationDate && HasPurchaseDate && PurchaseDate!.Value.Date > ExpirationDate!.Value.Date)
-                    return "Purchase date cannot be after the expiration date.";
-
-                return string.Empty;
+                if (!string.IsNullOrWhiteSpace(Category) && Category.Trim().Length > 50)
+                    return "Category must be 50 characters or fewer.";
+                if (!Enum.IsDefined(DefaultUnit))
+                    return "Select a valid default unit.";
             }
 
-            if (!string.IsNullOrWhiteSpace(Category) && Category.Trim().Length > 50)
-                return "Category must be 50 characters or fewer.";
-            if (!Enum.IsDefined(DefaultUnit))
-                return "Select a valid default unit.";
+            if (!double.IsFinite(Quantity) || Quantity <= 0)
+                return "Quantity must be greater than zero.";
+            if (IsExistingIngredient && !Enum.IsDefined(Unit))
+                return "Select a valid unit.";
+            if (!Enum.IsDefined(StorageLocation))
+                return "Select a valid storage location.";
+            if (Store.Trim().Length > 100)
+                return "Store name must be 100 characters or fewer.";
+            if (HasExpirationDate && ExpirationDate is null)
+                return "Select an expiration date or turn off the expiration date option.";
+            if (HasPurchaseDate && PurchaseDate is null)
+                return "Select a purchase date or turn off the purchase date option.";
+            if (HasExpirationDate && HasPurchaseDate && PurchaseDate!.Value.Date > ExpirationDate!.Value.Date)
+                return "Purchase date cannot be after the expiration date.";
 
             return string.Empty;
         }
@@ -231,26 +240,16 @@ public partial class AddIngredientViewModel : ViewModelBase
                 return;
             }
 
-            var ingredient = await _ingredientRepository.AddAsync(new IngredientEntity
-            {
-                Name = trimmedName,
-                Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim(),
-                DefaultUnit = DefaultUnit
-            });
-
-            // PAN-08 / PAN-10 read the inventory table, not the ingredient table.
-            // Creating a new ingredient should also create a visible pantry row so the
-            // newly added item appears in the inventory list immediately.
-            await _inventoryRepository.AddAsync(new InventoryItemEntity
-            {
-                IngredientId = ingredient.Id,
-                Quantity = 0,
-                Unit = DefaultUnit,
-                StorageLocation = StorageLocation.Pantry,
-                Store = null,
-                ExpirationDate = null,
-                PurchaseDate = null
-            });
+            // PAN-08 / PAN-10 read the inventory table, not the ingredient table, so a new
+            // ingredient always gets its first pantry row, saved together with it.
+            await _ingredientRepository.AddWithFirstInventoryItemAsync(
+                new IngredientEntity
+                {
+                    Name = trimmedName,
+                    Category = string.IsNullOrWhiteSpace(Category) ? null : Category.Trim(),
+                    DefaultUnit = DefaultUnit
+                },
+                BuildPantryEntry(DefaultUnit));
 
             IsSaved = true;
 
@@ -293,20 +292,9 @@ public partial class AddIngredientViewModel : ViewModelBase
                 return;
             }
 
-            await _inventoryRepository.AddAsync(new InventoryItemEntity
-            {
-                IngredientId = ingredient.Id,
-                Quantity = Quantity,
-                Unit = Unit,
-                StorageLocation = StorageLocation,
-                Store = string.IsNullOrWhiteSpace(Store) ? null : Store.Trim(),
-                ExpirationDate = HasExpirationDate && ExpirationDate is DateTimeOffset expiration
-                    ? DateOnly.FromDateTime(expiration.DateTime)
-                    : null,
-                PurchaseDate = HasPurchaseDate && PurchaseDate is DateTimeOffset purchase
-                    ? DateOnly.FromDateTime(purchase.DateTime)
-                    : null
-            });
+            var entry = BuildPantryEntry(Unit);
+            entry.IngredientId = ingredient.Id;
+            await _inventoryRepository.AddAsync(entry);
 
             IsSaved = true;
         }
@@ -320,6 +308,20 @@ public partial class AddIngredientViewModel : ViewModelBase
             AddAnotherPantryEntryCommand.NotifyCanExecuteChanged();
         }
     }
+
+    private InventoryItemEntity BuildPantryEntry(MeasurementUnit unit) => new()
+    {
+        Quantity = Quantity,
+        Unit = unit,
+        StorageLocation = StorageLocation,
+        Store = string.IsNullOrWhiteSpace(Store) ? null : Store.Trim(),
+        ExpirationDate = HasExpirationDate && ExpirationDate is DateTimeOffset expiration
+            ? DateOnly.FromDateTime(expiration.DateTime)
+            : null,
+        PurchaseDate = HasPurchaseDate && PurchaseDate is DateTimeOffset purchase
+            ? DateOnly.FromDateTime(purchase.DateTime)
+            : null
+    };
 
     /// <summary>Runs the catalog lookup immediately, primarily after a user finishes entering the name.</summary>
     public async Task CheckExistingIngredientAsync(CancellationToken cancellationToken = default)

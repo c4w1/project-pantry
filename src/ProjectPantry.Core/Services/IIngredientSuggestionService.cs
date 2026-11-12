@@ -9,6 +9,11 @@ public interface IIngredientSuggestionService
     /// </summary>
     Task<IReadOnlyList<string>> GetKnownIngredientNamesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Currently stocked pantry names matching each proposed ingredient, in input order.</summary>
+    Task<IReadOnlyList<IReadOnlyList<string>>> GetExistingIngredientMatchesAsync(
+        IReadOnlyList<string> ingredientNames,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// For each receipt description, the ingredients an ambiguous match could mean
     /// ("PEPPER" → Bell Peppers, Black Pepper); empty when the match isn't ambiguous.

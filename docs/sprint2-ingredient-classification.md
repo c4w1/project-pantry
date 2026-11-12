@@ -36,11 +36,13 @@ ReceiptOcrResult (INT-01)
   → ReceiptLineExtractor        ING-01  one candidate per printed line; price, tax flags, UPC/item number split off;
                                          "2.13 lb @ 0.59 /lb" and "2 @ 3.99" lines attached to the item above
   → NonProductLineFilter        ING-02  totals, tax, payment, card numbers, loyalty, coupons, store info, department headers;
-                                         unpriced lines before the first product = header; lines after the grand total = footer
+                                         lines before the first with a price or a weight/multi-buy line = header; lines after the grand total = footer
   → ProductNameNormalizer       ING-03  "KRFT SHRD CHDR" → "Shredded Cheddar"; OCR digit fixes (BROCC0LI), sizes and store brands dropped
   → ReceiptQuantityParser       ING-04  weighed amount > package size × multi-buy count > package size > multi-buy count
+  → IAliasRepository                    learned lines, the store's first; these skip the classifier (see Learned aliases)
   → IIngredientClassifier       ING-06  RuleBasedIngredientClassifier over IngredientAliasDictionary (ING-07), scored by ING-09
   → IngredientClassificationPolicy  ING-08  status, names and IncludeInInventory
+  → IngredientNameMatcher               the pantry's spelling of each name
   → IReadOnlyList<ReceiptIngredientEntry> (INT-02)
 ```
 
@@ -157,14 +159,14 @@ Suggestions come from `IIngredientSuggestionService`. Candidates are computed by
 | File | Covers |
 |---|---|
 | `Models/ReceiptJsonContractTests` | Exact camelCase JSON, round trips, required properties, OCR conversion, the `{ingredients}` summary, every fixture loads |
-| `Services/ReceiptLineExtractorTests` | Price/flag/item-code splitting (Walmart, Target, Costco formats), negative prices, detail lines, separators, sequence/confidence, text fallback |
-| `Services/NonProductLineFilterTests` | Every non-product category, products that must survive (TOTAL CEREAL, CASHEWS, KOOL AID, MEMBER'S MARK), header/footer position rules, exact products per fixture |
-| `Services/ProductNameNormalizerTests` | Abbreviations, brands, sizes, OCR digit fixes |
-| `Services/ReceiptQuantityParserTests` | Every unit, weighed items, multi-buy, count × size, no inferred quantity |
+| `Services/ReceiptLineExtractorTests` | Price/flag/item-code splitting (Walmart, Target, Costco formats), negative prices, detail lines and the totals they print, separators, sequence/confidence, text fallback |
+| `Services/NonProductLineFilterTests` | Every non-product category, products that must survive (TOTAL CEREAL, CASHEWS, KOOL AID, MEMBER'S MARK), header/footer position rules including an item priced on its detail line, exact products per fixture |
+| `Services/ProductNameNormalizerTests` | Abbreviations, brands, sizes, OCR digit fixes, alias keys |
+| `Services/ReceiptQuantityParserTests` | Every unit, weighed items, multi-buy on either line, QTY, count × size, no inferred quantity |
 | `Services/IngredientAliasDictionaryTests` | Plural folding, longest phrase, non-food, ambiguous, overrides, validation |
 | `Services/IngredientConfidenceScorerTests` | Each base, penalty, OCR scaling, clamping, rounding |
 | `Services/RuleBasedIngredientClassifierTests` | Exact/phrase/fuzzy/ambiguous/none, non-food, OCR confidence, batch order, cancellation |
-| `Services/IngredientClassificationPolicyTests` | Status table, threshold boundary, INT-02 validity of every outcome |
+| `Services/IngredientClassificationPolicyTests` | Status table, threshold boundary, INT-02 validity of every outcome, which corrections count as a name decision |
 | `Services/ReceiptIngredientParserTests` | **Fixture-driven end to end:** every line of five receipts; INT-02 and import-request validity; duplicates kept; stable IDs; OCR-uncertain lines; failure and contract-violation paths; swapping the classifier and the OCR processor |
 | `Services/IngredientSuggestionServiceTests` | Pantry names first, de-duplication, repository failure fallback, cancellation, candidates only for ambiguous lines |
 | `ViewModels/ClassifiedIngredientItemViewModelTests` | Unit options, quantity/unit pairing errors, quantity corrections, "This is food" then confirm/exclude, name suggestions (order, limit, exact match left out), candidate picks |
@@ -188,6 +190,68 @@ docker build -t pantry-tests .
 - **No receipt has perfect rules.** The fixtures cover Walmart, Kroger, Costco, Target and ALDI layouts. Other layouts may need new filter keywords. Every removed line is reported with its reason (`ReceiptLineFilterResult.Removed`), which makes diagnosis easier.
 - **Without any prices, the header rule is off.** Hand-typed text without prices keeps the store name as a line, which shows as Unresolved and can be excluded.
 - **Fuzzy matching compares single words only.** Misread multi-word phrases fall back to a single-word match or no match.
-- **The user's own pantry names are only offered as suggestions.** The classifier itself doesn't match against existing `IngredientEntity` names yet; doing so would be a good next step.
-- **Back loses the OCR edits.** UI-08's Back returns to a new upload page (view models are transient), so the scan and edits must be redone. Keeping that state belongs to the navigation and presentation owners.
-- **The upload → classify step needs a manual check.** The file picker and drag-and-drop can't be driven by UI Automation here, so this hop is covered by unit tests. To check by hand: scan a receipt, edit a line, press **Classify ingredients**, and confirm the page lists that edited line.
+- **A line printed with a different key isn't recognized.** Aliases match whole printed lines, so a misread that `AliasKey` doesn't fix ("ALDl" as a store, "MLLK" as an item) needs correcting once more. A retailer that isn't identified is learned with no store and still works through the store-less row.
+- **Drag-and-drop still needs a manual check.** UI Automation can't drive it. The file picker now can, through window messages, so scan → edit → classify has been run in the app.
+
+---
+
+## Learned aliases
+
+Receipt parsing has one pipeline, with `ReceiptIngredientParser` as its entry point. It learns from the user: a line they named on an earlier import resolves the same way next time, with nothing to confirm. `docs/sprint3/alias-learning-integration.md` records where each piece of this work came from.
+
+```
+Parse (IngredientClassificationViewModel → ReceiptIngredientParser.ParseAsync(ocr, store))
+  RetailerIdentifier                  INT-03 runs first; its NormalizedName is the store. A failure gives no store and parsing carries on
+  ProductNameNormalizer.AliasKey      the identity of each printed line
+  IAliasRepository.LookupAsync        one query; the store's row wins, else the most recently confirmed from anywhere
+  IIngredientClassifier               only the lines no alias resolved; skipped when none are left
+  IngredientNameMatcher               the pantry's spelling of each name
+
+Approve (ReceiptInventoryImporter.ImportAsync, inside its one transaction)
+  IngredientNameMatcher.MatchSameName the stored spelling, so "chicken breasts" lands on "Chicken Breast"
+  IAliasRepository.StageUpsertAsync   one alias per line where IsUserNameDecision, for that store
+```
+
+- **A learned line** is `Classified` with `MatchKind = Learned` and confidence 1. It skips the classifier, its printed quantity is still read, and the review page says "Learned from your earlier correction" instead of a match percentage. An alias can overrule the dictionary, including a non-food match: the user's decision wins.
+- **What is learned:** `IngredientClassificationPolicy.IsUserNameDecision`. That is a line the user renamed, or a line they confirmed because the classifier was unsure. An untouched line and a quantity-only correction teach nothing, because the dictionary already gets them right and pinning them as aliases would hide later dictionary improvements. Excluding a line isn't learned either.
+- **Learning is part of the import.** Aliases commit with the inventory, history and ledger rows. A rollback learns nothing, and neither does `AlreadyImported`. A line that adds no stock (not selected, or no quantity) is still learned, because the name decision doesn't depend on the quantity.
+- **AliasKey** is the identity of a printed line:
+  - upper-case, with prices, item codes, printed counts and weights, and tax flags (including Walmart's F and KF) removed
+  - common OCR swaps fixed (BROCC0LI, MlLK), whitespace collapsed
+  - brands and package sizes kept, so "MILK 2% GAL" and "MILK 1% GAL" stay separate
+  - empty when the line has no letters, and such a line is never learned
+
+  As a result, `bnls chkn brst` at ALDI and `BNLS CHKN BRST` at Walmart share a key. It is deliberately not the display name from `Normalize`, which drops brands and sizes.
+- **Name matching** has three steps:
+  1. exact match ignoring case
+  2. same words after `IngredientAliasDictionary.Tokenize` (plurals, punctuation), or same letters ignoring spaces
+  3. the same word count with misspellings: 1 edit in words of 6+ letters, 2 edits in words of 8+. Shorter words must match exactly ("Beef" ≠ "Beet"), and a tie between two ingredients is no match
+
+  Step 3 also joins some different ingredients: "Mustard" and "Custard", "Butter" and "Batter". So it only runs on a suggestion the user must confirm (`Match`). A `Classified` line and the importer, which nobody reviews afterwards, use steps 1 and 2 only (`MatchSameName`). A misspelling typed at review therefore creates a new ingredient, as it did before.
+- **Failures:** if aliases or pantry names can't be read, the parser logs a warning and carries on without them. A classifier failure still reaches the review page as an error.
+
+### Alias table (`IngredientAliases`, migration `AddIngredientAliases`)
+
+| Column | Notes |
+|---|---|
+| `NormalizedKey` | max 200, the `AliasKey` of the line |
+| `IngredientName` | max 100, NOCASE. A name rather than a foreign key, because the user may confirm an ingredient the importer hasn't created yet (Team Decision #3) |
+| `Store` | nullable, max 100, NOCASE. Longer names are cut, because a store only chooses between aliases and must not fail an import |
+| `CreatedAt`, `ConfirmedAt` | UTC |
+
+- Two filtered unique indexes allow one row per `(key, store)` plus one store-less row per key, since SQLite treats NULLs as distinct.
+- Lookup prefers the receipt's store, then the most recently confirmed row for that key from any store.
+- Upsert keeps `CreatedAt` and moves `ConfirmedAt` forward. There is no screen for removing an alias yet; correcting the line again replaces it.
+
+### Tests
+
+| File | Covers |
+|---|---|
+| `Fixtures/Receipts/Text/*.txt` | Six raw receipts: `aldi_weekly`, `kroger_meat_produce`, `kroger_multi_buy`, `walmart_supercenter`, `walmart_neighborhood`, `aldi_noisy_ocr` |
+| `Services/ReceiptTextFixtureTests` | Every line of those receipts through the live pipeline: status, name, quantity, price and alias key; the retailer; receipt order and raw text; key stability; one key across stores |
+| `Services/AliasLearningEndToEndTests` | Import a receipt, correct items, import the same text again: the items resolve from the aliases with no correction, and the stock lands on the same ingredients |
+| `Data/AliasRepositoryTests` | Insert and update timestamps, store preference and fallback, store-less uniqueness (including the raw schema), validation, staging in the caller's transaction |
+| `Data/DatabaseServiceTests` | Upgrading a database from before the alias table keeps its rows; the migration order |
+| `Services/IngredientNameMatcherTests` | Case, plurals, punctuation, spacing, typos, short-word guard, ties, same-name matching only |
+| `Services/ReceiptIngredientParserTests` (added cases) | Learned before dictionary, the store first, classifier skipped or given only unlearned lines, printed quantity kept, pantry spelling, failed lookups |
+| `Services/ReceiptInventoryImporterTests` (added cases) | Spellings merged with an existing ingredient and within a receipt, similar names not merged, what is learned and what isn't, rollback and `AlreadyImported` learn nothing |

@@ -32,7 +32,7 @@
                    Style="{StaticResource PantryBodyStyle}"/>
         <TextBlock Text="3. Check the preview, then press Scan receipt."
                    Style="{StaticResource PantryBodyStyle}"/>
-        <TextBlock Text="Supported: JPG, PNG, WebP, up to 5 MB."
+        <TextBlock Text="Supported: JPG, PNG, WebP, HEIC, up to 20 MB."
                    Style="{StaticResource PantryCaptionStyle}"/>
       </StackPanel>
 
@@ -84,6 +84,10 @@
                 Command="{x:Bind ViewModel.SubmitCommand}"
                 Visibility="{x:Bind ViewModel.HasFile, Mode=OneWay}"/>
       </StackPanel>
+
+      <InfoBar Severity="Warning" IsClosable="False"
+               IsOpen="{x:Bind ViewModel.HasReviewNote, Mode=OneWay}"
+               Message="{x:Bind ViewModel.ReviewNote, Mode=OneWay}"/>
 
       <StackPanel Spacing="{StaticResource StackSpacingDefault}"
                   Visibility="{x:Bind ViewModel.HasOcrResult, Mode=OneWay}">

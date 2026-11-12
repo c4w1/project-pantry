@@ -7,7 +7,7 @@ public sealed record ReceiptImportConfirmation(
     int InventoryItemsAdded,
     int HistoryOnlyItems);
 
-public partial class ReceiptImportConfirmationViewModel
+public sealed partial class ReceiptImportConfirmationViewModel
     : ViewModelBase, INavigationAware
 {
     [ObservableProperty]
@@ -24,7 +24,9 @@ public partial class ReceiptImportConfirmationViewModel
     public string HistoryMessage =>
         HistoryOnlyItems == 0
             ? "No items were skipped from inventory."
-            : $"{HistoryOnlyItems} item{(HistoryOnlyItems == 1 ? "" : "s")} were kept in purchase history only.";
+            : HistoryOnlyItems == 1
+                ? "1 item was kept in purchase history only."
+                : $"{HistoryOnlyItems} items were kept in purchase history only.";
 
     public ReceiptImportConfirmationViewModel()
     {

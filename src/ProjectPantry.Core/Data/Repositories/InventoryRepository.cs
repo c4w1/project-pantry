@@ -128,7 +128,10 @@ public sealed class InventoryRepository(
 
     /// <summary>
     /// Collapses inventory rows that represent the same current stock:
-    /// same ingredient, same measurement unit, and same storage location.
+    /// same ingredient, same measurement unit, same storage location and
+    /// same expiration date. Rows that expire on different days stay
+    /// separate, because one row can only carry one date and merging
+    /// them would lose the others.
     ///
     /// Purchase history remains separate. Any history rows pointing at a
     /// duplicate inventory row are repointed to the surviving row.
@@ -156,7 +159,8 @@ public sealed class InventoryRepository(
                 {
                     item.IngredientId,
                     item.Unit,
-                    item.StorageLocation
+                    item.StorageLocation,
+                    item.ExpirationDate
                 })
                 .Where(group =>
                     group.Count() > 1)
@@ -193,18 +197,7 @@ public sealed class InventoryRepository(
                 rows.Sum(item =>
                     item.Quantity);
 
-            var expirationDates =
-                rows
-                    .Where(item =>
-                        item.ExpirationDate.HasValue)
-                    .Select(item =>
-                        item.ExpirationDate!.Value)
-                    .ToList();
-
-            survivor.ExpirationDate =
-                expirationDates.Count > 0
-                    ? expirationDates.Min()
-                    : null;
+            // Every row in the group has the survivor's expiration date, so it needs no merging.
 
             var purchaseDates =
                 rows

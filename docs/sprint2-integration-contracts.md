@@ -13,7 +13,7 @@ These contracts define platform-independent boundaries for receipt intelligence.
 | Inventory integration and purchase history (INT-04) | `ReceiptInventoryImportResult` | Reviewed entries plus optional retailer/date; writes to local SQLite |
 | Review UI | Updated `ReceiptIngredientEntry` values | OCR, ingredient, and retailer outputs; passes the user's confirmation to INT-04 |
 
-Dependency flow: upload -> OCR -> parsing and retailer identification (independent parallel consumers) -> review -> inventory import. INT-02 and INT-03 both depend only on the OCR output, not on each other. INT-04 depends on reviewed INT-02 entries and optionally INT-03 output. There is no reverse dependency from the core contracts to UI or persistence entities.
+Dependency flow: upload -> OCR -> retailer identification -> parsing -> review -> inventory import. INT-02 and INT-03 both read the OCR output. INT-02 also takes INT-03's normalized name, when there is one, as an optional store that only chooses which learned aliases win. INT-04 depends on reviewed INT-02 entries and optionally INT-03 output. There is no reverse dependency from the core contracts to UI or persistence entities.
 
 ## INT-01 — OCR Output Contract
 
@@ -37,6 +37,8 @@ Dependency flow: upload -> OCR -> parsing and retailer identification (independe
 | `Lines` | No | Optional ordered `ReceiptOcrLine` list. Sequence numbers are positive and unique; each line has text and optional confidence. |
 | `Confidence` / line `Confidence` | No | Decimal in the inclusive 0..1 range. Null means the engine does not supply confidence; do not synthesize it. |
 | `ErrorCode`, `ErrorMessage` | No | Diagnostic details; at least one required for `Failed`. Do not include credentials or raw secrets. |
+| `ReviewNote` | No | A message for the review page that doesn't stop the lines being used: the prices don't add up to the printed subtotal, or why the AI reader's photo was read on this PC instead. Also allowed on `Failed`. Do not include credentials or receipt text. Added after Sprint 2 as an optional last field, so existing callers are unaffected. |
+| line `Reading` | No | `ReceiptLineReading`, set only by a reader that understood a line as well as read it (`docs/sprint3/ai-receipt-reader.md`): the name, whether it's food, the quantity and the price. Shared by every printed line of one item, listed in its `PrintedLines`. It applies only while all of those lines are there, unedited and in order; otherwise INT-02 treats them like any other text. Added after Sprint 2 as an optional last field, so existing callers are unaffected. |
 
 OCR engines differ: implementations may return text only, lines, confidence, or a partial result. Consumers must use `Text` as the common fallback and must not require `Lines` or confidence. Error information should be returned as a failed result for expected processing failures; cancellation remains cancellation.
 
@@ -75,6 +77,8 @@ This has no dependency on a live OCR engine. INT-01 is upstream of INT-02 and IN
 | `OcrLineSequenceNumber` | No | Positive source line number to trace the parsed item back to INT-01. |
 | `ClassificationConfidence` | No | Decimal 0..1; null when unavailable. |
 | `IncludeInInventory` | Yes (default false) | User/review decision to add stock. Allowed only for `Classified` or `UserCorrected` entries. |
+| `ExpirationDate` | No | `DateOnly`; null when unknown. Entered per line on the review page, since receipts don't print one. Copied to the new inventory row; not stored in purchase history. Added after Sprint 2 as an optional field, so existing callers are unaffected. |
+| `MatchKind` | No | `IngredientMatchKind`: how the line got its ingredient. `Learned` means the user confirmed or corrected this printed line on an earlier import, and the review page shows that instead of a match percentage. `AiReader` means the AI receipt reader named the line from the photo, and the review page shows "Read by AI". Both set `ClassificationConfidence` to 1, which means only that no confirmation is needed. A learned name beats the AI's. Null on entries not built by the parser. Added as the last optional field, so existing callers are unaffected. |
 
 An entry is invalid when its required values, quantity/unit pair, status/name relationship, confidence range, or inventory selection rules fail. A user correction uses `Status = UserCorrected`, puts the chosen pantry name in `IngredientName`, and may keep the original model suggestion in `SuggestedIngredientName`. `Uncertain`, `Unresolved`, and `NonFood` lines remain representable and may be recorded in purchase history, but cannot add pantry stock unless the user resolves them into `UserCorrected` first. Multiple `EntryId`s may have the same `IngredientName`; do not aggregate away distinct purchased lines.
 
@@ -93,7 +97,7 @@ var pineapple = new ReceiptIngredientEntry(
     IncludeInInventory: true);
 ```
 
-A mock parser may return entries directly without OCR infrastructure. INT-02 consumes INT-01 output and produces the reviewed data consumed by INT-04; it does not depend on retailer identification.
+A mock parser may return entries directly without OCR infrastructure. INT-02 consumes INT-01 output and produces the reviewed data consumed by INT-04. `ParseAsync(ocrResult, store, cancellationToken)` takes the INT-03 normalized name as an optional store, used only to prefer that store's learned aliases. With no store (`null`, because the retailer wasn't identified or identification failed), parsing works the same and uses aliases learned anywhere.
 
 ## INT-03 — Retailer Output Contract
 
@@ -129,7 +133,7 @@ var unknown = new RetailerIdentificationResult(
     OriginalText: "LOCAL MARKET");
 ```
 
-INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependency on INT-02 or purchase history storage.
+INT-03 consumes INT-01 output and optionally supplies INT-02 (the store for learned aliases) and INT-04. It has no dependency on INT-02 or purchase history storage.
 
 ## INT-04 — Inventory Import Contract
 
@@ -145,27 +149,33 @@ INT-03 consumes INT-01 output and optionally supplies INT-04. It has no dependen
 | --- | --- | --- |
 | `ImportId` | Yes | Non-empty idempotency key. Reuse it for retries of the same logical reviewed import. |
 | `ReceiptId` | Yes | Non-empty link to the source receipt. |
-| `Entries` | Yes | At least one entry; valid INT-02 entries with unique `EntryId`s. |
-| `PurchaseDate` | No | `DateOnly`; null when unknown. |
+| `Entries` | Yes | At least one entry; valid INT-02 entries with unique `EntryId`s. An entry's `ExpirationDate` must not be before `PurchaseDate` when both are present. |
+| `PurchaseDate` | No | `DateOnly`; null when unknown. The review page starts it at today and lets the user change or clear it. It refuses a future date before calling the importer. |
 | `Retailer` | No | Valid INT-03 result; unknown and absent retailers are both accepted. |
 | `InventoryChanges` | Result | One outcome for each applicable line: new row, history-only because quantity is absent, not selected, or unresolved/non-food. |
 | `PurchaseHistoryRecords` | Result | One record per receipt line, retaining original description, optional normalized ingredient/product/quantity/unit/date/retailer, and classification status. |
 | `IngredientId`, `InventoryItemId` | No | Optional persistence links on a history record. Set when an existing/created ingredient or corresponding imported stock row is available; otherwise null. |
 | `OcrLineSequenceNumber` | No | Optional INT-01 line number used to preserve the product order from the receipt. Null for records without OCR line data. |
-| `Issues` | Result | Validation, persistence, or idempotency details; identify a line where relevant. |
+| `Issues` | Result | Validation, persistence, or idempotency details; identify a line where relevant. Validation and idempotency text is written for developers and quotes entry IDs, so the review page logs it. A `PersistenceError` message is safe to show; the exception itself goes to the log, never into an issue. |
 | `Status` | Result | `Imported`, `AlreadyImported`, `ValidationFailed`, `IdempotencyConflict`, or `Failed`. |
 
 Validation failure makes no database changes and returns `ValidationFailed` with issues. An unexpected storage failure returns `Failed`; it must roll back all writes. A request with null quantity/unit can still create purchase history, but cannot add current pantry stock. A line not selected for stock or unresolved/non-food similarly stays out of inventory. Missing retailer/date do not block history.
 
-**Inventory matching and non-overwrite rule:** Match `IngredientName` to `IngredientEntity.Name` using the existing case-insensitive exact-name semantics (trim outer whitespace; do not fuzzy-match or merge different names). Reuse an exact existing ingredient row without changing its category, default unit, or other details. If no ingredient exists, the import adapter may create the minimal ingredient row for the selected normalized name, subject to the existing unique-name constraint. Create a new `InventoryItemEntity` row for each selected receipt line with known quantity and unit, using purchase date and normalized retailer name when present; do not merge into or overwrite existing inventory rows. This preserves separate purchases and avoids silently changing existing inventory details. The current persistence entity stores quantity as `double`, while domain-facing models and this contract use `decimal`; the adapter must perform a checked/range-validated conversion at that boundary.
+**Inventory matching and non-overwrite rule:** Match `IngredientName` to `IngredientEntity.Name` by same name: ignoring case, outer whitespace, plurals, punctuation and spacing (`IngredientNameMatcher.MatchSameName`), so "chicken breasts" is the existing "Chicken Breast". Do not fuzzy-match or merge different names: misspellings are not tolerated here, because nobody reviews the result. The matched spelling is what history and inventory record, and two spellings on one receipt resolve to the first. Reuse an existing ingredient row without changing its category, default unit, or other details. If no ingredient exists, the import adapter may create the minimal ingredient row for the selected normalized name, subject to the existing unique-name constraint. Create a new `InventoryItemEntity` row for each selected receipt line with known quantity and unit, using purchase date, expiration date and normalized retailer name when present; do not merge into or overwrite existing inventory rows. This preserves separate purchases and avoids silently changing existing inventory details. The current persistence entity stores quantity as `double`, while domain-facing models and this contract use `decimal`; the adapter must perform a checked/range-validated conversion at that boundary.
 
 **Atomicity and idempotency:** Current repositories open independent contexts and the schema has no purchase-history table or import ledger, so their methods alone cannot implement this contract safely. INT-04 must use one SQLite/EF Core context and transaction to commit ingredient resolution/creation, new inventory rows, purchase-history rows, and an import ledger together. The Sprint 2 persistence work must add the minimal purchase-history and import-ledger schema (migration). Enforce a unique key on `ImportId` and unique `(ImportId, EntryId)` history rows. Store a deterministic fingerprint of the canonical request (receipt ID, purchase date, retailer result, and sorted reviewed entries). Same `ImportId` plus same fingerprint returns `AlreadyImported` without adding rows or quantities; same ID with a different fingerprint returns `IdempotencyConflict` without writes. A transaction rollback leaves no ledger marker, so a genuine retry can safely try again. Do not use a new ID per retry.
 
-`IPurchaseHistoryRepository.StageImportAsync` accepts the importer's shared `PantryDbContext`, validates links, and tracks history rows without saving or committing; INT-04 owns the encompassing transaction and `SaveChangesAsync`. The standalone `SaveImportAsync` method is for history-only callers and commits the history batch atomically by itself. The purchase-history table enforces unique `(ImportId, EntryId)` records and optional foreign keys to ingredient and inventory rows; deleting a linked row nulls that link without deleting historical details.
+**Learned aliases:** the same transaction saves one alias per line where `IngredientClassificationPolicy.IsUserNameDecision` is true, under the matched spelling and the identified retailer's normalized name (no store otherwise). A rollback or an `AlreadyImported` result learns nothing. `ReceiptInventoryImporter`'s new `IAliasRepository` constructor parameter is optional and last.
+
+**Consolidated stock:** a line added to the pantry joins the existing inventory row with the same ingredient, unit, storage location and expiration date (`InventoryRowUpdated`), and gets a row of its own otherwise (`InventoryRowCreated`). The expiration date is part of the match because one row carries one date. `InventoryRepository.GetAllAsync` merges rows by the same rule, so rows that match after a manual edit are combined too. Purchase history keeps one row per receipt line either way.
+
+**One import per receipt:** a `ReceiptId` already in the ledger also returns `AlreadyImported` under a new `ImportId`, without writing anything. So does a receipt with the same retailer, purchase date and lines as one already imported, which is how a second scan of the same paper receipt arrives; the ledger fingerprint is computed from those and holds no IDs. Buying the same things on another day is a new receipt. The `ImportId` checks run first, so reusing an `ImportId` with different data is still `IdempotencyConflict`. This covers the review page being recreated for the same receipt, for example by going Back from the confirmation page. `IReceiptInventoryImporter.IsReceiptImportedAsync(receiptId)` lets the review page find this out when it opens and disable Approve. The ledger's `ReceiptId` index stays non-unique on purpose: databases from before this rule can hold the duplicates it now prevents, and a unique index would make their migration fail. The check runs inside the import transaction, so it is still race-free. Scanning the same photo again creates a new `ReceiptId`, so this does not detect that case.
+
+`ReceiptInventoryImporter` writes the purchase-history rows itself, in the same context and transaction as the inventory rows and the import ledger. `IPurchaseHistoryRepository` only reads them; its earlier `StageImportAsync` and `SaveImportAsync` methods had no caller and were removed. The purchase-history table enforces unique `(ImportId, EntryId)` records and optional foreign keys to ingredient and inventory rows; deleting a linked row nulls that link without deleting historical details.
 
 Supplier tracking uses the INT-03 normalized retailer name stored on each `PurchaseHistoryRecord`; there is no separate supplier entity or table. `IPurchaseHistoryRepository` provides retailer-name lookup (trimmed, case-insensitive), distinct known retailer names, purchases by retailer, and the most recent retailer for a linked ingredient. Missing/unrecognized retailer names remain null and are excluded from known-retailer lookup; a particular ingredient may have purchases from multiple retailers.
 
-The receipt-history UI groups persisted purchase-history rows by `(ReceiptId, ImportId)` and shows only metadata available on those rows. Distinct imports sharing a receipt ID are shown separately until INT-04's import ledger/deduplication is implemented. Optional OCR sequence numbers preserve receipt item order; rows without one sort after sequenced items. A receipt date is shown when exactly one known date exists, even if some lines have no date. There is currently no receipt-level import-status record or persisted image path, so status indicators and receipt-image previews are intentionally omitted.
+The receipt-history UI groups persisted purchase-history rows by `(ReceiptId, ImportId)` and shows only metadata available on those rows. Distinct imports sharing a receipt ID can only come from before the one-import-per-receipt rule, and are shown separately. Optional OCR sequence numbers preserve receipt item order; rows without one sort after sequenced items. A receipt date is shown when exactly one known date exists, even if some lines have no date. There is currently no receipt-level import-status record or persisted image path, so status indicators and receipt-image previews are intentionally omitted.
 
 **Example request:**
 
@@ -187,7 +197,7 @@ var request = new ReceiptInventoryImportRequest(
 ## Team Decisions Before Implementation
 
 1. Agree whether selected receipt lines with a missing quantity are always history-only, as this contract defines, or whether the review UI should permit the user to explicitly enter a quantity.
-2. Agree on the normalization policy for generalized ingredient and retailer names (trim/case handling is specified; synonym/fuzzy matching is not).
+2. Agree on the normalization policy for generalized ingredient and retailer names. Trim, case, plurals, punctuation and spacing are now specified for ingredient names at import; synonym and fuzzy matching at import are not.
 3. Confirm whether creating a missing ingredient with only its normalized name is acceptable or should require a separate user-confirmed ingredient creation step.
 4. Assign the Sprint 2 migration owner for purchase-history/import-ledger tables and implement the transaction-backed importer; the existing repository API and schema do not yet supply those capabilities.
 5. Confirm `MeasurementUnit` is sufficient for receipt/package quantities in Sprint 2 and define conversions separately. No conversion should be inferred during import.

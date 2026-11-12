@@ -145,7 +145,11 @@ public static class ReceiptContractValidation
             if (request.Entries.Select(entry => entry.EntryId).Distinct().Count() != request.Entries.Count)
                 errors.Add("EntryId values must be unique within an import.");
             foreach (var entry in request.Entries)
+            {
                 errors.AddRange(ValidateIngredient(entry).Select(error => $"Entry {entry.EntryId}: {error}"));
+                if (entry.ExpirationDate < request.PurchaseDate)
+                    errors.Add($"Entry {entry.EntryId}: ExpirationDate must not be before PurchaseDate.");
+            }
         }
         if (request.Retailer is not null)
             errors.AddRange(ValidateRetailer(request.Retailer).Select(error => $"Retailer: {error}"));

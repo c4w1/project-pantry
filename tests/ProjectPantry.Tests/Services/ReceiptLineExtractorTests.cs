@@ -75,6 +75,49 @@ public sealed class ReceiptLineExtractorTests
         Assert.Equal(5.49m, item.Price);
     }
 
+    [Theory]
+    [InlineData("2 @ 3.49 6.98 F", 6.98)]
+    [InlineData("3 @ $0.89 /EA 2.67", 2.67)]
+    [InlineData("2.13 LB @ $0.59 /LB 1.26", 1.26)]
+    [InlineData("2 X 1.99 3.98", 3.98)]
+    public void Extract_takes_the_price_from_a_detail_line_that_prints_its_total(string detail, double total)
+    {
+        var item = Assert.Single(ReceiptLineExtractor.Extract(Ocr("KRO LARGE EGGS 12CT", detail)));
+
+        Assert.Equal((decimal)total, item.Price);
+        Assert.Equal(detail, item.Detail);
+    }
+
+    [Theory]
+    [InlineData("2 @ 3.49")]               // a unit price, not what the item cost
+    [InlineData("1.32 lb @ 2.99/lb")]
+    [InlineData("2.13 lb @ 1 lb /0.59")]
+    public void Extract_does_not_read_a_unit_price_as_the_items_price(string detail)
+    {
+        var item = Assert.Single(ReceiptLineExtractor.Extract(Ocr("BANANAS", detail)));
+
+        Assert.Null(item.Price);
+    }
+
+    [Fact]
+    public void Extract_keeps_the_price_printed_on_the_item_line_over_the_detail_line()
+    {
+        var item = Assert.Single(ReceiptLineExtractor.Extract(Ocr("LIMES 2.67 F", "3 @ 0.89 2.70")));
+
+        Assert.Equal(2.67m, item.Price);
+    }
+
+    [Theory]
+    [InlineData("BANANAS 000000004011 KF 1.26 N", "BANANAS", 1.26)]   // Walmart's weighed-item flag
+    [InlineData("GV SHRD MOZZ 007874202211 F", "GV SHRD MOZZ", null)]   // OCR split the price onto its own line
+    public void Extract_keeps_tax_flags_printed_after_the_item_code_out_of_the_description(string line, string description, double? price)
+    {
+        var item = Assert.Single(ReceiptLineExtractor.Extract(Ocr(line)));
+
+        Assert.Equal(description, item.Description);
+        Assert.Equal((decimal?)price, item.Price);
+    }
+
     [Fact]
     public void Extract_drops_coupon_lines_that_only_hold_codes()
     {

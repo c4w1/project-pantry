@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Tesseract;
 using ProjectPantry.Core.Models.Receipts;
 
@@ -9,6 +10,9 @@ namespace ProjectPantry.Core.Services;
 /// </summary>
 public sealed class TesseractReceiptOcrProcessor : IReceiptOcrProcessor
 {
+    /// <summary>ErrorCode of the failed result returned on a processor the engine has no build for.</summary>
+    public const string UnsupportedArchitectureErrorCode = "UNSUPPORTED_ARCHITECTURE";
+
     private const decimal LowConfidenceThreshold = 0.70m;
     private readonly string _dataPath;
 
@@ -17,10 +21,21 @@ public sealed class TesseractReceiptOcrProcessor : IReceiptOcrProcessor
         _dataPath = dataPath ?? Path.Combine(AppContext.BaseDirectory, "tessdata");
     }
 
+    /// <summary>The architecture this process runs as. Settable so tests can stand in for an ARM64 PC.</summary>
+    public Architecture ProcessArchitecture { get; init; } = RuntimeInformation.ProcessArchitecture;
+
     public async Task<ReceiptOcrResult> ExtractAsync(
         ReceiptImageInput image,
         CancellationToken cancellationToken = default)
     {
+        // The Tesseract package ships x86 and x64 native libraries only, so an ARM64 process can't
+        // load the engine. Say so plainly rather than failing later with a load error.
+        if (ProcessArchitecture == Architecture.Arm64)
+        {
+            return Failed(image.ReceiptId, UnsupportedArchitectureErrorCode,
+                "The receipt scanner has no ARM64 build.");
+        }
+
         var temporaryImagePath = Path.Combine(
             Path.GetTempPath(),
             $"project-pantry-{image.ReceiptId:N}{GetExtension(image.ContentType)}");

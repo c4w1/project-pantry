@@ -45,6 +45,12 @@ public static class ReceiptQuantityParser
         @"^\s*(?<count>\d+)\s*[@X]\s+(?=[A-Z])",
         Options);
 
+    // A multi-buy printed on the item line. ING-01 has already taken the last amount as the price,
+    // so a line with no total arrives as "BANANAS 2 @".
+    private static readonly Regex InlineCount = new(
+        @"(?<![\d.])(?<count>\d+)\s*(?:@|X|AT)\s*\$?\d+\.\d{2}\s*$|(?<![\d.])(?<count>\d+)\s*@\s*$",
+        Options);
+
     /*
      * A simple leading count is common on receipts:
      *
@@ -134,7 +140,13 @@ public static class ReceiptQuantityParser
 
         var count =
             detailCount ??
-            leadingSpecialCount;
+            ReadCount(
+                DetailCount.Match(
+                    item.Description)) ??
+            leadingSpecialCount ??
+            ReadCount(
+                InlineCount.Match(
+                    item.Description));
 
         var size =
             PackageSize.Match(
