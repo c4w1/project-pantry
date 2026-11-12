@@ -63,7 +63,9 @@ public sealed class AliasLearningEndToEndTests : IAsyncLifetime
         await ApproveAsync(second);
         await using var db = _database.Factory.CreateDbContext();
         var ingredient = await db.Ingredients.SingleAsync(x => x.Name == "Oat Milk");
-        Assert.Equal(2, await db.InventoryItems.CountAsync(x => x.IngredientId == ingredient.Id));
+        // Same ingredient, unit and (no) expiration date, so the second purchase joins the first one's pantry row.
+        var stock = await db.InventoryItems.SingleAsync(x => x.IngredientId == ingredient.Id);
+        Assert.Equal(2d, stock.Quantity);
         Assert.False(await db.Ingredients.AnyAsync(x => x.Name == "Milk"));
         var alias = await db.IngredientAliases.SingleAsync();
         Assert.Equal("GV WHL MLK 1GAL", alias.NormalizedKey);

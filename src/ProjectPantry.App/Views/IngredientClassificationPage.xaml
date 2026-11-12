@@ -133,8 +133,6 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="3" Spacing="{StaticResource StackSpacingTight}">
-                                        <!-- No PantryNumberBoxStyle: it is BasedOn DefaultNumberBoxStyle, which this
-                                             WinUI version doesn't define, so it throws at runtime (UI-04 to fix). -->
                                         <NumberBox Header="Quantity"
                                                    Value="{x:Bind QuantityValue, Mode=TwoWay}"
                                                    Minimum="0" SmallChange="1"

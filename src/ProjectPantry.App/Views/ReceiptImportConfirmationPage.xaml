@@ -1,46 +1,47 @@
 <Page
     x:Class="ProjectPantry.App.Views.ReceiptImportConfirmationPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
 
-    <Grid Padding="40">
+    <Grid Padding="{StaticResource PagePadding}">
 
         <StackPanel
-            Width="500"
+            MaxWidth="{StaticResource FormMaxWidth}"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            Spacing="20">
+            Spacing="{StaticResource SectionSpacing}">
 
             <FontIcon
                 Glyph="&#xE73E;"
                 FontSize="48"
+                Foreground="{ThemeResource PantrySuccessBrush}"
                 HorizontalAlignment="Center" />
 
             <TextBlock
                 Text="Import Complete"
-                FontSize="30"
-                FontWeight="SemiBold"
+                Style="{StaticResource PantryPageTitleStyle}"
                 HorizontalAlignment="Center" />
 
             <TextBlock
                 Text="{Binding SummaryMessage}"
-                FontSize="18"
+                Style="{StaticResource PantryBodyStyle}"
                 HorizontalAlignment="Center"
                 TextAlignment="Center"
                 TextWrapping="Wrap" />
 
             <TextBlock
                 Text="{Binding HistoryMessage}"
+                Style="{StaticResource PantryBodySecondaryStyle}"
                 HorizontalAlignment="Center"
                 TextAlignment="Center"
-                TextWrapping="Wrap"
-                Opacity="0.75" />
+                TextWrapping="Wrap" />
 
             <StackPanel
                 Orientation="Horizontal"
                 HorizontalAlignment="Center"
-                Spacing="12"
-                Margin="0,16,0,0">
+                Spacing="{StaticResource StackSpacingDefault}"
+                Margin="{StaticResource StackItemMargin}">
 
                 <Button
                     Content="Back to Pantry"
@@ -49,6 +50,7 @@
 
                 <Button
                     Content="Import Another Receipt"
+                    Style="{StaticResource PantryButtonStyle}"
                     Click="ImportAnotherButton_Click" />
 
             </StackPanel>

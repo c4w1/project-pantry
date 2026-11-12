@@ -4,9 +4,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ProjectPantry.Core.Data.Entities"
     xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
-    <Grid Padding="24" ColumnSpacing="16" RowSpacing="16">
+    <Grid Padding="{StaticResource PagePadding}"
+          ColumnSpacing="{StaticResource CardSpacing}"
+          RowSpacing="{StaticResource CardSpacing}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -17,31 +20,36 @@
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" Grid.Column="0"
-               Text="Matching ingredients are shown as totals. Select a group to manage its individual entries."
-               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-               VerticalAlignment="Center"
-               TextWrapping="Wrap" />
+        <StackPanel Grid.Row="0" Grid.Column="0"
+                    Spacing="{StaticResource StackSpacingTight}"
+                    VerticalAlignment="Center">
+            <TextBlock Text="Pantry" Style="{StaticResource PantryPageTitleStyle}" />
+            <TextBlock Text="Matching ingredients are shown as totals. Select a group to manage its individual entries."
+                       Style="{StaticResource PantryPageSubtitleStyle}" />
+        </StackPanel>
 
         <StackPanel
             Grid.Row="0"
             Grid.Column="1"
             Orientation="Horizontal"
             HorizontalAlignment="Right"
-            Spacing="8">
+            Spacing="{StaticResource StackSpacingTight}">
 
             <Button
                 Content="Import Receipt"
+                Style="{StaticResource PantryButtonStyle}"
             Click="ImportReceiptButton_Click" />
 
             <Button
                 Content="Add Ingredient"
+                Style="{StaticResource AccentButtonStyle}"
                 Command="{x:Bind ViewModel.AddIngredientCommand}" />
 
         </StackPanel>
 
         <!-- SRCH-01..04: search, category filter and sort narrow the list below. -->
-        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" ColumnSpacing="12">
+        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+              ColumnSpacing="{StaticResource StackSpacingDefault}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="200" />
                 <ColumnDefinition Width="Auto" />
@@ -58,12 +66,14 @@
 
             <ComboBox Grid.Column="1"
                       MinWidth="160"
+                      Style="{StaticResource PantryComboBoxStyle}"
                       AutomationProperties.Name="Filter by category"
                       ItemsSource="{Binding AvailableCategories}"
                       SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
 
             <ComboBox Grid.Column="2"
                       MinWidth="190"
+                      Style="{StaticResource PantryComboBoxStyle}"
                       AutomationProperties.Name="Sort pantry items"
                       ItemsSource="{Binding SortOptions}"
                       DisplayMemberPath="DisplayName"
@@ -71,30 +81,29 @@
 
             <Button Grid.Column="3"
                     Content="Clear Filters"
+                    Style="{StaticResource PantryButtonStyle}"
                     Command="{Binding ClearFiltersCommand}" />
 
             <TextBlock Grid.Column="4"
                        Text="{Binding ResultSummary}"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Style="{StaticResource PantryBodySecondaryStyle}"
                        VerticalAlignment="Center" />
         </Grid>
 
         <Border Grid.Row="2" Grid.Column="0"
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
+                Style="{StaticResource PantryCardStyle}">
             <!-- One row per ingredient and unit; individual purchase entries remain available in details. -->
             <ListView x:Name="InventoryList"
                       ItemsSource="{Binding InventoryGroups}"
                       SelectedItem="{Binding SelectedInventoryGroup, Mode=TwoWay}">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:InventoryGroupViewModel">
-                        <StackPanel Margin="0,8,0,8">
-                            <TextBlock Text="{x:Bind IngredientName}" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind TotalQuantityText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind EntryCountText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Margin="{StaticResource StackItemMargin}"
+                                    Spacing="{StaticResource StackSpacingTight}">
+                            <TextBlock Text="{x:Bind IngredientName}"
+                                       Style="{StaticResource PantryCardHeadingStyle}" />
+                            <TextBlock Text="{x:Bind TotalQuantityText}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                            <TextBlock Text="{x:Bind EntryCountText}" Style="{StaticResource PantryBodySecondaryStyle}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -102,16 +111,12 @@
         </Border>
 
         <Border Grid.Row="2" Grid.Column="1"
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
+                Style="{StaticResource PantryCardStyle}">
             <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
-            <StackPanel Spacing="12">
-                <TextBlock Text="Pantry Details"
-                           Style="{StaticResource SubtitleTextBlockStyle}" />
+            <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                <TextBlock Text="Pantry Details" Style="{StaticResource PantrySectionHeadingStyle}" />
                 <TextBlock Text="{Binding SelectedGroupDetails}"
+                           Style="{StaticResource PantryBodyStyle}"
                            TextWrapping="WrapWholeWords" />
                 <ListView ItemsSource="{Binding SelectedInventoryGroup.Entries}"
                           SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
@@ -120,25 +125,28 @@
                           AutomationProperties.Name="Entries in selected pantry total">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="data:InventoryItemEntity">
-                            <StackPanel Margin="0,4,0,4">
-                                <TextBlock Text="{x:Bind Quantity}" FontWeight="SemiBold" />
-                                <TextBlock Text="{x:Bind StorageLocation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{x:Bind Store}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Margin="{StaticResource StackItemMargin}">
+                                <TextBlock Text="{x:Bind Quantity}" Style="{StaticResource PantryCardHeadingStyle}" />
+                                <TextBlock Text="{x:Bind StorageLocation}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind Store}" Style="{StaticResource PantryBodySecondaryStyle}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
                 <TextBlock Text="{Binding SelectedIngredientDetails}"
+                           Style="{StaticResource PantryBodyStyle}"
                            TextWrapping="WrapWholeWords" />
                 <TextBlock Text="{Binding ErrorMessage}"
-                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                           TextWrapping="Wrap" />
-                <StackPanel Spacing="8">
+                           Style="{StaticResource PantryBodyDangerStyle}" />
+                <StackPanel Spacing="{StaticResource StackSpacingTight}">
                     <Button Content="Edit Ingredient"
+                            Style="{StaticResource PantryButtonStyle}"
                             Command="{Binding EditIngredientCommand}" />
                     <Button Content="Edit Pantry Item"
+                            Style="{StaticResource PantryButtonStyle}"
                             Command="{Binding EditInventoryItemCommand}" />
                     <Button Content="Delete Pantry Item"
+                            Style="{StaticResource PantryButtonStyle}"
                             IsEnabled="{Binding HasSelectedInventoryItem}"
                             Click="DeleteButton_Click" />
                 </StackPanel>

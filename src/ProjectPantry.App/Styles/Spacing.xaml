@@ -53,8 +53,8 @@
     <!-- ===== Borders and corners ===== -->
     <Thickness x:Key="CardBorderThickness">1</Thickness>
 
-    <CornerRadius x:Key="CardCornerRadius">8</CornerRadius>
-    <CornerRadius x:Key="ControlCornerRadiusSmall">4</CornerRadius>
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="ControlCornerRadiusSmall">6</CornerRadius>
 
     <!-- ===== Constraints ===== -->
     <!-- Reading measure for centred body copy in empty states. Prose wider than this

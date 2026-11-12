@@ -97,24 +97,6 @@
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
     </Style>
 
-    <Style x:Key="PantryNumberBoxStyle"
-        TargetType="NumberBox"
-        BasedOn="{StaticResource DefaultNumberBoxStyle}">
-        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
-    </Style>
-
-    <!-- ============================== Collections ============================ -->
-
-    <!-- PAN-08's ingredient list. Declared here so the inventory lane doesn't invent
-         its own spacing. -->
-    <Style x:Key="PantryListViewStyle"
-           TargetType="ListView"
-           BasedOn="{StaticResource DefaultListViewStyle}">
-        <Setter Property="Padding" Value="{StaticResource NoMargin}" />
-        <Setter Property="SelectionMode" Value="Single" />
-        <Setter Property="IsItemClickEnabled" Value="False" />
-    </Style>
-
     <!-- ============================== Dividers =============================== -->
 
     <Style x:Key="PantryHorizontalDividerStyle" TargetType="Border">

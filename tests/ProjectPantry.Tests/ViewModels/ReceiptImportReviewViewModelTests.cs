@@ -524,6 +524,70 @@ public sealed class ReceiptImportReviewViewModelTests
     }
 
     [Fact]
+    public async Task A_purchase_added_to_an_existing_pantry_row_counts_as_added()
+    {
+        var navigation = new FakeNavigationService();
+        var importer = new FakeImporter { IncludedAction = InventoryImportAction.InventoryRowUpdated };
+        var viewModel = CreateViewModel(importer, navigation);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(new ReceiptImportConfirmation(1, 0), navigation.LastParameter);
+    }
+
+    [Fact]
+    public void Opening_a_receipt_shows_its_retailer_and_a_summary_of_the_items()
+    {
+        var soap = new ReceiptIngredientEntry(
+            Guid.NewGuid(), "DISH SOAP", ReceiptIngredientStatus.NonFood, IncludeInInventory: false);
+        var retailer = new RetailerIdentificationResult(RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+        var viewModel = CreateViewModel(new FakeImporter());
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry(), soap], retailer));
+
+        Assert.Equal("Walmart", viewModel.RetailerDisplayName);
+        Assert.Equal(1, viewModel.SelectedItemCount);
+        Assert.Equal("2 items found • 1 selected for pantry", viewModel.ReviewSummary);
+
+        changed.Clear();
+        viewModel.Items[0].IncludeInInventory = false;
+
+        Assert.Equal("2 items found • 0 selected for pantry", viewModel.ReviewSummary);
+        Assert.Contains(nameof(ReceiptImportReviewViewModel.ReviewSummary), changed);
+    }
+
+    [Theory]
+    [InlineData(RetailerIdentificationStatus.Unrecognized)]
+    [InlineData(RetailerIdentificationStatus.Failed)]
+    [InlineData(null)]
+    public void A_receipt_with_no_identified_retailer_says_so(RetailerIdentificationStatus? status)
+    {
+        var retailer = status is { } value
+            ? new RetailerIdentificationResult(value, ErrorCode: value == RetailerIdentificationStatus.Failed ? "X" : null)
+            : null;
+        var viewModel = CreateViewModel(new FakeImporter());
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()], retailer));
+
+        Assert.Equal("Unrecognized retailer", viewModel.RetailerDisplayName);
+    }
+
+    [Fact]
+    public void Opening_another_receipt_replaces_the_retailer_of_the_last_one()
+    {
+        var retailer = new RetailerIdentificationResult(RetailerIdentificationStatus.Identified, "Walmart", "WALMART SUPERCENTER");
+        var viewModel = CreateViewModel(new FakeImporter());
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()], retailer));
+
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+
+        Assert.Equal("Unrecognized retailer", viewModel.RetailerDisplayName);
+    }
+
+    [Fact]
     public async Task Confirmation_is_given_the_counts_of_added_and_history_only_items()
     {
         var soap = new ReceiptIngredientEntry(
@@ -553,6 +617,9 @@ public sealed class ReceiptImportReviewViewModelTests
         public HashSet<Guid> ImportedReceipts { get; } = [];
         public Exception? LookupFailure { get; init; }
         public Exception? ImportFailure { get; init; }
+
+        /// <summary>What the importer reports for a line that reached the pantry.</summary>
+        public InventoryImportAction IncludedAction { get; init; } = InventoryImportAction.InventoryRowCreated;
         public ReceiptInventoryImportStatus NextStatus { get; init; } = ReceiptInventoryImportStatus.Imported;
         public IReadOnlyList<ReceiptImportIssue> NextIssues { get; init; } = [];
 
@@ -573,7 +640,7 @@ public sealed class ReceiptImportReviewViewModelTests
                 entry.EntryId,
                 entry.IngredientName,
                 entry.IncludeInInventory
-                    ? InventoryImportAction.InventoryRowCreated
+                    ? IncludedAction
                     : InventoryImportAction.PurchaseHistoryOnlyUnresolvedOrNonFood,
                 entry.Quantity,
                 entry.Unit)).ToArray();

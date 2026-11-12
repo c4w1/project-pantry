@@ -2,19 +2,23 @@
     x:Class="ProjectPantry.App.Views.EditInventoryItemPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
     <ScrollViewer>
-        <StackPanel Padding="24" Spacing="20" MaxWidth="640" HorizontalAlignment="Left">
-            <StackPanel Spacing="4">
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}"
+                    MaxWidth="{StaticResource FormMaxWidth}"
+                    HorizontalAlignment="Left">
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="{x:Bind ViewModel.Title}"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PantryPageTitleStyle}" />
                 <TextBlock Text="{Binding IngredientName}"
-                           Style="{StaticResource SubtitleTextBlockStyle}" />
+                           Style="{StaticResource PantryPageSubtitleStyle}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Quantity" />
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Quantity" Style="{StaticResource PantryBodySecondaryStyle}" />
                 <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
                            Minimum="0"
                            SpinButtonPlacementMode="Inline"
@@ -22,37 +26,38 @@
                            LargeChange="5" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Unit" />
-                <ComboBox ItemsSource="{Binding AvailableUnits}"
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Unit" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <ComboBox Style="{StaticResource PantryComboBoxStyle}"
+                          ItemsSource="{Binding AvailableUnits}"
                           SelectedItem="{Binding Unit, Mode=TwoWay}" />
                 <TextBlock Text="{Binding UnitChangeWarning}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap" />
+                           Style="{StaticResource PantryBodyWarningStyle}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Storage location" />
-                <ComboBox ItemsSource="{Binding AvailableStorageLocations}"
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Storage location" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <ComboBox Style="{StaticResource PantryComboBoxStyle}"
+                          ItemsSource="{Binding AvailableStorageLocations}"
                           SelectedItem="{Binding StorageLocation, Mode=TwoWay}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
-                <TextBlock Text="Store" />
-                <TextBox Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Store" Style="{StaticResource PantryBodySecondaryStyle}" />
+                <TextBox Style="{StaticResource PantryTextBoxStyle}"
+                         Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <CheckBox Content="Has expiration date"
                           IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
                 <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasExpirationDate}" />
                 <TextBlock Text="Tomorrow is a suggestion; check the package label."
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap" />
+                           Style="{StaticResource PantryBodySecondaryStyle}" />
             </StackPanel>
 
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <CheckBox Content="Has purchase date"
                           IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
                 <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
@@ -60,15 +65,15 @@
             </StackPanel>
 
             <TextBlock Text="{Binding ValidationMessage}"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource PantryBodyDangerStyle}" />
             <TextBlock Text="{Binding ErrorMessage}"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                       TextWrapping="Wrap" />
+                       Style="{StaticResource PantryBodyDangerStyle}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Save Changes" Command="{Binding SaveCommand}" />
-                <Button Content="Cancel" Click="CancelButton_Click" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                <Button Content="Save Changes" Style="{StaticResource AccentButtonStyle}"
+                        Command="{Binding SaveCommand}" />
+                <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
+                        Click="CancelButton_Click" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

@@ -88,8 +88,10 @@ public sealed class AiReceiptReaderEndToEndTests : IAsyncLifetime
         await using (var db = _database.Factory.CreateDbContext())
         {
             var inventory = await db.InventoryItems.Include(item => item.Ingredient).ToListAsync();
+            // The receipt has two chicken lines. They are the same ingredient, unit and (no)
+            // expiration date, so they share one pantry row.
             Assert.Equal(
-                ["Bananas", "Boneless Chicken Breast", "Boneless Chicken Breast", "Corn", "Large Eggs", "Oat Milk", "Peanut Butter"],
+                ["Bananas", "Boneless Chicken Breast", "Corn", "Large Eggs", "Oat Milk", "Peanut Butter"],
                 inventory.Select(item => item.Ingredient!.Name).Order());
             var eggs = inventory.Single(item => item.Ingredient!.Name == "Large Eggs");
             Assert.Equal(18d, eggs.Quantity);

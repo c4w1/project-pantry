@@ -55,8 +55,10 @@ public partial class InventoryViewModelTests
         var ingredients = new IngredientRepository(test.Factory);
         var inventory = new InventoryRepository(test.Factory);
         var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
-        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1.5, Unit = MeasurementUnit.Liter });
-        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter });
+        // Two cartons that expire on different days are separate entries in one group. Rows that
+        // match in every respect, expiration date included, are merged when the pantry is read.
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1.5, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 1) });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 8) });
         await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Gallon });
 
         var vm = new InventoryViewModel(inventory, new FakeNavigationService());
@@ -84,8 +86,8 @@ public partial class InventoryViewModelTests
         var ingredients = new IngredientRepository(test.Factory);
         var inventory = new InventoryRepository(test.Factory);
         var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
-        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Liter });
-        var second = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 1, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 1) });
+        var second = await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2, Unit = MeasurementUnit.Liter, ExpirationDate = new DateOnly(2026, 12, 8) });
         var navigation = new FakeNavigationService();
         var vm = new InventoryViewModel(inventory, navigation);
         await vm.LoadAsync();

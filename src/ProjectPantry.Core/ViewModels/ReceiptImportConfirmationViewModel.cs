@@ -42,7 +42,10 @@ public sealed partial class ReceiptImportConfirmationViewModel
             return;
         }
 
-        InventoryItemsAdded = confirmation.InventoryItemsAdded;
-        HistoryOnlyItems = confirmation.HistoryOnlyItems;
+        InventoryItemsAdded =
+            confirmation.InventoryItemsAdded;
+
+        HistoryOnlyItems =
+            confirmation.HistoryOnlyItems;
     }
 }

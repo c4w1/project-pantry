@@ -16,7 +16,12 @@ namespace ProjectPantry.Core.Services;
 /// the names the user decided (<see cref="IngredientClassificationPolicy.IsUserNameDecision"/>)
 /// as aliases for that store. All of it commits or rolls back together.
 /// ImportId provides retry/idempotency protection; a ReceiptId already in the ledger
-/// is never imported a second time, whatever ImportId it arrives with.
+/// is never imported a second time, whatever ImportId it arrives with. Neither is a receipt
+/// with the same retailer, purchase date and lines as one already imported, which is how the
+/// same paper receipt scanned twice arrives.
+///
+/// Stock is consolidated: a purchase is added to an existing pantry row with the same
+/// ingredient, unit, storage location and expiration date, and gets a row of its own otherwise.
 /// </summary>
 public sealed class ReceiptInventoryImporter(
     IDbContextFactory<PantryDbContext> contextFactory,
@@ -249,19 +254,63 @@ public sealed class ReceiptInventoryImporter(
                 var quantity =
                     ConvertQuantity(entry.Quantity.Value);
 
+                // Matching stock is consolidated. The expiration date is part of the match:
+                // two purchases that expire on different days can't share one row without
+                // losing one of the dates.
                 var inventoryItem =
-                    new InventoryItemEntity
-                    {
-                        IngredientId = ingredient.Id,
-                        Quantity = quantity,
-                        Unit = entry.Unit.Value,
-                        PurchaseDate = request.PurchaseDate,
-                        ExpirationDate = entry.ExpirationDate,
-                        Store = retailerName,
-                        StorageLocation = StorageLocation.Pantry
-                    };
+                    await db.InventoryItems
+                        .FirstOrDefaultAsync(
+                            existing =>
+                                existing.IngredientId == ingredient.Id &&
+                                existing.Unit == entry.Unit.Value &&
+                                existing.StorageLocation == StorageLocation.Pantry &&
+                                existing.ExpirationDate == entry.ExpirationDate,
+                            cancellationToken);
 
-                db.InventoryItems.Add(inventoryItem);
+                InventoryImportAction action;
+
+                if (inventoryItem is null)
+                {
+                    inventoryItem =
+                        new InventoryItemEntity
+                        {
+                            IngredientId = ingredient.Id,
+                            Quantity = quantity,
+                            Unit = entry.Unit.Value,
+                            PurchaseDate = request.PurchaseDate,
+                            ExpirationDate = entry.ExpirationDate,
+                            Store = retailerName,
+                            StorageLocation = StorageLocation.Pantry
+                        };
+
+                    db.InventoryItems.Add(inventoryItem);
+                    action = InventoryImportAction.InventoryRowCreated;
+                }
+                else
+                {
+                    inventoryItem.Quantity += quantity;
+
+                    // The row now holds more than one purchase: keep the latest purchase date,
+                    // and only keep a store when every purchase came from it.
+                    if (request.PurchaseDate.HasValue &&
+                        (!inventoryItem.PurchaseDate.HasValue ||
+                         request.PurchaseDate.Value > inventoryItem.PurchaseDate.Value))
+                    {
+                        inventoryItem.PurchaseDate = request.PurchaseDate;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(inventoryItem.Store))
+                    {
+                        inventoryItem.Store = retailerName;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(retailerName) &&
+                             !string.Equals(inventoryItem.Store, retailerName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        inventoryItem.Store = null;
+                    }
+
+                    action = InventoryImportAction.InventoryRowUpdated;
+                }
 
                 // Generate the inventory row ID for the result contract.
                 await db.SaveChangesAsync(cancellationToken);
@@ -284,7 +333,7 @@ public sealed class ReceiptInventoryImporter(
                     new InventoryImportChange(
                         entry.EntryId,
                         normalizedIngredientName,
-                        InventoryImportAction.InventoryRowCreated,
+                        action,
                         entry.Quantity,
                         entry.Unit,
                         inventoryItem.Id));
@@ -378,11 +427,12 @@ public sealed class ReceiptInventoryImporter(
                     ]);
         }
 
+        // The same scan under a new ImportId, or the same paper receipt scanned again under new IDs.
         var receiptAlreadyImported =
             await db.ReceiptImportLedger
                 .AsNoTracking()
                 .AnyAsync(
-                    x => x.ReceiptId == request.ReceiptId,
+                    x => x.ReceiptId == request.ReceiptId || x.Fingerprint == fingerprint,
                     cancellationToken);
 
         return receiptAlreadyImported ? AlreadyImportedResult() : null;
@@ -433,17 +483,42 @@ public sealed class ReceiptInventoryImporter(
         return converted;
     }
 
+    /// <summary>
+    /// Identifies what was bought, not this particular scan: the retailer, the purchase date and
+    /// the lines, with no IDs. Two scans of one paper receipt get the same fingerprint, and so do
+    /// retries of one import. The purchase date is included so that buying the same things again
+    /// on another day is a new receipt, not a duplicate.
+    /// </summary>
     private static string CreateFingerprint(
         ReceiptInventoryImportRequest request)
     {
+        var canonicalEntries =
+            request.Entries
+                .Select(entry => new
+                {
+                    ReceiptDescription = NormalizeFingerprintText(entry.ReceiptDescription),
+                    IngredientName = NormalizeFingerprintText(entry.IngredientName),
+                    ProductIdentifier = NormalizeFingerprintText(entry.ProductIdentifier),
+                    entry.Status,
+                    entry.Quantity,
+                    entry.Unit,
+                    entry.IncludeInInventory
+                })
+                .OrderBy(entry => entry.ReceiptDescription)
+                .ThenBy(entry => entry.ProductIdentifier)
+                .ThenBy(entry => entry.IngredientName)
+                .ThenBy(entry => entry.Quantity)
+                .ThenBy(entry => entry.Unit)
+                .ToArray();
+
         var canonicalRequest = new
         {
-            request.ReceiptId,
+            Retailer =
+                request.Retailer?.Status == RetailerIdentificationStatus.Identified
+                    ? NormalizeFingerprintText(request.Retailer.NormalizedName)
+                    : null,
             request.PurchaseDate,
-            Retailer = request.Retailer,
-            Entries = request.Entries
-                .OrderBy(entry => entry.EntryId)
-                .ToArray()
+            Entries = canonicalEntries
         };
 
         var json =
@@ -454,5 +529,21 @@ public sealed class ReceiptInventoryImporter(
                 Encoding.UTF8.GetBytes(json));
 
         return Convert.ToHexString(bytes);
+    }
+
+    private static string? NormalizeFingerprintText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var words =
+            value
+                .Trim()
+                .ToLowerInvariant()
+                .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+
+        return string.Join(' ', words);
     }
 }

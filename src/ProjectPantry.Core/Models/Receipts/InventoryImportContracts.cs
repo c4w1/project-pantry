@@ -13,6 +13,7 @@ public sealed record ReceiptInventoryImportRequest(
 public enum InventoryImportAction
 {
     InventoryRowCreated,
+    InventoryRowUpdated,
     PurchaseHistoryOnlyMissingQuantity,
     PurchaseHistoryOnlyNotSelected,
     PurchaseHistoryOnlyUnresolvedOrNonFood

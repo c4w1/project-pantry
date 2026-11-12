@@ -142,7 +142,7 @@ Suggestions come from `IIngredientSuggestionService`. Candidates are computed by
 
 ## Handoffs needed (other lanes' code, not changed here)
 
-1. **UI-04 (shared styles):** `PantryNumberBoxStyle` in `Styles/Controls.xaml` is `BasedOn="{StaticResource DefaultNumberBoxStyle}"`. That key doesn't exist in this WinUI version, so any NumberBox using the style crashes its page during navigation (STATUS_STOWED_EXCEPTION, logged as "Cannot find a Resource with the Name/Key DefaultNumberBoxStyle"). Nothing else uses the style; the review page uses the default NumberBox style until it's fixed.
+1. **UI-04 (shared styles):** `DefaultNumberBoxStyle` is not available in this WinUI version. `PantryNumberBoxStyle` was removed from `Styles/Controls.xaml`, and pages use the default NumberBox style to avoid a navigation-time `STATUS_STOWED_EXCEPTION` ("Cannot find a Resource with the Name/Key DefaultNumberBoxStyle").
 2. **Import review lane (`ReceiptImportReviewViewModel`):** implement `INavigationAware` and accept `ClassifiedReceipt`:
    - Replace `LoadFakeIngredients()`, and use `ClassifiedReceipt.ReceiptId` instead of a new GUID.
    - In `ReceiptImportReviewItem.ToContract()`, keep the incoming `Status`, `SuggestedIngredientName`, `ClassificationConfidence` and `OcrLineSequenceNumber`. Don't recompute them.

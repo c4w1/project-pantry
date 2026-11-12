@@ -1,28 +1,29 @@
 <Page
     x:Class="ProjectPantry.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
 
     <ScrollViewer>
         <StackPanel
-            Width="500"
-            Margin="40"
+            MaxWidth="{StaticResource FormMaxWidth}"
+            Padding="{StaticResource PagePadding}"
             HorizontalAlignment="Left"
-            Spacing="16">
+            Spacing="{StaticResource StackSpacingDefault}">
 
             <TextBlock
                 Text="Settings"
-                FontSize="28"
-                FontWeight="SemiBold" />
+                Style="{StaticResource PantryPageTitleStyle}" />
 
             <TextBlock
                 Text="Configure the AI provider, model and API key used by Project Pantry."
+                Style="{StaticResource PantryPageSubtitleStyle}"
                 TextWrapping="Wrap" />
 
             <TextBlock
                 Text="AI Provider"
-                FontWeight="SemiBold"
-                Margin="0,12,0,0" />
+                Style="{StaticResource PantryCardHeadingStyle}"
+                Margin="{StaticResource StackItemMargin}" />
 
             <ComboBox
                 x:Name="AiProviderComboBox"
@@ -30,6 +31,7 @@
                 SelectedValuePath="Content"
                 SelectionChanged="AiProviderComboBox_SelectionChanged"
                 Width="250"
+                Style="{StaticResource PantryComboBoxStyle}"
                 HorizontalAlignment="Left">
 
                 <ComboBoxItem Content="Anthropic" />
@@ -58,8 +60,8 @@
 
             <TextBlock
                 Text="API Key"
-                FontWeight="SemiBold"
-                Margin="0,12,0,0" />
+                Style="{StaticResource PantryCardHeadingStyle}"
+                Margin="{StaticResource StackItemMargin}" />
 
             <PasswordBox
                 x:Name="ApiKeyPasswordBox"
@@ -69,8 +71,7 @@
 
             <TextBlock
                 Text="Your API key is stored securely using Windows Credential Locker."
-                FontSize="12"
-                Opacity="0.7"
+                Style="{StaticResource PantryCaptionStyle}"
                 TextWrapping="Wrap" />
 
             <ToggleSwitch
@@ -86,16 +87,18 @@
 
             <StackPanel
                 Orientation="Horizontal"
-                Spacing="12"
-                Margin="0,8,0,0">
+                Spacing="{StaticResource StackSpacingDefault}"
+                Margin="{StaticResource StackItemMargin}">
 
                 <Button
                     Content="Save Settings"
+                    Style="{StaticResource AccentButtonStyle}"
                     Command="{Binding SaveCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
 
                 <Button
                     Content="Test Connection"
+                    Style="{StaticResource PantryButtonStyle}"
                     Command="{Binding TestConnectionCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
 
@@ -103,20 +106,22 @@
 
             <StackPanel
                 Orientation="Horizontal"
-                Spacing="8"
-                Margin="0,8,0,0">
+                Spacing="{StaticResource StackSpacingTight}"
+                Margin="{StaticResource StackItemMargin}">
 
                 <TextBlock
                     Text="API Status:"
-                    FontWeight="SemiBold" />
+                    Style="{StaticResource PantryCardHeadingStyle}" />
 
                 <TextBlock
-                    Text="{Binding ConnectionStatus}" />
+                    Text="{Binding ConnectionStatus}"
+                    Style="{StaticResource PantryBodyStyle}" />
 
             </StackPanel>
 
             <TextBlock
                 Text="{Binding StatusMessage}"
+                Style="{StaticResource PantryBodySecondaryStyle}"
                 TextWrapping="Wrap" />
 
         </StackPanel>

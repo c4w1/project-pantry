@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,9 +34,21 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
         _logger = logger;
 
         Title = "Review Receipt Import";
+        Items.CollectionChanged += OnItemsCollectionChanged;
     }
 
+    private const string UnrecognizedRetailer = "Unrecognized retailer";
+
     public ObservableCollection<ReceiptImportReviewItem> Items { get; } = [];
+
+    /// <summary>The store the receipt came from, as shown above the items.</summary>
+    [ObservableProperty]
+    public partial string RetailerDisplayName { get; set; } = UnrecognizedRetailer;
+
+    public int SelectedItemCount => Items.Count(item => item.IncludeInInventory);
+
+    public string ReviewSummary =>
+        $"{Items.Count} {(Items.Count == 1 ? "item" : "items")} found • {SelectedItemCount} selected for pantry";
 
     [ObservableProperty]
     public partial string ConfirmationMessage { get; set; } = string.Empty;
@@ -58,6 +72,8 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
         IsApproved = false;
         IsAlreadyImported = false;
         PurchaseDate = new DateTimeOffset(DateTime.Today);
+        _retailer = null;
+        RetailerDisplayName = UnrecognizedRetailer;
 
         if (parameter is not ClassifiedReceipt receipt || receipt.ReceiptId == Guid.Empty || receipt.Entries.Count == 0)
         {
@@ -68,6 +84,12 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
 
         _receiptId = receipt.ReceiptId;
         _retailer = receipt.Retailer;
+        if (_retailer?.Status == RetailerIdentificationStatus.Identified
+            && !string.IsNullOrWhiteSpace(_retailer.NormalizedName))
+        {
+            RetailerDisplayName = _retailer.NormalizedName;
+        }
+
         foreach (var entry in receipt.Entries)
             Items.Add(new ReceiptImportReviewItem(entry));
 
@@ -210,15 +232,14 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             if (result.Status ==
                 ReceiptInventoryImportStatus.Imported)
             {
+                // A purchase added to an existing pantry row reached the pantry just as a new row did.
                 var createdCount =
                     result.InventoryChanges.Count(change =>
-                        change.Action ==
-                        InventoryImportAction.InventoryRowCreated);
+                        change.Action is InventoryImportAction.InventoryRowCreated
+                            or InventoryImportAction.InventoryRowUpdated);
 
                 var historyOnlyCount =
-                    result.InventoryChanges.Count(change =>
-                        change.Action !=
-                        InventoryImportAction.InventoryRowCreated);
+                    result.InventoryChanges.Count - createdCount;
 
                 IsApproved = true;
 
@@ -308,6 +329,35 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
                     issue.Message));
 
         return $"{heading} {issueText}";
+    }
+
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+        {
+            foreach (ReceiptImportReviewItem item in e.OldItems)
+                item.PropertyChanged -= OnReviewItemPropertyChanged;
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (ReceiptImportReviewItem item in e.NewItems)
+                item.PropertyChanged += OnReviewItemPropertyChanged;
+        }
+
+        NotifyReviewSummaryChanged();
+    }
+
+    private void OnReviewItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReceiptImportReviewItem.IncludeInInventory))
+            NotifyReviewSummaryChanged();
+    }
+
+    private void NotifyReviewSummaryChanged()
+    {
+        OnPropertyChanged(nameof(SelectedItemCount));
+        OnPropertyChanged(nameof(ReviewSummary));
     }
 }
 
