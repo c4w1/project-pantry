@@ -55,6 +55,46 @@ public sealed class ImageSignatureTests
         Assert.Equal("image/webp", ImageSignature.Detect([.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8]));
     }
 
+    [Fact]
+    public void Detect_returns_null_for_an_empty_header()
+    {
+        Assert.Null(ImageSignature.Detect([]));
+    }
+
+    [Fact]
+    public void Detect_rejects_headers_cut_off_inside_the_signature()
+    {
+        Assert.Null(ImageSignature.Detect([0xFF, 0xD8]));                                // JPEG needs three bytes
+        Assert.Null(ImageSignature.Detect([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A]));  // PNG needs eight
+        Assert.Null(ImageSignature.Detect([.. "RIFF"u8, 0, 0, 0, 0, .. "WEB"u8]));       // WebP needs twelve
+    }
+
+    [Fact]
+    public void Detect_rejects_other_RIFF_files()
+    {
+        Assert.Null(ImageSignature.Detect([.. "RIFF"u8, 0, 0, 0, 0, .. "WAVE"u8]));
+        Assert.Null(ImageSignature.Detect([.. "RIFF"u8, 0, 0, 0, 0, .. "AVI "u8]));
+    }
+
+    [Fact]
+    public void Detect_rejects_text_and_other_common_formats()
+    {
+        Assert.Null(ImageSignature.Detect("hello, world"u8));
+        Assert.Null(ImageSignature.Detect("GIF89a\0\0\0\0\0\0"u8));
+        Assert.Null(ImageSignature.Detect("%PDF-1.7\n\0\0\0"u8));
+        Assert.Null(ImageSignature.Detect("BM\0\0\0\0\0\0\0\0\0\0"u8));
+    }
+
+    [Fact]
+    public void Detect_only_needs_the_first_HeaderLength_bytes()
+    {
+        byte[] file = [.. "RIFF"u8, 1, 2, 3, 4, .. "WEBP"u8, .. "VP8 rest of the file"u8];
+
+        Assert.Equal(12, ImageSignature.HeaderLength);
+        Assert.Equal("image/webp", ImageSignature.Detect(file.AsSpan(0, ImageSignature.HeaderLength)));
+        Assert.Equal("image/webp", ImageSignature.Detect(file));
+    }
+
     [Theory]
     [InlineData("image/heic", true)]
     [InlineData("image/heif", true)]

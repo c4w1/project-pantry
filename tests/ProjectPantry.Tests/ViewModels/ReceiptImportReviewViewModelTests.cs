@@ -394,6 +394,150 @@ public sealed class ReceiptImportReviewViewModelTests
             viewModel.ConfirmationMessage);
     }
 
+    // ---------------------------------------------------------------- checks before the importer is called
+
+    [Fact]
+    public async Task Selected_item_with_a_blank_name_is_refused_before_the_importer_is_called()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].IngredientName = "   ";
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Null(importer.LastRequest);
+        Assert.False(viewModel.IsApproved);
+        Assert.Contains("ingredient name", viewModel.ConfirmationMessage);
+    }
+
+    [Theory]
+    [InlineData(0d)]
+    [InlineData(-1d)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(2_000_000d)]
+    public async Task Quantity_that_is_not_a_usable_amount_is_refused(double quantity)
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].Quantity = quantity;
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.Items[0].HasQuantityError);
+        Assert.Null(importer.LastRequest);
+        Assert.Contains("positive quantity", viewModel.ConfirmationMessage);
+    }
+
+    [Fact]
+    public async Task Cleared_quantity_with_a_unit_still_selected_is_refused()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].Quantity = double.NaN;   // what an emptied NumberBox reports
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.Items[0].HasQuantityError);
+        Assert.Null(importer.LastRequest);
+    }
+
+    [Fact]
+    public async Task Cleared_quantity_and_unit_import_the_line_without_an_amount()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        var item = viewModel.Items[0];
+        item.Quantity = double.NaN;
+        item.SelectedUnit = item.UnitOptions.Single(option => option.Unit is null);
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.False(item.HasQuantityError);
+        var imported = Assert.Single(importer.LastRequest!.Entries);
+        Assert.Null(imported.Quantity);
+        Assert.Null(imported.Unit);
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, imported.Status);
+    }
+
+    // ---------------------------------------------------------------- what the user's edits send
+
+    [Fact]
+    public async Task Renaming_an_item_marks_it_user_corrected_and_trims_the_name()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].IngredientName = "  Whole Milk  ";
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        var imported = Assert.Single(importer.LastRequest!.Entries);
+        Assert.Equal("Whole Milk", imported.IngredientName);
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, imported.Status);
+    }
+
+    [Fact]
+    public async Task Changing_only_the_case_of_a_name_is_not_a_correction()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].IngredientName = "MILK";
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(ReceiptIngredientStatus.Classified, Assert.Single(importer.LastRequest!.Entries).Status);
+    }
+
+    [Fact]
+    public async Task Changing_the_quantity_marks_the_item_user_corrected()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].Quantity = 2;
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        var imported = Assert.Single(importer.LastRequest!.Entries);
+        Assert.Equal(2m, imported.Quantity);
+        Assert.Equal(ReceiptIngredientStatus.UserCorrected, imported.Status);
+    }
+
+    [Fact]
+    public async Task Unticking_an_item_sends_it_for_purchase_history_only()
+    {
+        var importer = new FakeImporter();
+        var viewModel = CreateViewModel(importer);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry()]));
+        viewModel.Items[0].IncludeInInventory = false;
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        var imported = Assert.Single(importer.LastRequest!.Entries);
+        Assert.False(imported.IncludeInInventory);
+        Assert.Equal(ReceiptIngredientStatus.Classified, imported.Status);
+    }
+
+    [Fact]
+    public async Task Confirmation_is_given_the_counts_of_added_and_history_only_items()
+    {
+        var soap = new ReceiptIngredientEntry(
+            Guid.NewGuid(), "DISH SOAP", ReceiptIngredientStatus.NonFood, IncludeInInventory: false);
+        var navigation = new FakeNavigationService();
+        var viewModel = CreateViewModel(new FakeImporter(), navigation);
+        viewModel.OnNavigatedTo(new ClassifiedReceipt(Guid.NewGuid(), [MilkEntry(), soap]));
+
+        await viewModel.ApproveImportCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsApproved);
+        Assert.Equal(new ReceiptImportConfirmation(1, 1), navigation.LastParameter);
+    }
+
     private static ReceiptIngredientEntry MilkEntry() => new(
         Guid.NewGuid(), "WHOLE MILK", ReceiptIngredientStatus.Classified, "Milk",
         Quantity: 1m, Unit: MeasurementUnit.Gallon, IncludeInInventory: true);
@@ -440,6 +584,7 @@ public sealed class ReceiptImportReviewViewModelTests
     private sealed class FakeNavigationService : INavigationService
     {
         public Type? LastTarget { get; private set; }
+        public object? LastParameter { get; private set; }
         public Type? CurrentViewModelType => LastTarget;
         public bool CanGoBack => false;
         public event EventHandler<Type>? Navigated;
@@ -450,6 +595,7 @@ public sealed class ReceiptImportReviewViewModelTests
         public bool NavigateTo(Type viewModelType, object? parameter = null)
         {
             LastTarget = viewModelType;
+            LastParameter = parameter;
             Navigated?.Invoke(this, viewModelType);
             return true;
         }

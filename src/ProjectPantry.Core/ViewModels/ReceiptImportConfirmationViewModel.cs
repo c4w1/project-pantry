@@ -24,7 +24,9 @@ public sealed partial class ReceiptImportConfirmationViewModel
     public string HistoryMessage =>
         HistoryOnlyItems == 0
             ? "No items were skipped from inventory."
-            : $"{HistoryOnlyItems} item{(HistoryOnlyItems == 1 ? "" : "s")} were kept in purchase history only.";
+            : HistoryOnlyItems == 1
+                ? "1 item was kept in purchase history only."
+                : $"{HistoryOnlyItems} items were kept in purchase history only.";
 
     public ReceiptImportConfirmationViewModel()
     {
