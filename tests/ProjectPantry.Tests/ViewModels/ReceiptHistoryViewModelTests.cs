@@ -20,12 +20,12 @@ public sealed class ReceiptHistoryViewModelTests
         var firstImportId = Guid.NewGuid();
         var earlierDate = new DateOnly(2026, 10, 10);
         var laterDate = new DateOnly(2026, 10, 12);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(firstReceiptId, "Oat milk", "Milk", earlierDate, "Target", 1m, "Liter", firstImportId, 2),
             CreateRecord(firstReceiptId, "Large eggs", "Eggs", earlierDate, "Target", 12m, "Count", firstImportId, 1)
         ]);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(secondReceiptId, "Organic apples", "Apples", laterDate, "Walmart", 3m, "Count")
         ]);
@@ -86,12 +86,12 @@ public sealed class ReceiptHistoryViewModelTests
         var receiptId = Guid.NewGuid();
         var importId = Guid.NewGuid();
         var knownDate = new DateOnly(2026, 10, 12);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Known-date item", "Milk", knownDate, "Target", 1m, "Liter", importId),
             CreateRecord(receiptId, "Missing-date item", "Milk", null, "Target", 1m, "Liter", importId)
         ]);
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Reimported item", "Milk", knownDate, "Target", 1m, "Liter")
         ]);
@@ -128,7 +128,7 @@ public sealed class ReceiptHistoryViewModelTests
         using var test = await TestDatabase.CreateAsync();
         var repository = new PurchaseHistoryRepository(test.Factory);
         var receiptId = Guid.NewGuid();
-        await repository.SaveImportAsync(
+        await test.SavePurchaseHistoryAsync(
         [
             CreateRecord(receiptId, "Mystery item", null, null, null, null, null)
         ]);
@@ -183,12 +183,6 @@ public sealed class ReceiptHistoryViewModelTests
 
     private sealed class FailingPurchaseHistoryRepository : IPurchaseHistoryRepository
     {
-        public Task<bool> StageImportAsync(ProjectPantry.Core.Data.PantryDbContext context, IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<bool> SaveImportAsync(IReadOnlyList<PurchaseHistoryRecord> records, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
         public Task<IReadOnlyList<PurchaseHistoryRecord>> GetAllAsync(CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("Storage unavailable.");
 

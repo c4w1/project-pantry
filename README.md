@@ -78,7 +78,7 @@ project-pantry/
 │       ├── Data/                   # DbContext, Entities/, Repositories/
 │       ├── Helpers/                # AppPaths, small stateless utilities
 │       ├── Models/                 # domain models the UI binds to
-│       ├── Services/               # DatabaseService, AppInfoService, INavigationService
+│       ├── Services/               # DatabaseService, INavigationService, receipt and AI services
 │       └── ViewModels/             # all ViewModels — never in App
 └── tests/ProjectPantry.Tests/
 ```

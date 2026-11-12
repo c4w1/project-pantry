@@ -60,7 +60,6 @@ public partial class App : Application
         services.AddPantryLogging();
 
         // ---- Services (singleton) ------------------------------------------
-        services.AddSingleton<IAppInfoService, AppInfoService>();
         services.AddSingleton<IApiKeyStorageService, WindowsApiKeyStorageService>();
         services.AddSingleton<IAiConnectionService>(
             _ => new AiConnectionService(AiConnectionService.CreateHttpClient()));

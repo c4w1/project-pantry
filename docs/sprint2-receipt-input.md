@@ -56,7 +56,6 @@ A **Receipts** item in the navigation sidebar opens the upload page, which provi
 | `App/Services/WindowsReceiptImagePreparer.cs` | App | Implements it with `Windows.Graphics.Imaging`, which is why it lives in App |
 | `Core/Services/IReceiptStorageService.cs` | Core | Storage interface and `StoredReceipt` record (REC-05) |
 | `Core/Services/ReceiptStorageService.cs` | Core | Saves, finds, opens and deletes stored receipts (REC-05) |
-| `Core/Services/StubReceiptOcrProcessor.cs` | Core | **Temporary** placeholder OCR (see below) |
 | `Core/Helpers/LoggingConfiguration.cs` | Core | `AddPantryLogging()`: logging setup, the only file that references Serilog (APP-06) |
 
 Tests (Core, xUnit):
@@ -269,22 +268,11 @@ A result's `ReviewNote` shows in a warning bar above the review, whatever the st
 
 ---
 
-## Temporary OCR stub
+## OCR implementation
 
-The INT-01 *contract* was merged before any implementation of it. To keep the page working end to end, `StubReceiptOcrProcessor` was registered in `ConfigureServices()`. Without a registration, `ValidateOnBuild` would crash the app at startup, because `ReceiptUploadViewModel` depends on it.
+The INT-01 contract was merged before any implementation of it, so a `StubReceiptOcrProcessor` that always returned a `Failed` result was registered at first. It has been deleted. `App.xaml.cs` now registers `AiReceiptOcrProcessor` as the `IReceiptOcrProcessor`; it reads with `TesseractReceiptOcrProcessor` on this PC unless "Read receipts with AI" is on, and falls back to Tesseract when the AI reader can't be used.
 
-```csharp
-services.AddSingleton<IReceiptOcrProcessor, StubReceiptOcrProcessor>();   // TEMP until a real IReceiptOcrProcessor is registered
-```
-
-It always returns a **valid `Failed` result** (`ErrorCode = "NOT_IMPLEMENTED"`), which passes `ValidateOcr`, so pressing **Scan receipt** exercises the picker, validation, storage, stream handling, OCR call and error handling without a real engine. Implementing OCR is outside these tickets.
-
-**When a real implementation is registered:**
-
-1. Delete `Core/Services/StubReceiptOcrProcessor.cs`.
-2. Make sure only the real implementation is registered in `App.xaml.cs`. If both are present, the last one registered silently wins. If the OCR lane's PR also registers `IReceiptOcrProcessor`, resolve the `App.xaml.cs` merge conflict by keeping theirs, not both.
-
-No ViewModel or page code changes.
+Only one `IReceiptOcrProcessor` may be registered: if two are, the last one silently wins.
 
 ---
 

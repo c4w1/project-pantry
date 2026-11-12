@@ -74,7 +74,7 @@ project-pantry/
 │       │   └── Repositories/       # repository layer (DB-07)
 │       ├── Helpers/                # small, stateless utilities (e.g. AppPaths)
 │       ├── Models/                 # domain models the UI binds to (PAN-01, PAN-02, SET-02)
-│       ├── Services/               # DatabaseService (DB-02), IAppInfoService, INavigationService
+│       ├── Services/               # DatabaseService (DB-02), IDatabaseService, INavigationService
 │       └── ViewModels/             # MVVM view models
 └── tests/
     └ ProjectPantry.Tests/          # xUnit tests for Core — mirror Core's folders
@@ -93,7 +93,7 @@ project-pantry/
 | `Data/Repositories/` | Core | Repository classes that read/write those entities |
 | `Helpers/` | Core | Small, stateless utility classes |
 | `Models/` | Core | Domain models that ViewModels bind to |
-| `Services/` | Core | App-level services and **all service interfaces** (`DatabaseService`, `IAppInfoService`, `INavigationService`) |
+| `Services/` | Core | App-level services and **all service interfaces** (`DatabaseService`, `IDatabaseService`, `INavigationService`) |
 | `ViewModels/` | Core | MVVM view models — **always Core, never App** |
 
 **Rule of thumb: if it needs `Microsoft.UI.*`, it goes in App. Everything else goes in Core so it can be tested.**
