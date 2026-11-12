@@ -296,6 +296,17 @@ public class DashboardViewModelTests
     }
 
     [Fact]
+    public void GoToRecipesCommand_NavigatesToRecipeGenerationViewModel()
+    {
+        var sut = CreateSut(out var nav);
+
+        sut.GoToRecipesCommand.Execute(null);
+
+        var call = Assert.Single(nav.Calls);
+        Assert.Equal(typeof(RecipeGenerationViewModel), call.ViewModelType);
+    }
+
+    [Fact]
     public void Commands_NavigateByViewModelType_NotPageType()
     {
         // The architectural assertion: a ViewModel must never hand a Page type to

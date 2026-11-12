@@ -17,6 +17,7 @@ public sealed partial class ShellPage : Page
     {
         ["Dashboard"] = typeof(DashboardViewModel),
         ["Inventory"] = typeof(InventoryViewModel),
+        ["Recipes"] = typeof(RecipeGenerationViewModel),
         ["ReceiptHistory"] = typeof(ReceiptHistoryViewModel),
         ["Settings"]  = typeof(SettingsViewModel),
         ["Receipts"] = typeof(ReceiptUploadViewModel),
