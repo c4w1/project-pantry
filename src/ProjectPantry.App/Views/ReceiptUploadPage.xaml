@@ -13,7 +13,14 @@
                 HorizontalAlignment="Left">
 
       <StackPanel Spacing="{StaticResource StackSpacingTight}">
-        <TextBlock Text="Upload a grocery receipt" Style="{StaticResource PantryPageTitleStyle}"/>
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
+          <TextBlock Text="Upload a grocery receipt" Style="{StaticResource PantryPageTitleStyle}"/>
+          <Button Style="{StaticResource PantryHelpButtonStyle}"
+                  ToolTipService.ToolTip="Choose or drop a JPG, PNG, or WebP image up to 5 MB. Check and correct the extracted text before classifying it; nothing is added until you approve the import."
+                  AutomationProperties.Name="Help for receipt import">
+            <FontIcon Glyph="&#xE897;" />
+          </Button>
+        </StackPanel>
         <TextBlock Text="We'll read the items and let you review them before anything is added to your pantry."
                    Style="{StaticResource PantryPageSubtitleStyle}"/>
       </StackPanel>
@@ -65,6 +72,18 @@
       <InfoBar Severity="Error" IsClosable="False"
                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"/>
+      <StackPanel Orientation="Horizontal"
+                  Spacing="{StaticResource StackSpacingDefault}"
+                  Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+        <Button Content="Choose another image"
+                Style="{StaticResource PantryButtonStyle}"
+                Click="Browse_Click"
+                AutomationProperties.Name="Choose another receipt image"/>
+        <Button Content="Try scanning again"
+                Style="{StaticResource PantryAccentButtonStyle}"
+                Command="{x:Bind ViewModel.SubmitCommand}"
+                Visibility="{x:Bind ViewModel.HasFile, Mode=OneWay}"/>
+      </StackPanel>
 
       <StackPanel Spacing="{StaticResource StackSpacingDefault}"
                   Visibility="{x:Bind ViewModel.HasOcrResult, Mode=OneWay}">
@@ -79,6 +98,7 @@
                  Title="Some lines may need a check"
                  Message="Lines with unavailable or lower confidence should be verified against the receipt image."/>
         <ListView ItemsSource="{x:Bind ViewModel.ReviewedLines, Mode=OneWay}" SelectionMode="None"
+                  ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
                   AutomationProperties.Name="Editable extracted receipt text">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="viewModels:ReceiptOcrLineViewModel">
@@ -100,13 +120,13 @@
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
           <Button Content="Add line" Style="{StaticResource PantryButtonStyle}"
                   Command="{x:Bind ViewModel.AddReviewedLineCommand}"/>
-          <Button Content="Classify ingredients" Style="{StaticResource AccentButtonStyle}"
+          <Button Content="Classify ingredients" Style="{StaticResource PantryAccentButtonStyle}"
                   Command="{x:Bind ViewModel.ClassifyIngredientsCommand}"/>
         </StackPanel>
       </StackPanel>
 
       <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
-        <Button Content="Scan receipt" Style="{StaticResource AccentButtonStyle}"
+        <Button Content="Scan receipt" Style="{StaticResource PantryAccentButtonStyle}"
                 Command="{x:Bind ViewModel.SubmitCommand}"/>
         <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
                 Command="{x:Bind ViewModel.SubmitCancelCommand}"

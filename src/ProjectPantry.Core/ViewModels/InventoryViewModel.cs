@@ -59,6 +59,22 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
 
     public bool HasSelectedInventoryItem => SelectedInventoryItem is not null;
 
+    public bool HasInventoryItems => HasLoaded && !IsBusy && InventoryItems.Count > 0;
+
+    public bool IsPantryEmpty =>
+        HasLoaded && !IsBusy && string.IsNullOrEmpty(ErrorMessage) && _allItems.Count == 0;
+
+    public bool HasNoSearchResults =>
+        HasLoaded && !IsBusy && string.IsNullOrEmpty(ErrorMessage) &&
+        _allItems.Count > 0 && InventoryItems.Count == 0;
+
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+
+    public bool ShowErrorState => HasError && !HasInventoryItems;
+
+    [ObservableProperty]
+    private bool hasLoaded;
+
     /// <summary>SRCH-01/02: text typed in the search bar, matched against ingredient names.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ClearFiltersCommand))]
@@ -98,6 +114,7 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         IsBusy = true;
+        NotifyInventoryStateChanged();
         NotifySelectionCommands();
         ErrorMessage = string.Empty;
 
@@ -112,9 +129,14 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
         finally
         {
             IsBusy = false;
+            HasLoaded = true;
+            NotifyInventoryStateChanged();
             NotifySelectionCommands();
         }
     }
+
+    [RelayCommand]
+    private Task RetryLoadAsync() => LoadAsync();
 
     /// <summary>
     /// The shell calls this whenever the pantry page is displayed again.
@@ -265,6 +287,21 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
 
         RefreshSelectedIngredientDetails();
         OnPropertyChanged(nameof(ResultSummary));
+        NotifyInventoryStateChanged();
+    }
+
+    partial void OnErrorMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasError));
+        NotifyInventoryStateChanged();
+    }
+
+    private void NotifyInventoryStateChanged()
+    {
+        OnPropertyChanged(nameof(HasInventoryItems));
+        OnPropertyChanged(nameof(IsPantryEmpty));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+        OnPropertyChanged(nameof(ShowErrorState));
     }
 
     private static bool MatchesCategory(InventoryItemEntity item, string category)

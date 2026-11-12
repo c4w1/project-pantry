@@ -36,22 +36,22 @@
 
     <!-- =============================== Buttons =============================== -->
 
-    <!--
-        NOTE ON THE ACCENT BUTTON: there is deliberately no "PantryAccentButtonStyle".
-        Colors.xaml overrides AccentFillColorDefaultBrush and
-        TextOnAccentFillColorPrimaryBrush, so the STOCK AccentButtonStyle already
-        renders in the project orange with correctly contrasting text.
-
-        Pages keep using Style="{StaticResource AccentButtonStyle}" and change nothing.
-        That is the whole reason the overrides are in Colors.xaml rather than here.
-    -->
-
-    <!-- Standard button with the project's padding. BasedOn DefaultButtonStyle so
-         hover/pressed/disabled/focus states all survive. -->
+    <!-- Standard action-button sizing; based on WinUI styles to retain its visual states. -->
     <Style x:Key="PantryButtonStyle"
            TargetType="Button"
            BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+        <Setter Property="MinHeight" Value="{StaticResource ButtonMinHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource ButtonMinWidth}" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
+    </Style>
+
+    <Style x:Key="PantryAccentButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource ButtonMinHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource ButtonMinWidth}" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
     </Style>
 
@@ -77,10 +77,31 @@
     <Style x:Key="PantrySubtleButtonStyle"
            TargetType="Button"
            BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource ButtonMinHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource ButtonMinWidth}" />
+        <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{ThemeResource PantryTextSecondaryBrush}" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
+    </Style>
+
+    <Style x:Key="PantrySuggestionButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource PantrySubtleButtonStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource ButtonSuggestionMinHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="{StaticResource ButtonSuggestionPadding}" />
+    </Style>
+
+    <Style x:Key="PantryHelpButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource PantrySubtleButtonStyle}">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="0" />
     </Style>
 
     <!-- ============================= Text input ============================== -->
@@ -91,10 +112,36 @@
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
     </Style>
 
+    <Style x:Key="PantryAutoSuggestBoxStyle"
+           TargetType="AutoSuggestBox"
+           BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}" />
+
     <Style x:Key="PantryComboBoxStyle"
            TargetType="ComboBox"
            BasedOn="{StaticResource DefaultComboBoxStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
+    </Style>
+
+    <Style x:Key="PantryNumberBoxStyle"
+           TargetType="NumberBox"
+           BasedOn="{StaticResource DefaultNumberBoxStyle}" />
+
+    <Style x:Key="PantryDatePickerStyle"
+           TargetType="DatePicker"
+           BasedOn="{StaticResource DefaultDatePickerStyle}" />
+
+    <Style x:Key="PantryCheckBoxStyle"
+           TargetType="CheckBox"
+           BasedOn="{StaticResource DefaultCheckBoxStyle}" />
+
+    <Style x:Key="PantryPasswordBoxStyle"
+           TargetType="PasswordBox"
+           BasedOn="{StaticResource DefaultPasswordBoxStyle}" />
+
+    <Style x:Key="PantryListViewItemStyle"
+           TargetType="ListViewItem"
+           BasedOn="{StaticResource DefaultListViewItemStyle}">
+        <Setter Property="Padding" Value="{StaticResource ListItemPadding}" />
     </Style>
 
     <!-- ============================== Dividers =============================== -->

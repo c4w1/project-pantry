@@ -27,7 +27,14 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <TextBlock Text="Receipt History" Style="{StaticResource PantryPageTitleStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
+                    <TextBlock Text="Receipt History" Style="{StaticResource PantryPageTitleStyle}" />
+                    <Button Style="{StaticResource PantryHelpButtonStyle}"
+                            ToolTipService.ToolTip="Select a receipt to see the items recorded from that purchase. Refresh reloads the locally saved receipt history."
+                            AutomationProperties.Name="Help for receipt history">
+                        <FontIcon Glyph="&#xE897;" />
+                    </Button>
+                </StackPanel>
                 <TextBlock Text="Review past purchases and the items on each receipt."
                            Style="{StaticResource PantryPageSubtitleStyle}" />
             </StackPanel>
@@ -79,6 +86,7 @@
 
                 <Border Grid.Column="0" Style="{StaticResource PantryCardStyle}">
                     <ListView ItemsSource="{x:Bind ViewModel.Receipts, Mode=OneWay}"
+                              ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
                               SelectedItem="{x:Bind ViewModel.SelectedReceipt, Mode=TwoWay}"
                               SelectionMode="Single"
                               AutomationProperties.Name="Imported receipts">
@@ -118,6 +126,7 @@
                         </StackPanel>
                         <TextBlock Grid.Row="1" Text="Purchased items" Style="{StaticResource PantryCardHeadingStyle}" />
                         <ListView Grid.Row="2"
+                                  ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
                                   ItemsSource="{Binding SelectedReceipt.Items}"
                                   SelectionMode="None"
                                   AutomationProperties.Name="Items in selected receipt">
