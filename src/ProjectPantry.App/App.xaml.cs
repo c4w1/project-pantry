@@ -146,7 +146,8 @@ public partial class App : Application
             // moment some page happens to navigate. Cheap insurance while the
             // graph is small; revisit if startup time ever becomes a problem.
             //
-            // NOTE for DB tickets: this constructs the whole graph at startup,
+            // NOTE for DB tickets: this validates registrations without constructing
+            // them, but singletons are still created on first use during startup,
             // so DatabaseService's CONSTRUCTOR must stay cheap — no file I/O,
             // no connection opening, no migrations. All of that belongs in
             // InitializeAsync(), which OnLaunched runs below. The current

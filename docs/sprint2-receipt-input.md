@@ -143,7 +143,7 @@ Receipts are saved to:
 - **Named by `ReceiptId` only**, never by the user's file name, so there is no path-traversal risk and the ID is the key for later review and reprocessing.
 - **Written atomically.** The copy goes to a `.tmp` name and is renamed on success, so a crash or cancellation never leaves a half-written image that looks real.
 - **Saving the same ID again replaces the copy**, so retries are safe.
-- **The folder is created on the first save.** The service constructor does no I/O, as the DI rules require (`ValidateOnBuild` constructs the graph at startup).
+- **The folder is created on the first save.** The service constructor does no I/O, as the DI rules require: a singleton is constructed the first time it is resolved, which can be during startup.
 - **The original file is never modified or moved.**
 - **Deleted when the scan comes to nothing.** The stored copy is deleted when OCR fails, the scan is cancelled, or the user removes or replaces the receipt before sending it to classification. There is no retention rule beyond that.
 - **Kept once it goes to classification.** From then on the receipt may have been imported and purchase history refers to it by `ReceiptId`, so the upload page no longer deletes it. A receipt that is classified but never imported keeps its copy.
