@@ -122,9 +122,12 @@
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadiusSmall}" />
     </Style>
 
+    <!-- Deliberately not based on a default style: WinUI defines no "Default NumberBox" style
+         key, and a style based on a missing key throws when the first page that uses it opens
+         (STATUS_STOWED_EXCEPTION, "Cannot find a Resource with the Name/Key ..."). A NumberBox
+         keeps its built-in look underneath an explicit style, so nothing is lost. -->
     <Style x:Key="PantryNumberBoxStyle"
-           TargetType="NumberBox"
-           BasedOn="{StaticResource DefaultNumberBoxStyle}" />
+           TargetType="NumberBox" />
 
     <Style x:Key="PantryDatePickerStyle"
            TargetType="DatePicker"
