@@ -93,6 +93,11 @@ public partial class App : Application
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
+        services.AddSingleton<ICookingSessionStore, CookingSessionStore>();
+        services.AddSingleton<ICookingStarter, CookingStarter>();
+        services.AddSingleton<ICookingNavigator, CookingNavigator>();
+        services.AddSingleton<IScreenAwakeService, ScreenAwakeService>();
+
         // AI-11: reads on this PC unless "Read receipts with AI" is on. Tesseract is registered as itself
         // because the AI processor falls back to it, and it is the IReceiptOcrProcessor everything else gets.
         services.AddSingleton<TesseractReceiptOcrProcessor>();
