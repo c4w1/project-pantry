@@ -251,9 +251,14 @@ public partial class ReceiptUploadViewModel : ViewModelBase
                 _logger.LogWarning("OCR failed for receipt {ReceiptId}: {ErrorCode} {ErrorMessage}",
                     receiptId, result.ErrorCode, result.ErrorMessage);
                 ReviewNote = result.ReviewNote ?? string.Empty;
-                Show(string.Empty, result.ErrorCode == "ENGINE_UNAVAILABLE"
-                    ? "The receipt scanner is unavailable. Please try again after restarting the app."
-                    : "We couldn't read that receipt. Try a clearer, well-lit photo.");
+                Show(string.Empty, result.ErrorCode switch
+                {
+                    TesseractReceiptOcrProcessor.UnsupportedArchitectureErrorCode =>
+                        "Receipt scanning isn't supported on ARM64 yet. To scan on this PC, turn on Read receipts with AI in Settings.",
+                    "ENGINE_UNAVAILABLE" =>
+                        "The receipt scanner is unavailable. Please try again after restarting the app.",
+                    _ => "We couldn't read that receipt. Try a clearer, well-lit photo."
+                });
                 return;
             }
 

@@ -157,6 +157,10 @@ dotnet test  tests/ProjectPantry.Tests
 
 That covers most of the codebase — ViewModels, services, repositories, and entities all live in Core. Only Views and the navigation *implementation* require Windows.
 
+### ARM64
+
+The app builds and runs on ARM64, but **receipt scanning on the PC isn't supported there yet.** The Tesseract package ships x86 and x64 native libraries only, so an ARM64 build can't load the OCR engine. Scanning a receipt shows "Receipt scanning isn't supported on ARM64 yet" instead of a generic error. Reading receipts with AI (the **Read receipts with AI** switch in Settings) doesn't use Tesseract and works on ARM64. Everything else in the app is unaffected.
+
 Build Core on its own before pushing even on Windows. It's the only check that catches a WinUI type leaking into Core; building App alone won't, because App supplies the WinUI assemblies to its project reference.
 
 Avoid building the same working tree from both a Linux container and Windows; the `obj/` folders end up with conflicting runtime identifiers. `git clean -xdf src tests` clears it.

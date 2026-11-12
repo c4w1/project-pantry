@@ -371,6 +371,19 @@ public sealed class ReceiptUploadViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Submit_OnArm64_SaysScanningIsNotSupportedThere()
+    {
+        _ocr.Respond = i => new ReceiptOcrResult(i.ReceiptId, ReceiptOcrStatus.Failed, "",
+            ErrorCode: TesseractReceiptOcrProcessor.UnsupportedArchitectureErrorCode, ErrorMessage: "no ARM64 build");
+        _vm.SetReceiptFile(CreateFile("receipt.jpg"));
+
+        await SubmitAsync();
+
+        Assert.StartsWith("Receipt scanning isn't supported on ARM64 yet.", _vm.ErrorMessage);
+        Assert.DoesNotContain("went wrong", _vm.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Submit_FailedResultWithoutErrorInfo_IsTreatedAsContractViolation()
     {
         // ValidateOcr requires Failed results to carry ErrorCode or ErrorMessage.
