@@ -49,7 +49,8 @@
             <!-- Asked in both modes: a new ingredient gets its first pantry entry, saved with it. -->
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="Quantity" Style="{StaticResource PantryBodySecondaryStyle}" />
-                <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
+                <NumberBox Style="{StaticResource PantryNumberBoxStyle}"
+                           Value="{Binding Quantity, Mode=TwoWay}"
                            Minimum="0"
                            SpinButtonPlacementMode="Inline"
                            SmallChange="1"
@@ -87,26 +88,30 @@
                          Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <CheckBox Content="Has expiration date"
+                <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
+                          Content="Has expiration date"
                           IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
-                <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
+                <DatePicker Style="{StaticResource PantryDatePickerStyle}"
+                            SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasExpirationDate}" />
                 <TextBlock Text="Tomorrow is a suggestion; check the package label."
                            Style="{StaticResource PantryBodySecondaryStyle}" />
             </StackPanel>
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <CheckBox Content="Has purchase date"
+                <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
+                          Content="Has purchase date"
                           IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
-                <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
+                <DatePicker Style="{StaticResource PantryDatePickerStyle}"
+                            SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasPurchaseDate}" />
             </StackPanel>
 
             <Button Content="Create Ingredient"
-                    Style="{StaticResource AccentButtonStyle}"
+                    Style="{StaticResource PantryAccentButtonStyle}"
                     Command="{Binding SaveCommand}"
                     Visibility="{Binding ShowNewIngredientFields, Converter={StaticResource BoolToVisibilityConverter}}" />
             <Button Content="Add Pantry Entry"
-                    Style="{StaticResource AccentButtonStyle}"
+                    Style="{StaticResource PantryAccentButtonStyle}"
                     Command="{Binding AddAnotherPantryEntryCommand}"
                     Visibility="{Binding ShowExistingPantryEntryFields, Converter={StaticResource BoolToVisibilityConverter}}" />
 

@@ -369,7 +369,7 @@ public class SettingsViewModelTests
 
         await vm.SaveAsync();
 
-        Assert.StartsWith("Failed to save settings:", vm.StatusMessage);
+        Assert.Contains("select Save Settings to try again", vm.StatusMessage);
         Assert.False(vm.IsBusy);
     }
 
@@ -426,7 +426,9 @@ public class SettingsViewModelTests
         Assert.Equal(1, connection.CallCount);
         Assert.Equal(("Anthropic", AnthropicKey), connection.LastRequest);
         Assert.Equal(expectedStatus, vm.ConnectionStatus);
-        Assert.Equal("provider said so", vm.StatusMessage);
+        Assert.Contains("provider said so", vm.StatusMessage);
+        if (!success)
+            Assert.Contains("select Test Connection to try again", vm.StatusMessage);
         Assert.False(vm.IsBusy);
     }
 
@@ -491,7 +493,7 @@ public class SettingsViewModelTests
         await vm.TestConnectionAsync();
 
         Assert.Equal("Error", vm.ConnectionStatus);
-        Assert.StartsWith("Connection test failed:", vm.StatusMessage);
+        Assert.Contains("select Test Connection to try again", vm.StatusMessage);
         Assert.False(vm.IsBusy);
     }
 
@@ -545,7 +547,10 @@ public class SettingsViewModelTests
         await vm.TestConnectionAsync();
 
         var (feedback, _) = Assert.Single(raised);
-        Assert.Equal(new ConnectionTestFeedback(false, "Connection failed", "Anthropic rejected the API key."), feedback);
+        Assert.Equal("Connection failed", feedback.Title);
+        Assert.False(feedback.Success);
+        Assert.Contains("Anthropic rejected the API key.", feedback.Message);
+        Assert.Contains("select Test Connection to try again", feedback.Message);
     }
 
     [Fact]
@@ -579,7 +584,7 @@ public class SettingsViewModelTests
         var (feedback, _) = Assert.Single(raised);
         Assert.False(feedback.Success);
         Assert.Equal("Connection failed", feedback.Title);
-        Assert.StartsWith("Connection test failed:", feedback.Message);
+        Assert.Contains("select Test Connection to try again", feedback.Message);
     }
 
     [Theory]

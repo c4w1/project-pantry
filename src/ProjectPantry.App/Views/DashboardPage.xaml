@@ -97,11 +97,10 @@
                                Style="{StaticResource PantryEmptyStateTitleStyle}" />
                     <TextBlock Style="{StaticResource PantryEmptyStateBodyStyle}"
                                Text="Add a few ingredients and this page will summarise what you have, what's run out, and what needs using up first." />
-                    <!-- Stock AccentButtonStyle. Colors.xaml's accent overrides make
-                         this render in the project orange with contrasting text —
-                         no project-specific button style needed. -->
+                    <!-- Shared accent styling preserves the stock WinUI interaction states. -->
+
                     <Button Content="Go to Pantry"
-                            Style="{StaticResource AccentButtonStyle}"
+                            Style="{StaticResource PantryAccentButtonStyle}"
                             HorizontalAlignment="Center"
                             Command="{x:Bind ViewModel.GoToPantryCommand}" />
                 </StackPanel>

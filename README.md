@@ -202,7 +202,7 @@ Sprint 3 — AI-assisted features on top of the pantry and the receipt pipeline.
 
 Built:
 
-- **App shell.** `NavigationView` with Home, Pantry, Recipes, Import Receipt, Purchase History and Settings; DI container in `App.xaml.cs`; logging to `%LOCALAPPDATA%\ProjectPantry\logs`
+- **App shell.** `NavigationView` with Home, Pantry, Recipes, Receipt Import, Receipt History and Settings; DI container in `App.xaml.cs`; logging to `%LOCALAPPDATA%\ProjectPantry\logs`
 - **Pantry.** Add, edit and delete ingredients and pantry entries; search, category filter and quantity sort; a Home summary
 - **Database.** SQLite + EF Core, created and migrated at startup
 - **Receipts.** Upload a JPG, PNG, WebP or HEIC photo; local OCR with Tesseract; rule-based ingredient classification with a review step; import into the pantry; purchase history and retailer detection

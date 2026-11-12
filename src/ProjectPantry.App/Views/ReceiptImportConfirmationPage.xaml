@@ -46,7 +46,7 @@
                 <Button
                     Content="Back to Pantry"
                     Click="BackToPantryButton_Click"
-                    Style="{StaticResource AccentButtonStyle}" />
+                    Style="{StaticResource PantryAccentButtonStyle}" />
 
                 <Button
                     Content="Import Another Receipt"

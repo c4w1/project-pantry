@@ -346,7 +346,7 @@ public sealed class ReceiptImportReviewViewModelTests
         await viewModel.ApproveImportCommand.ExecuteAsync(null);
 
         Assert.False(viewModel.IsApproved);
-        Assert.Equal("The receipt import failed. Please try again.", viewModel.ConfirmationMessage);
+        Assert.StartsWith("The receipt import didn't complete.", viewModel.ConfirmationMessage);
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Error, entry.Level);
         Assert.Same(failure, entry.Exception);

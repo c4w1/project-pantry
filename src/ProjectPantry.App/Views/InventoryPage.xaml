@@ -7,32 +7,46 @@
     Background="{ThemeResource PantryPageBackgroundBrush}"
     DataContext="{x:Bind ViewModel}">
 
-    <Grid Padding="{StaticResource PagePadding}"
-          ColumnSpacing="{StaticResource CardSpacing}"
-          RowSpacing="{StaticResource CardSpacing}">
+    <ScrollViewer>
+      <Grid x:Name="LayoutRoot"
+            SizeChanged="LayoutRoot_SizeChanged"
+            Padding="{StaticResource PagePadding}"
+            ColumnSpacing="{StaticResource CardSpacing}"
+            RowSpacing="{StaticResource CardSpacing}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition x:Name="HeaderRow" Height="Auto" />
+            <RowDefinition x:Name="ActionsRow" Height="Auto" />
+            <RowDefinition x:Name="FiltersRow" Height="Auto" />
+            <RowDefinition x:Name="InventoryRow" Height="Auto" />
+            <RowDefinition x:Name="DetailsRow" Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="2*" />
-            <ColumnDefinition Width="1*" />
+            <ColumnDefinition x:Name="InventoryColumn" Width="*" />
+            <ColumnDefinition x:Name="DetailsColumn" Width="0" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Row="0" Grid.Column="0"
+        <StackPanel x:Name="HeaderPanel"
+                    Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
                     Spacing="{StaticResource StackSpacingTight}"
                     VerticalAlignment="Center">
-            <TextBlock Text="Pantry" Style="{StaticResource PantryPageTitleStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock Text="Pantry" Style="{StaticResource PantryPageTitleStyle}" />
+                <Button Style="{StaticResource PantryHelpButtonStyle}"
+                        ToolTipService.ToolTip="Each row is the total for one ingredient and unit; its separate entries are listed in Pantry Details. Search by ingredient, filter by category, or sort by quantity. Select a row to view or edit its details."
+                        AutomationProperties.Name="Help for the Pantry page">
+                    <FontIcon Glyph="&#xE897;" />
+                </Button>
+            </StackPanel>
             <TextBlock Text="Matching ingredients are shown as totals. Select a group to manage its individual entries."
                        Style="{StaticResource PantryPageSubtitleStyle}" />
         </StackPanel>
 
-        <StackPanel
-            Grid.Row="0"
-            Grid.Column="1"
+        <StackPanel x:Name="ActionsPanel"
+            Grid.Row="1"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
             Orientation="Horizontal"
-            HorizontalAlignment="Right"
+            HorizontalAlignment="Left"
             Spacing="{StaticResource StackSpacingTight}">
 
             <Button
@@ -42,36 +56,45 @@
 
             <Button
                 Content="Add Ingredient"
-                Style="{StaticResource AccentButtonStyle}"
+                Style="{StaticResource PantryAccentButtonStyle}"
                 Command="{x:Bind ViewModel.AddIngredientCommand}" />
 
         </StackPanel>
 
         <!-- SRCH-01..04: search, category filter and sort narrow the list below. -->
-        <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+        <Grid x:Name="FiltersPanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
               ColumnSpacing="{StaticResource StackSpacingDefault}">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="FilterRowOne" Height="Auto" />
+                <RowDefinition x:Name="FilterRowTwo" Height="Auto" />
+                <RowDefinition x:Name="FilterRowThree" Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="200" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="FilterColumnOne" Width="*" />
+                <ColumnDefinition x:Name="FilterColumnTwo" Width="*" />
+                <ColumnDefinition x:Name="FilterColumnThree" Width="0" />
+                <ColumnDefinition x:Name="FilterColumnFour" Width="0" />
+                <ColumnDefinition x:Name="FilterColumnFive" Width="0" />
             </Grid.ColumnDefinitions>
 
-            <AutoSuggestBox Grid.Column="0"
+            <AutoSuggestBox x:Name="SearchBox"
+                            Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                            Style="{StaticResource PantryAutoSuggestBoxStyle}"
                             PlaceholderText="Search ingredients by name"
                             QueryIcon="Find"
                             AutomationProperties.Name="Search ingredients by name"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-            <ComboBox Grid.Column="1"
+            <ComboBox x:Name="CategoryFilter"
+                      Grid.Row="1" Grid.Column="0"
                       MinWidth="160"
                       Style="{StaticResource PantryComboBoxStyle}"
                       AutomationProperties.Name="Filter by category"
                       ItemsSource="{Binding AvailableCategories}"
                       SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
 
-            <ComboBox Grid.Column="2"
+            <ComboBox x:Name="SortFilter"
+                      Grid.Row="1" Grid.Column="1"
                       MinWidth="190"
                       Style="{StaticResource PantryComboBoxStyle}"
                       AutomationProperties.Name="Sort pantry items"
@@ -79,38 +102,102 @@
                       DisplayMemberPath="DisplayName"
                       SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}" />
 
-            <Button Grid.Column="3"
+            <Button x:Name="ClearFiltersButton"
+                    Grid.Row="2" Grid.Column="0"
                     Content="Clear Filters"
                     Style="{StaticResource PantryButtonStyle}"
                     Command="{Binding ClearFiltersCommand}" />
 
-            <TextBlock Grid.Column="4"
+            <TextBlock x:Name="ResultSummaryText"
+                       Grid.Row="2" Grid.Column="1"
                        Text="{Binding ResultSummary}"
                        Style="{StaticResource PantryBodySecondaryStyle}"
                        VerticalAlignment="Center" />
         </Grid>
 
-        <Border Grid.Row="2" Grid.Column="0"
+        <Border x:Name="InventoryCard" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
                 Style="{StaticResource PantryCardStyle}">
-            <!-- One row per ingredient and unit; individual purchase entries remain available in details. -->
-            <ListView x:Name="InventoryList"
-                      ItemsSource="{Binding InventoryGroups}"
-                      SelectedItem="{Binding SelectedInventoryGroup, Mode=TwoWay}">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="vm:InventoryGroupViewModel">
-                        <StackPanel Margin="{StaticResource StackItemMargin}"
-                                    Spacing="{StaticResource StackSpacingTight}">
-                            <TextBlock Text="{x:Bind IngredientName}"
-                                       Style="{StaticResource PantryCardHeadingStyle}" />
-                            <TextBlock Text="{x:Bind TotalQuantityText}" Style="{StaticResource PantryBodySecondaryStyle}" />
-                            <TextBlock Text="{x:Bind EntryCountText}" Style="{StaticResource PantryBodySecondaryStyle}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+            <Grid>
+                <ListView x:Name="InventoryList"
+                          MaxHeight="480"
+                          ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
+                          ItemsSource="{Binding InventoryGroups}"
+                          SelectionMode="Single"
+                          IsItemClickEnabled="False"
+                          SelectedItem="{Binding SelectedInventoryGroup, Mode=TwoWay}"
+                          Visibility="{x:Bind ViewModel.HasInventoryItems, Mode=OneWay}">
+                    <!-- One row per ingredient and unit; individual purchase entries remain available in details. -->
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InventoryGroupViewModel">
+                            <StackPanel Margin="{StaticResource StackItemMargin}"
+                                        Spacing="{StaticResource StackSpacingTight}">
+                                <TextBlock Text="{x:Bind IngredientName}"
+                                           Style="{StaticResource PantryCardHeadingStyle}" />
+                                <TextBlock Text="{x:Bind TotalQuantityText}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind EntryCountText}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+                    <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                  HorizontalAlignment="Center" />
+                    <TextBlock Text="Loading pantry..."
+                               Style="{StaticResource PantryBodySecondaryStyle}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}"
+                            Visibility="{x:Bind ViewModel.IsPantryEmpty, Mode=OneWay}">
+                    <TextBlock Text="Your pantry is empty"
+                               Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                    <TextBlock Text="Add an ingredient or import a receipt to start tracking your pantry."
+                               Style="{StaticResource PantryEmptyStateBodyStyle}" />
+                    <Button Content="Add Ingredient"
+                            Style="{StaticResource PantryAccentButtonStyle}"
+                            Command="{x:Bind ViewModel.AddIngredientCommand}"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}"
+                            Visibility="{x:Bind ViewModel.HasNoSearchResults, Mode=OneWay}">
+                    <TextBlock Text="No matching pantry items"
+                               Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                    <TextBlock Text="Try changing your search or filters."
+                               Style="{StaticResource PantryEmptyStateBodyStyle}" />
+                    <Button Content="Clear Filters"
+                            Style="{StaticResource PantryButtonStyle}"
+                            Command="{Binding ClearFiltersCommand}"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}"
+                            Visibility="{x:Bind ViewModel.ShowErrorState, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                               Style="{StaticResource PantryBodyDangerStyle}"
+                               TextAlignment="Center" />
+                    <Button Content="Try again"
+                            Style="{StaticResource PantryButtonStyle}"
+                            Command="{x:Bind ViewModel.RetryLoadCommand}"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <Border Grid.Row="2" Grid.Column="1"
+        <Border x:Name="DetailsCard" Grid.Row="3" Grid.Column="1"
                 Style="{StaticResource PantryCardStyle}">
             <!-- PAN-09: selected inventory rows should show enough context for quick review. -->
             <StackPanel Spacing="{StaticResource StackSpacingDefault}">
@@ -119,6 +206,7 @@
                            Style="{StaticResource PantryBodyStyle}"
                            TextWrapping="WrapWholeWords" />
                 <ListView ItemsSource="{Binding SelectedInventoryGroup.Entries}"
+                          ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
                           SelectedItem="{Binding SelectedInventoryItem, Mode=TwoWay}"
                           SelectionMode="Single"
                           MaxHeight="180"
@@ -152,5 +240,6 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-    </Grid>
+      </Grid>
+    </ScrollViewer>
 </Page>

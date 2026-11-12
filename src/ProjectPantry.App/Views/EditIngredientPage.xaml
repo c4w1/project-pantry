@@ -44,7 +44,7 @@
                        Style="{StaticResource PantryBodyDangerStyle}" />
 
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
-                <Button Content="Save Changes" Style="{StaticResource AccentButtonStyle}"
+                <Button Content="Save Changes" Style="{StaticResource PantryAccentButtonStyle}"
                         Command="{Binding SaveCommand}" />
                 <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
                         Click="CancelButton_Click" />

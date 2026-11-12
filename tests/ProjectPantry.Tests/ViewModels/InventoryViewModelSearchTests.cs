@@ -34,6 +34,8 @@ public partial class InventoryViewModelTests
         vm.SearchText = "caviar";
 
         Assert.Empty(vm.InventoryItems);
+        Assert.True(vm.HasNoSearchResults);
+        Assert.False(vm.IsPantryEmpty);
         Assert.Null(vm.SelectedInventoryItem);
         Assert.Equal("No pantry items match your search or filters.", vm.SelectedIngredientDetails);
         Assert.True(vm.ClearFiltersCommand.CanExecute(null));
@@ -41,6 +43,8 @@ public partial class InventoryViewModelTests
         vm.ClearFiltersCommand.Execute(null);
 
         Assert.Equal(5, vm.InventoryItems.Count);
+        Assert.True(vm.HasInventoryItems);
+        Assert.False(vm.HasNoSearchResults);
         Assert.Equal("5 pantry items", vm.ResultSummary);
         Assert.False(vm.ClearFiltersCommand.CanExecute(null));
     }

@@ -11,9 +11,16 @@
             HorizontalAlignment="Left"
             Spacing="{StaticResource StackSpacingDefault}">
 
-            <TextBlock
-                Text="Settings"
-                Style="{StaticResource PantryPageTitleStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
+                <TextBlock
+                    Text="Settings"
+                    Style="{StaticResource PantryPageTitleStyle}" />
+                <Button Style="{StaticResource PantryHelpButtonStyle}"
+                        ToolTipService.ToolTip="Choose the AI provider for recipe and receipt features, enter its API key, save it, then test the connection. Testing alone does not save a new key."
+                        AutomationProperties.Name="Help for settings">
+                    <FontIcon Glyph="&#xE897;" />
+                </Button>
+            </StackPanel>
 
             <TextBlock
                 Text="Configure the AI provider, model and API key used by Project Pantry."
@@ -30,9 +37,8 @@
                 SelectedValue="{Binding SelectedAiProvider, Mode=TwoWay}"
                 SelectedValuePath="Content"
                 SelectionChanged="AiProviderComboBox_SelectionChanged"
-                Width="250"
                 Style="{StaticResource PantryComboBoxStyle}"
-                HorizontalAlignment="Left">
+                HorizontalAlignment="Stretch">
 
                 <ComboBoxItem Content="Anthropic" />
                 <ComboBoxItem Content="OpenAI" />
@@ -65,8 +71,8 @@
 
             <PasswordBox
                 x:Name="ApiKeyPasswordBox"
-                Width="400"
-                HorizontalAlignment="Left"
+                Style="{StaticResource PantryPasswordBoxStyle}"
+                HorizontalAlignment="Stretch"
                 PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
 
             <TextBlock
@@ -92,7 +98,7 @@
 
                 <Button
                     Content="Save Settings"
-                    Style="{StaticResource AccentButtonStyle}"
+                    Style="{StaticResource PantryAccentButtonStyle}"
                     Command="{Binding SaveCommand}"
                     IsEnabled="{Binding IsNotBusy}" />
 

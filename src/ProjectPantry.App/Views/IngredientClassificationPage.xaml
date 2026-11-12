@@ -12,8 +12,15 @@
                     Spacing="{StaticResource SectionSpacing}">
 
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <TextBlock Text="Check your ingredients"
-                           Style="{StaticResource PantryPageTitleStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
+                    <TextBlock Text="Check your ingredients"
+                               Style="{StaticResource PantryPageTitleStyle}" />
+                    <Button Style="{StaticResource PantryHelpButtonStyle}"
+                            ToolTipService.ToolTip="Review each receipt line before continuing. Confirm uncertain matches, correct ingredient names or quantities, and exclude anything you do not want in the pantry."
+                            AutomationProperties.Name="Help for ingredient matching">
+                        <FontIcon Glyph="&#xE897;" />
+                    </Button>
+                </StackPanel>
                 <TextBlock Text="We matched each receipt item to a pantry ingredient. Confirm anything we weren't sure about before it's added."
                            Style="{StaticResource PantryPageSubtitleStyle}" />
             </StackPanel>
@@ -21,6 +28,16 @@
             <InfoBar Severity="Error" IsClosable="False"
                      IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                      Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+            <StackPanel Orientation="Horizontal"
+                        Spacing="{StaticResource StackSpacingDefault}"
+                        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+                <Button Content="Try matching again"
+                        Style="{StaticResource PantryAccentButtonStyle}"
+                        Command="{x:Bind ViewModel.RetryClassificationCommand}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.CanRetryClassification, Mode=OneWay}" />
+            </StackPanel>
 
             <InfoBar Severity="Warning" IsClosable="False"
                      IsOpen="{x:Bind ViewModel.NeedsConfirmation, Mode=OneWay}"
@@ -49,6 +66,7 @@
                            Style="{StaticResource PantryBodyStyle}" TextWrapping="Wrap" />
 
                 <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                          ItemContainerStyle="{StaticResource PantryListViewItemStyle}"
                           SelectionMode="None"
                           AutomationProperties.Name="Classified receipt items">
                     <ListView.ItemTemplate>
@@ -64,6 +82,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                              Style="{StaticResource PantryCheckBoxStyle}"
                                               IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
                                               IsEnabled="{x:Bind CanEditInclusion, Mode=OneWay}"
                                               AutomationProperties.Name="Add to pantry" />
@@ -77,6 +96,7 @@
                                     <StackPanel Grid.Column="2" Spacing="{StaticResource StackSpacingTight}">
                                         <!-- Picking a suggestion fills Text, which flows back through the TwoWay binding. -->
                                         <AutoSuggestBox Header="Pantry ingredient"
+                                                        Style="{StaticResource PantryAutoSuggestBoxStyle}"
                                                         Text="{x:Bind IngredientName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                         ItemsSource="{x:Bind NameSuggestions, Mode=OneWay}"
                                                         IsEnabled="{x:Bind IsNameEditable, Mode=OneWay}"
@@ -95,7 +115,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:IngredientCandidate">
                                                         <Button Content="{x:Bind Name}" Command="{x:Bind PickCommand}"
-                                                                Style="{StaticResource PantrySubtleButtonStyle}" />
+                                                                Style="{StaticResource PantrySuggestionButtonStyle}" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -134,6 +154,7 @@
 
                                     <StackPanel Grid.Column="3" Spacing="{StaticResource StackSpacingTight}">
                                         <NumberBox Header="Quantity"
+                                                   Style="{StaticResource PantryNumberBoxStyle}"
                                                    Value="{x:Bind QuantityValue, Mode=TwoWay}"
                                                    Minimum="0" SmallChange="1"
                                                    SpinButtonPlacementMode="Compact"
@@ -150,7 +171,7 @@
 
                                     <StackPanel Grid.Column="4" VerticalAlignment="Center"
                                                 Spacing="{StaticResource StackSpacingTight}">
-                                        <Button Content="Confirm" Style="{StaticResource AccentButtonStyle}"
+                                        <Button Content="Confirm" Style="{StaticResource PantryAccentButtonStyle}"
                                                 Command="{x:Bind ConfirmCommand}" HorizontalAlignment="Stretch"
                                                 Visibility="{x:Bind NeedsDecision, Mode=OneWay}" />
                                         <Button Content="Exclude" Style="{StaticResource PantrySubtleButtonStyle}"
@@ -168,12 +189,12 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
-                <Button Content="Back" Style="{StaticResource PantryButtonStyle}"
+                <Button Content="Back to receipt" Style="{StaticResource PantryButtonStyle}"
                         Command="{x:Bind ViewModel.GoBackCommand}" />
                 <Button Content="Confirm all suggestions" Style="{StaticResource PantryButtonStyle}"
                         Command="{x:Bind ViewModel.ConfirmAllSuggestionsCommand}"
                         Visibility="{x:Bind ViewModel.NeedsConfirmation, Mode=OneWay}" />
-                <Button Content="Continue to import" Style="{StaticResource AccentButtonStyle}"
+                <Button Content="Continue to import" Style="{StaticResource PantryAccentButtonStyle}"
                         Command="{x:Bind ViewModel.ContinueCommand}" />
             </StackPanel>
         </StackPanel>

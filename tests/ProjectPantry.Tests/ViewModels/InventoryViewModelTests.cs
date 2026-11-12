@@ -43,6 +43,8 @@ public partial class InventoryViewModelTests
         await vm.LoadAsync();
 
         Assert.Single(vm.InventoryItems);
+        Assert.True(vm.HasInventoryItems);
+        Assert.False(vm.IsPantryEmpty);
         Assert.Equal("Milk", vm.SelectedInventoryItem?.Ingredient?.Name);
         Assert.Contains("Milk", vm.SelectedIngredientDetails);
         Assert.Contains("2", vm.SelectedIngredientDetails);
@@ -108,6 +110,8 @@ public partial class InventoryViewModelTests
 
         Assert.Equal("Your pantry is empty. Use Add Ingredient to get started.", vm.SelectedIngredientDetails);
         Assert.False(vm.HasSelectedInventoryItem);
+        Assert.True(vm.IsPantryEmpty);
+        Assert.False(vm.HasInventoryItems);
     }
 
     [Fact]

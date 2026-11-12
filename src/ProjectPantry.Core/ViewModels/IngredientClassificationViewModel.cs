@@ -28,6 +28,7 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     private Guid _receiptId;
     private RetailerIdentificationResult? _retailer;
     private IReadOnlyList<string>? _knownIngredients;
+    private ReceiptOcrResult? _ocrResult;
 
     public IngredientClassificationViewModel(
         IReceiptIngredientParser parser,
@@ -61,6 +62,9 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     public partial bool HasLoaded { get; set; }
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    public bool CanRetryClassification => _ocrResult is not null;
+
     public bool HasItems => Items.Count > 0;
     public bool IsEmpty => HasLoaded && !IsBusy && !HasItems && !HasError;
 
@@ -87,11 +91,16 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     {
         if (parameter is ReceiptOcrResult ocrResult)
         {
+            _ocrResult = ocrResult;
+            OnPropertyChanged(nameof(CanRetryClassification));
             _ = LoadCommand.ExecuteAsync(ocrResult);
             return;
         }
 
-        _logger.LogWarning("Ingredient classification opened without an OCR result ({ParameterType})",
+        _ocrResult = null;
+        OnPropertyChanged(nameof(CanRetryClassification));
+        _logger.LogWarning(
+            "Ingredient classification opened without an OCR result ({ParameterType})",
             parameter?.GetType().Name ?? "null");
         ErrorMessage = "There's no scanned receipt to classify. Scan a receipt first.";
     }
@@ -145,7 +154,9 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             _retailer = null;
             _logger.LogError(ex, "Classification of receipt {ReceiptId} failed", _receiptId);
             StatusMessage = string.Empty;
-            ErrorMessage = "Something went wrong while matching ingredients. Please try again.";
+
+            ErrorMessage =
+                "We couldn't match the receipt items. Try matching again; if the problem continues, go back and scan the receipt again.";
         }
         finally
         {
@@ -168,6 +179,12 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             return null;
         }
     }
+
+    [RelayCommand]
+    private Task RetryClassificationAsync(CancellationToken cancellationToken)
+        => _ocrResult is null
+            ? Task.CompletedTask
+            : LoadAsync(_ocrResult, cancellationToken);
 
     // Suggestions only help with corrections, so a failure here is logged and the page still works.
     private async Task<IReadOnlyList<string>> LoadKnownIngredientsAsync(CancellationToken cancellationToken)

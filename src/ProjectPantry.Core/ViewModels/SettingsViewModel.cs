@@ -207,8 +207,9 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Could not save application settings for provider {Provider}", SelectedAiProvider);
             StatusMessage =
-                $"Failed to save settings: {ex.Message}";
+                "Settings couldn't be saved. Check the selected provider and API key, then select Save Settings to try again.";
         }
         finally
         {
@@ -266,7 +267,10 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (!result.Success)
             {
-                feedback = new(false, FailedTitle, result.Message);
+                var failureMessage =
+                    $"{result.Message} Check your internet connection, selected provider, and API key, then select Test Connection to try again.";
+                StatusMessage = failureMessage;
+                feedback = new(false, FailedTitle, failureMessage);
             }
             else if (IsSavedKey(testedKey) is not bool isSaved)
             {
@@ -292,10 +296,11 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Connection test failed for provider {Provider}", SelectedAiProvider);
             ConnectionStatus = "Error";
 
             StatusMessage =
-                $"Connection test failed: {ex.Message}";
+                "The connection test failed. Check your internet connection, selected provider, and API key, then select Test Connection to try again.";
 
             feedback = new(false, FailedTitle, StatusMessage);
         }

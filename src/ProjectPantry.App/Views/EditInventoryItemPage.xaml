@@ -19,7 +19,8 @@
 
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="Quantity" Style="{StaticResource PantryBodySecondaryStyle}" />
-                <NumberBox Value="{Binding Quantity, Mode=TwoWay}"
+                <NumberBox Style="{StaticResource PantryNumberBoxStyle}"
+                           Value="{Binding Quantity, Mode=TwoWay}"
                            Minimum="0"
                            SpinButtonPlacementMode="Inline"
                            SmallChange="1"
@@ -49,18 +50,22 @@
             </StackPanel>
 
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <CheckBox Content="Has expiration date"
+                <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
+                          Content="Has expiration date"
                           IsChecked="{Binding HasExpirationDate, Mode=TwoWay}" />
-                <DatePicker SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
+                <DatePicker Style="{StaticResource PantryDatePickerStyle}"
+                            SelectedDate="{Binding ExpirationDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasExpirationDate}" />
                 <TextBlock Text="Tomorrow is a suggestion; check the package label."
                            Style="{StaticResource PantryBodySecondaryStyle}" />
             </StackPanel>
 
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <CheckBox Content="Has purchase date"
+                <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
+                          Content="Has purchase date"
                           IsChecked="{Binding HasPurchaseDate, Mode=TwoWay}" />
-                <DatePicker SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
+                <DatePicker Style="{StaticResource PantryDatePickerStyle}"
+                            SelectedDate="{Binding PurchaseDate, Mode=TwoWay}"
                             IsEnabled="{Binding HasPurchaseDate}" />
             </StackPanel>
 
@@ -70,7 +75,7 @@
                        Style="{StaticResource PantryBodyDangerStyle}" />
 
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
-                <Button Content="Save Changes" Style="{StaticResource AccentButtonStyle}"
+                <Button Content="Save Changes" Style="{StaticResource PantryAccentButtonStyle}"
                         Command="{Binding SaveCommand}" />
                 <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
                         Click="CancelButton_Click" />

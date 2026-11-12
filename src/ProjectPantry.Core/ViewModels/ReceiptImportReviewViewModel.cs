@@ -14,7 +14,7 @@ namespace ProjectPantry.Core.ViewModels;
 public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAware
 {
     private const string AlreadyImportedMessage =
-        "This receipt has already been imported. Its items are in your pantry and purchase history.";
+        "This receipt has already been imported. Check Receipt History or return to the Pantry to see the saved items.";
 
     private readonly IReceiptInventoryImporter _inventoryImporter;
     private readonly INavigationService _navigationService;
@@ -292,7 +292,8 @@ public partial class ReceiptImportReviewViewModel : ViewModelBase, INavigationAw
             _logger.LogError(ex, "Import of receipt {ReceiptId} failed", _receiptId);
 
             IsApproved = false;
-            ConfirmationMessage = "The receipt import failed. Please try again.";
+            ConfirmationMessage =
+                "The receipt import didn't complete. Your reviewed items are still here; check them and select Approve Import to try again.";
         }
         finally
         {
