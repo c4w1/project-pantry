@@ -22,7 +22,7 @@
                  Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <Button Content="Say hello"
-                Style="{StaticResource AccentButtonStyle}"
+                Style="{StaticResource PantryAccentButtonStyle}"
                 Command="{x:Bind ViewModel.GreetCommand}" />
 
         <TextBlock Text="{x:Bind ViewModel.Greeting, Mode=OneWay}"

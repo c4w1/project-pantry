@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Services;
@@ -15,15 +16,18 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IUserSettingsRepository _settingsRepository;
     private readonly IApiKeyStorageService _apiKeyStorageService;
     private readonly IAiConnectionService _aiConnectionService;
+    private readonly ILogger<SettingsViewModel> _logger;
 
     public SettingsViewModel(
         IUserSettingsRepository settingsRepository,
         IApiKeyStorageService apiKeyStorageService,
-        IAiConnectionService aiConnectionService)
+        IAiConnectionService aiConnectionService,
+        ILogger<SettingsViewModel> logger)
     {
         _settingsRepository = settingsRepository;
         _apiKeyStorageService = apiKeyStorageService;
         _aiConnectionService = aiConnectionService;
+        _logger = logger;
 
         Title = "Settings";
     }
@@ -67,8 +71,9 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Could not load application settings");
             StatusMessage =
-                $"Failed to load settings: {ex.Message}";
+                "Settings couldn't be loaded. Leave this page and reopen Settings to try again.";
         }
         finally
         {
@@ -135,8 +140,9 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Could not save application settings for provider {Provider}", SelectedAiProvider);
             StatusMessage =
-                $"Failed to save settings: {ex.Message}";
+                "Settings couldn't be saved. Check the selected provider and API key, then select Save Settings to try again.";
         }
         finally
         {
@@ -194,7 +200,10 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (!result.Success)
             {
-                feedback = new(false, FailedTitle, result.Message);
+                var failureMessage =
+                    $"{result.Message} Check your internet connection, selected provider, and API key, then select Test Connection to try again.";
+                StatusMessage = failureMessage;
+                feedback = new(false, FailedTitle, failureMessage);
             }
             else if (_apiKeyStorageService.GetApiKey(SelectedAiProvider) == testedKey)
             {
@@ -212,10 +221,11 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Connection test failed for provider {Provider}", SelectedAiProvider);
             ConnectionStatus = "Error";
 
             StatusMessage =
-                $"Connection test failed: {ex.Message}";
+                "The connection test failed. Check your internet connection, selected provider, and API key, then select Test Connection to try again.";
 
             feedback = new(false, FailedTitle, StatusMessage);
         }

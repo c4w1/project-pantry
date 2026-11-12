@@ -28,6 +28,7 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     private Guid _receiptId;
     private IReadOnlyList<string>? _knownIngredients;
     private RetailerIdentificationResult? _retailer;
+    private ReceiptOcrResult? _ocrResult;
 
     public IngredientClassificationViewModel(
         IReceiptIngredientParser parser,
@@ -60,6 +61,8 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     public partial bool HasLoaded { get; set; }
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    public bool CanRetryClassification => _ocrResult is not null;
 
     public bool HasItems => Items.Count > 0;
 
@@ -108,10 +111,14 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
     {
         if (parameter is ReceiptOcrResult ocrResult)
         {
+            _ocrResult = ocrResult;
+            OnPropertyChanged(nameof(CanRetryClassification));
             _ = LoadCommand.ExecuteAsync(ocrResult);
             return;
         }
 
+        _ocrResult = null;
+        OnPropertyChanged(nameof(CanRetryClassification));
         _logger.LogWarning(
             "Ingredient classification opened without an OCR result ({ParameterType})",
             parameter?.GetType().Name ?? "null");
@@ -235,7 +242,7 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             StatusMessage = string.Empty;
 
             ErrorMessage =
-                "Something went wrong while matching ingredients. Please try again.";
+                "We couldn't match the receipt items. Try matching again; if the problem continues, go back and scan the receipt again.";
         }
         finally
         {
@@ -243,6 +250,12 @@ public partial class IngredientClassificationViewModel : ViewModelBase, INavigat
             HasLoaded = true;
         }
     }
+
+    [RelayCommand]
+    private Task RetryClassificationAsync(CancellationToken cancellationToken)
+        => _ocrResult is null
+            ? Task.CompletedTask
+            : LoadAsync(_ocrResult, cancellationToken);
 
     private async Task<IReadOnlyList<string>>
         LoadKnownIngredientsAsync(

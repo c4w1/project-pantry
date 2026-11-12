@@ -16,10 +16,10 @@
                 BackRequested="NavView_BackRequested">
 
         <NavigationView.MenuItems>
-            <NavigationViewItem Content="Home"   Icon="Home"    Tag="Dashboard" />
+            <NavigationViewItem Content="Home" Icon="Home" Tag="Dashboard" />
             <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
-            <NavigationViewItem Content="Import Receipt" Icon="Page" Tag="Receipts" />
-            <NavigationViewItem Content="Purchase History" Icon="Page" Tag="ReceiptHistory" />
+            <NavigationViewItem Content="Receipt Import" Icon="OpenFile" Tag="Receipts" />
+            <NavigationViewItem Content="Receipt History" Icon="Library" Tag="ReceiptHistory" />
         </NavigationView.MenuItems>
 
         <!-- IsSettingsVisible is False on purpose: SET-01's settings page is a real

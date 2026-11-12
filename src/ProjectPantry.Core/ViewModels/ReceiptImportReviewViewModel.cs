@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Receipts;
 using ProjectPantry.Core.Services;
@@ -14,6 +15,7 @@ public partial class ReceiptImportReviewViewModel
 {
     private readonly IReceiptInventoryImporter _inventoryImporter;
     private readonly INavigationService _navigationService;
+    private readonly ILogger<ReceiptImportReviewViewModel> _logger;
 
     private Guid _receiptId;
     private Guid _importId;
@@ -22,10 +24,12 @@ public partial class ReceiptImportReviewViewModel
 
     public ReceiptImportReviewViewModel(
         IReceiptInventoryImporter inventoryImporter,
-        INavigationService navigationService)
+        INavigationService navigationService,
+        ILogger<ReceiptImportReviewViewModel> logger)
     {
         _inventoryImporter = inventoryImporter;
         _navigationService = navigationService;
+        _logger = logger;
 
         Title = "Review Receipt Import";
 
@@ -267,7 +271,7 @@ public partial class ReceiptImportReviewViewModel
                 ReceiptInventoryImportStatus.AlreadyImported)
             {
                 ErrorMessage =
-                    "This receipt has already been imported.";
+                    "This receipt has already been imported. Check Receipt History or return to the Pantry to see the saved items.";
 
                 return;
             }
@@ -301,11 +305,12 @@ public partial class ReceiptImportReviewViewModel
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Receipt import failed for receipt {ReceiptId}", _receiptId);
             IsApproved =
                 false;
 
             ErrorMessage =
-                $"The receipt import failed: {ex.Message}";
+                "The receipt import didn't complete. Your reviewed items are still here; check them and select Approve Import to try again.";
         }
         finally
         {

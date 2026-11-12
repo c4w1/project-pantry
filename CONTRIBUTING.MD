@@ -191,6 +191,69 @@ public partial string Status { get; set; } = string.Empty;
 
 See `MainViewModel` / `MainPage` for the reference pattern.
 
+### New pages and shared UI theme
+
+Every new page must use the app's shared theme resources. The dictionaries are merged
+once in `src/ProjectPantry.App/App.xaml`; do not merge them again in a page or copy
+their values into page-local resources. The shared definitions are in
+`src/ProjectPantry.App/Styles/`:
+
+| File | Use |
+|---|---|
+| `Colors.xaml` | Theme-aware semantic brushes for page backgrounds, text, cards, dividers, and status |
+| `Spacing.xaml` | Shared page/card padding, spacing, widths, and corner radii |
+| `Typography.xaml` | Page titles, subtitles, body text, captions, and status text |
+| `Controls.xaml` | Shared card, button, and input-control styles |
+
+Use `{ThemeResource ...}` for theme-dependent brushes so they update with Light, Dark,
+and High Contrast. Use `{StaticResource ...}` for spacing and styles. Prefer semantic
+resources such as `PantryPageBackgroundBrush` over inline colors, and use the shared
+page and control styles instead of setting one-off fonts, margins, padding, or colors.
+
+Start a page with the shared background, page padding, title, and action styles:
+
+```xml
+<Page
+    x:Class="ProjectPantry.App.Views.ExamplePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}">
+            <TextBlock Text="Example"
+                       Style="{StaticResource PantryPageTitleStyle}" />
+            <TextBlock Text="Describe the purpose of this page."
+                       Style="{StaticResource PantryPageSubtitleStyle}" />
+            <TextBox Style="{StaticResource PantryTextBoxStyle}" />
+            <StackPanel Orientation="Horizontal"
+                        Spacing="{StaticResource StackSpacingDefault}">
+                <Button Content="Save"
+                        Style="{StaticResource PantryAccentButtonStyle}" />
+                <Button Content="Cancel"
+                        Style="{StaticResource PantryButtonStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
+```
+
+For inputs, use the matching shared style (`PantryTextBoxStyle`,
+`PantryAutoSuggestBoxStyle`, `PantryComboBoxStyle`, `PantryNumberBoxStyle`,
+`PantryDatePickerStyle`, `PantryCheckBoxStyle`, or `PantryPasswordBoxStyle`).
+Use `PantrySubtleButtonStyle` for secondary low-emphasis actions,
+`PantrySuggestionButtonStyle` for compact suggestion chips, and
+`PantryCardButtonStyle` only when a real button is intentionally presented as a card.
+Primary and standard action buttons use `PantryAccentButtonStyle` and
+`PantryButtonStyle`, respectively; these share a baseline size and preserve WinUI's
+built-in focus, keyboard, and interaction states.
+
+Before review, check the page in Light, Dark, and High Contrast, at a narrow window
+width, and with keyboard navigation. New UI should keep visible focus, readable labels,
+and clear empty, loading, and error feedback where those states apply. Build the App
+project on Windows to run the XAML markup compiler; Core tests do not validate page
+appearance.
+
 ### Dependency injection (APP-04)
 
 `App.xaml.cs` is the **single composition root**. All registrations happen in `ConfigureServices()`.
