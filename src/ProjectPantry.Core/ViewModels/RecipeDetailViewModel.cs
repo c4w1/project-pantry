@@ -32,13 +32,18 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     private bool isSaved;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool isSaving;
+
+    [ObservableProperty]
     private string saveMessage = string.Empty;
 
-    public bool CanSave => Recipe is not null && !IsSaved && _savedRecipes is not null;
+    public bool CanSave => Recipe is not null && !IsSaved && !IsSaving && _savedRecipes is not null;
 
     public void OnNavigatedTo(object? parameter)
     {
         SaveMessage = string.Empty;
+        IsSaving = false;
         switch (parameter)
         {
             case SavedRecipe savedRecipe:
@@ -69,6 +74,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
         try
         {
+            IsSaving = true;
             await _savedRecipes.SaveAsync(Recipe.Recipe);
             IsSaved = true;
             SaveMessage = "Saved to your recipes.";
@@ -76,6 +82,10 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         catch (Exception)
         {
             SaveMessage = "This recipe could not be saved. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
         }
     }
 }
