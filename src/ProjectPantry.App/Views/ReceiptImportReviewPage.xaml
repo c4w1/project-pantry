@@ -12,22 +12,50 @@
             Padding="{StaticResource PagePadding}"
             Spacing="{StaticResource SectionSpacing}">
 
-            <TextBlock
-                Text="Review Receipt Import"
-                Style="{StaticResource PantryPageTitleStyle}" />
+            <StackPanel
+                Spacing="{StaticResource StackSpacingTight}">
 
-            <TextBlock
-                Text="Review the ingredients found on the receipt before adding them to your pantry."
-                Style="{StaticResource PantryPageSubtitleStyle}" />
+                <TextBlock
+                    Text="Review Receipt Import"
+                    Style="{StaticResource PantryPageTitleStyle}" />
+
+                <TextBlock
+                    Text="Check the detected ingredients, quantities, and units before adding them to your pantry."
+                    Style="{StaticResource PantryPageSubtitleStyle}" />
+
+            </StackPanel>
 
             <Border Style="{StaticResource PantryCardStyle}">
 
-                <ItemsControl ItemsSource="{Binding Items}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ReceiptImportReviewItem">
+                <StackPanel
+                    Spacing="{StaticResource StackSpacingTight}">
+
+                    <TextBlock
+                        Text="Receipt summary"
+                        Style="{StaticResource PantrySectionHeadingStyle}" />
+
+                    <TextBlock
+                        Text="{Binding RetailerDisplayName}"
+                        Style="{StaticResource PantryBodyStyle}"
+                        FontWeight="SemiBold" />
+
+                    <TextBlock
+                        Text="{Binding ReviewSummary}"
+                        Style="{StaticResource PantryBodySecondaryStyle}" />
+
+                </StackPanel>
+
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ReceiptImportReviewItem">
+
+                        <Border
+                            Style="{StaticResource PantryCardStyle}"
+                            Margin="0,0,0,8">
 
                             <Grid
-                                Padding="0,10"
                                 ColumnSpacing="{StaticResource StackSpacingDefault}">
 
                                 <Grid.ColumnDefinitions>
@@ -40,10 +68,12 @@
 
                                 <CheckBox
                                     Grid.Column="0"
+                                    Content="Add to pantry"
                                     IsChecked="{x:Bind IncludeInInventory, Mode=TwoWay}"
                                     VerticalAlignment="Center" />
 
                                 <StackPanel Grid.Column="1">
+
                                     <TextBlock
                                         Text="Receipt item"
                                         Style="{StaticResource PantryCaptionStyle}" />
@@ -52,9 +82,11 @@
                                         Text="{x:Bind ReceiptDescription}"
                                         Style="{StaticResource PantryBodyStyle}"
                                         TextWrapping="Wrap" />
+
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
+
                                     <TextBlock
                                         Text="Ingredient"
                                         Style="{StaticResource PantryCaptionStyle}" />
@@ -62,9 +94,11 @@
                                     <TextBox
                                         Style="{StaticResource PantryTextBoxStyle}"
                                         Text="{x:Bind IngredientName, Mode=TwoWay}" />
+
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3">
+
                                     <TextBlock
                                         Text="Quantity"
                                         Style="{StaticResource PantryCaptionStyle}" />
@@ -74,9 +108,11 @@
                                         SmallChange="1"
                                         SpinButtonPlacementMode="Compact"
                                         Value="{x:Bind Quantity, Mode=TwoWay}" />
+
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="4">
+
                                     <TextBlock
                                         Text="Unit"
                                         Style="{StaticResource PantryCaptionStyle}" />
@@ -85,38 +121,45 @@
                                         Style="{StaticResource PantryComboBoxStyle}"
                                         ItemsSource="{Binding DataContext.AvailableUnits, ElementName=RootPage}"
                                         SelectedItem="{x:Bind Unit, Mode=TwoWay}" />
+
                                 </StackPanel>
 
                             </Grid>
 
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                        </Border>
 
-            </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock
+                Text="{Binding ErrorMessage}"
+                Style="{StaticResource PantryBodyDangerStyle}"
+                TextWrapping="Wrap"
+                FontWeight="SemiBold" />
+
+            <TextBlock
+                Text="{Binding ConfirmationMessage}"
+                Style="{StaticResource PantryBodySecondaryStyle}"
+                TextWrapping="Wrap"
+                FontWeight="SemiBold" />
 
             <StackPanel
                 Orientation="Horizontal"
                 Spacing="{StaticResource StackSpacingDefault}">
 
                 <Button
-                    Content="Back to Pantry"
-                    Style="{StaticResource PantryButtonStyle}"
+                    Content="Back"
+                    Style="{StaticResource PantrySubtleButtonStyle}"
                     Click="BackButton_Click" />
 
                 <Button
                     Content="Approve Import"
                     Command="{Binding ApproveImportCommand}"
                     IsEnabled="{Binding IsNotBusy}"
-                    Style="{StaticResource AccentButtonStyle}" />
+                    Style="{StaticResource PantryButtonStyle}" />
 
             </StackPanel>
-
-            <TextBlock
-                Text="{Binding ConfirmationMessage}"
-                Style="{StaticResource PantryBodyStyle}"
-                TextWrapping="Wrap"
-                FontWeight="SemiBold" />
 
         </StackPanel>
     </ScrollViewer>

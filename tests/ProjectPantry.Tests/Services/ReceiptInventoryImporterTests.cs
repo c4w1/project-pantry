@@ -117,7 +117,7 @@ public sealed class ReceiptInventoryImporterTests
     }
 
     [Fact]
-    public async Task ImportAsync_SecondPurchaseCreatesSecondInventoryRow()
+    public async Task ImportAsync_SecondMatchingPurchaseUpdatesExistingInventoryRow()
     {
         using var test = await TestDatabase.CreateAsync();
 
@@ -153,8 +153,27 @@ public sealed class ReceiptInventoryImporterTests
                     IncludeInInventory: true)
             ]);
 
-        await importer.ImportAsync(firstRequest);
-        await importer.ImportAsync(secondRequest);
+        var firstResult =
+            await importer.ImportAsync(firstRequest);
+
+        var secondResult =
+            await importer.ImportAsync(secondRequest);
+
+        Assert.Equal(
+            ReceiptInventoryImportStatus.Imported,
+            firstResult.Status);
+
+        Assert.Equal(
+            ReceiptInventoryImportStatus.Imported,
+            secondResult.Status);
+
+        Assert.Equal(
+            InventoryImportAction.InventoryRowCreated,
+            firstResult.InventoryChanges.Single().Action);
+
+        Assert.Equal(
+            InventoryImportAction.InventoryRowUpdated,
+            secondResult.InventoryChanges.Single().Action);
 
         using var db = test.Factory.CreateDbContext();
 
@@ -162,15 +181,86 @@ public sealed class ReceiptInventoryImporterTests
             1,
             await db.Ingredients.CountAsync());
 
+        var row =
+            await db.InventoryItems.SingleAsync();
+
+        Assert.Equal(
+            3,
+            row.Quantity);
+
+        Assert.Equal(
+            MeasurementUnit.Gallon,
+            row.Unit);
+
+        Assert.Equal(
+            2,
+            await db.PurchaseHistory.CountAsync());
+    }
+
+    [Fact]
+    public async Task ImportAsync_DifferentUnitsRemainSeparateInventoryRows()
+    {
+        using var test = await TestDatabase.CreateAsync();
+
+        var importer = new ReceiptInventoryImporter(test.Factory);
+
+        var firstRequest = new ReceiptInventoryImportRequest(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: Guid.NewGuid(),
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    EntryId: Guid.NewGuid(),
+                    ReceiptDescription: "MILK",
+                    Status: ReceiptIngredientStatus.Classified,
+                    IngredientName: "Milk",
+                    Quantity: 1m,
+                    Unit: MeasurementUnit.Gallon,
+                    IncludeInInventory: true)
+            ]);
+
+        var secondRequest = new ReceiptInventoryImportRequest(
+            ImportId: Guid.NewGuid(),
+            ReceiptId: Guid.NewGuid(),
+            Entries:
+            [
+                new ReceiptIngredientEntry(
+                    EntryId: Guid.NewGuid(),
+                    ReceiptDescription: "MILK",
+                    Status: ReceiptIngredientStatus.Classified,
+                    IngredientName: "Milk",
+                    Quantity: 2m,
+                    Unit: MeasurementUnit.Liter,
+                    IncludeInInventory: true)
+            ]);
+
+        await importer.ImportAsync(firstRequest);
+        await importer.ImportAsync(secondRequest);
+
+        using var db = test.Factory.CreateDbContext();
+
         var rows =
             await db.InventoryItems
                 .OrderBy(item => item.Id)
                 .ToListAsync();
 
-        Assert.Equal(2, rows.Count);
+        Assert.Equal(
+            2,
+            rows.Count);
 
-        Assert.Equal(1, rows[0].Quantity);
-        Assert.Equal(2, rows[1].Quantity);
+        Assert.Contains(
+            rows,
+            row =>
+                row.Unit ==
+                    MeasurementUnit.Gallon &&
+                row.Quantity == 1);
+
+        Assert.Contains(
+            rows,
+            row =>
+                row.Unit ==
+                    MeasurementUnit.Liter &&
+                row.Quantity == 2);
     }
 
     [Fact]
