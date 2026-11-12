@@ -41,6 +41,7 @@ Before a branch is merged, someone else must review the code.
 - open a pull request
 - at least one other contributor reviews it
 - address requested changes before merging
+- wait for the **CI** checks to pass (tests on Linux and Windows, WinUI build, Docker image). If CI is red, fix it before merging, even if a reviewer approved
 
 Do not merge without review unless you have a genuinely good reason.
 
