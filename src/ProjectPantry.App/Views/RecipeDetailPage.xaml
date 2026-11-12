@@ -16,9 +16,16 @@
             <StackPanel Spacing="{StaticResource SectionSpacing}">
 
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
-                <Button Content="Back to recipes"
-                        Style="{StaticResource PantrySubtleButtonStyle}"
-                        Command="{x:Bind ViewModel.GoBackCommand}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                    <Button Content="Back to recipes"
+                            Style="{StaticResource PantrySubtleButtonStyle}"
+                            Command="{x:Bind ViewModel.GoBackCommand}" />
+                    <Button Content="Save recipe"
+                            Style="{StaticResource AccentButtonStyle}"
+                            AutomationProperties.Name="Save recipe"
+                            IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SaveCommand}" />
+                </StackPanel>
                 <!-- AI titles can be long, so this one wraps where the page title style doesn't. -->
                 <TextBlock Text="{x:Bind ViewModel.Recipe.Title, Mode=OneWay}"
                            Style="{StaticResource PantryPageTitleStyle}"
@@ -28,6 +35,9 @@
                            Visibility="{x:Bind ViewModel.Recipe.HasDescription, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind ViewModel.Recipe.DetailSummaryText, Mode=OneWay}"
                            Style="{StaticResource PantryCaptionStyle}" />
+                <TextBlock Text="{x:Bind ViewModel.SaveMessage, Mode=OneWay}"
+                           Style="{StaticResource PantryCaptionStyle}"
+                           Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
             </StackPanel>
 
             <Border Style="{StaticResource PantryCardStyle}"

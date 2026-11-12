@@ -87,6 +87,7 @@ public partial class App : Application
         services.AddSingleton<IInventoryRepository, InventoryRepository>();
         services.AddSingleton<IPurchaseHistoryRepository, PurchaseHistoryRepository>();
         services.AddSingleton<IAliasRepository, AliasRepository>();
+        services.AddSingleton<ISavedRecipeRepository, SavedRecipeRepository>();
         services.AddSingleton<IUserSettingsRepository, UserSettingsRepository>();
         services.AddSingleton<IReceiptInventoryImporter, ReceiptInventoryImporter>();
 
@@ -139,6 +140,7 @@ public partial class App : Application
         services.AddTransient<IngredientClassificationViewModel>();   // UI-08
         services.AddTransient<RecipeGenerationViewModel>();   // AI-09
         services.AddTransient<RecipeDetailViewModel>();
+        services.AddTransient<SavedRecipesViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

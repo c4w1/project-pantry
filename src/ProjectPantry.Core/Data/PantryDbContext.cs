@@ -26,6 +26,8 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
     public DbSet<IngredientAliasEntity> IngredientAliases =>
         Set<IngredientAliasEntity>();
 
+    public DbSet<SavedRecipeEntity> SavedRecipes => Set<SavedRecipeEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<IngredientEntity>(e =>
@@ -166,6 +168,14 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
                 .IsUnique()
                 .HasFilter("\"Store\" IS NULL")
                 .HasDatabaseName("IX_IngredientAliases_NormalizedKey_NoStore");
+
+        modelBuilder.Entity<SavedRecipeEntity>(e =>
+        {
+            e.ToTable("SavedRecipes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).IsRequired().HasMaxLength(200);
+            e.Property(x => x.RecipeJson).IsRequired();
+            e.HasIndex(x => x.SavedAt);
         });
     }
 

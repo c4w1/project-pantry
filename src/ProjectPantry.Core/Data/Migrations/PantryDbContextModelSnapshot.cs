@@ -249,6 +249,31 @@ namespace ProjectPantry.Core.Data.Migrations
                     b.ToTable("ReceiptImportLedger", (string)null);
                 });
 
+            modelBuilder.Entity("ProjectPantry.Core.Data.Entities.SavedRecipeEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecipeJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SavedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SavedAt");
+
+                    b.ToTable("SavedRecipes", (string)null);
+                });
+
             modelBuilder.Entity("ProjectPantry.Core.Data.Entities.UserSettingEntity", b =>
                 {
                     b.Property<string>("Key")
