@@ -101,9 +101,9 @@ public partial class SettingsViewModel : ViewModelBase
 
             // Even if the provider didn't change, its saved model has only just arrived.
             ShowModelsForSelectedProvider();
-            LoadApiKeyForSelectedProvider();
 
-            StatusMessage = string.Empty;
+            // Sets the status message itself: empty, or why the saved key couldn't be read.
+            LoadApiKeyForSelectedProvider();
         }
         catch (Exception ex)
         {
@@ -124,8 +124,21 @@ public partial class SettingsViewModel : ViewModelBase
 
     public void LoadApiKeyForSelectedProvider()
     {
-        ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
-            ?? string.Empty;
+        try
+        {
+            ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
+                ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            // The key may well still be saved, so don't call it "Not configured". The page also
+            // calls this from a selection handler, where an exception would end the app.
+            _logger.LogError(ex, "Could not read the saved {Provider} API key", SelectedAiProvider);
+            ApiKey = string.Empty;
+            ConnectionStatus = "Unavailable";
+            StatusMessage = $"Your saved {SelectedAiProvider} API key couldn't be read from Windows. Restart the app, or enter the key again and save.";
+            return;
+        }
 
         ConnectionStatus = string.IsNullOrWhiteSpace(ApiKey)
             ? "Not configured"
@@ -255,7 +268,15 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 feedback = new(false, FailedTitle, result.Message);
             }
-            else if (_apiKeyStorageService.GetApiKey(SelectedAiProvider) == testedKey)
+            else if (IsSavedKey(testedKey) is not bool isSaved)
+            {
+                // The test itself passed; only the check against the saved key failed.
+                feedback = new(
+                    true,
+                    "Connection successful",
+                    $"{result.Message}\n\nWindows couldn't say whether this key is saved. Click Save Settings to keep it.");
+            }
+            else if (isSaved)
             {
                 feedback = new(true, "Connection successful", result.Message);
             }
@@ -284,6 +305,20 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (feedback is not null)
                 ConnectionTested?.Invoke(this, feedback);
+        }
+    }
+
+    /// <summary>Whether <paramref name="key"/> is the saved key for the selected provider; null if the store couldn't be read.</summary>
+    private bool? IsSavedKey(string key)
+    {
+        try
+        {
+            return _apiKeyStorageService.GetApiKey(SelectedAiProvider) == key;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not read the saved {Provider} API key", SelectedAiProvider);
+            return null;
         }
     }
 

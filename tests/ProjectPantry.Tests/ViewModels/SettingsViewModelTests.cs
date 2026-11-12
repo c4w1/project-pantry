@@ -430,6 +430,56 @@ public class SettingsViewModelTests
         Assert.False(vm.IsBusy);
     }
 
+    // ---------------------------------------------------------------- credential store failures
+
+    [Fact]
+    public async Task LoadApiKeyForSelectedProvider_WhenTheStoreFails_SaysSoInsteadOfNotConfigured()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage { ThrowOnGet = true };
+        var logger = new CapturingLogger<SettingsViewModel>();
+        var vm = new SettingsViewModel(new UserSettingsRepository(test.Factory), storage, new FakeAiConnectionService(), logger);
+
+        vm.LoadApiKeyForSelectedProvider();   // the page calls this from a selection handler, so it must not throw
+
+        Assert.Equal("Unavailable", vm.ConnectionStatus);
+        Assert.Contains("couldn't be read", vm.StatusMessage);
+        Assert.Equal(string.Empty, vm.ApiKey);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error && entry.Exception is InvalidOperationException);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WhenTheStoreFails_KeepsTheExplanationOnThePage()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage { ThrowOnGet = true }, new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal("Unavailable", vm.ConnectionStatus);
+        Assert.Contains("couldn't be read", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_Success_IsStillReported_WhenTheSavedKeyCannotBeRead()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.ApiKey = AnthropicKey;
+        storage.ThrowOnGet = true;
+        ConnectionTestFeedback? feedback = null;
+        vm.ConnectionTested += (_, f) => feedback = f;
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal("Connected", vm.ConnectionStatus);
+        Assert.NotNull(feedback);
+        Assert.True(feedback!.Success);
+        Assert.Contains("Save Settings", feedback.Message);
+    }
+
     [Fact]
     public async Task TestConnectionAsync_WhenServiceThrows_ReportsError()
     {
@@ -583,8 +633,10 @@ public class SettingsViewModelTests
     {
         public Dictionary<string, string> Keys { get; } = [];
         public bool ThrowOnSave { get; init; }
+        public bool ThrowOnGet { get; set; }
 
-        public string? GetApiKey(string provider) => Keys.GetValueOrDefault(provider);
+        public string? GetApiKey(string provider)
+            => ThrowOnGet ? throw new InvalidOperationException("vault unavailable") : Keys.GetValueOrDefault(provider);
 
         public void SaveApiKey(string provider, string apiKey)
         {
