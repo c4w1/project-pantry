@@ -28,6 +28,7 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
     public DbSet<CookedMealLedgerEntity> CookedMealLedger =>
         Set<CookedMealLedgerEntity>();
+    public DbSet<SavedRecipeEntity> SavedRecipes => Set<SavedRecipeEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -179,12 +180,21 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
 
             e.Property(x => x.Fingerprint)
                 .IsRequired()
-                .HasMaxLength(64);
+                .HasMaxLength(200);
 
             e.Property(x => x.DeductionsJson)
                 .IsRequired();
 
             e.HasIndex(x => x.RecipeId);
+        });
+
+        modelBuilder.Entity<SavedRecipeEntity>(e =>
+        {
+            e.ToTable("SavedRecipes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).IsRequired().HasMaxLength(200);
+            e.Property(x => x.RecipeJson).IsRequired();
+            e.HasIndex(x => x.SavedAt);
         });
     }
 

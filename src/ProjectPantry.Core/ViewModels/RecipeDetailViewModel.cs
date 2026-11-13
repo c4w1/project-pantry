@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using ProjectPantry.Core.Models.Cooking;
 using ProjectPantry.Core.Models.Recipes;
 using ProjectPantry.Core.Models;
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
@@ -15,6 +16,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     private readonly ICookingStarter _cooking;
     private Guid _recipeId = Guid.NewGuid();
     private int _baseServings = 1;
+    private readonly ISavedRecipeRepository? _savedRecipes;
 
     public RecipeDetailViewModel(
         ICookingStarter cooking,
@@ -24,6 +26,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         _cooking = cooking;
         _navigation = navigation;
         PantryCheck = pantryCheck;
+        _savedRecipes = savedRecipes;
         Title = "Recipe";
     }
 
@@ -38,6 +41,41 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     // Replaces the direct bindings to RecipeItemViewModel so the UI updates on scale
     public ObservableCollection<string> ScaledPantryIngredients { get; } = [];
     public ObservableCollection<string> ScaledIngredientsToBuy { get; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool isSaved;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool isSaving;
+
+    [ObservableProperty]
+    private string saveMessage = string.Empty;
+
+    public bool CanSave => Recipe is not null && !IsSaved && !IsSaving && _savedRecipes is not null;
+
+    public void OnNavigatedTo(object? parameter)
+    {
+        SaveMessage = string.Empty;
+        IsSaving = false;
+        switch (parameter)
+        {
+            case SavedRecipe savedRecipe:
+                Recipe = new RecipeItemViewModel(savedRecipe.Recipe);
+                IsSaved = true;
+                break;
+            case RecipeItemViewModel recipe:
+                Recipe = recipe;
+                IsSaved = false;
+                break;
+            default:
+                Recipe = null;
+                IsSaved = false;
+                break;
+        }
+
+        OnPropertyChanged(nameof(CanSave));
+    }
 
     public ObservableCollection<RecipeIngredientDto> Ingredients { get; } = [];
     public ObservableCollection<string> Steps { get; } = [];
@@ -291,5 +329,27 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         }
 
         return null;
+    }
+    [RelayCommand]
+    private async Task SaveAsync()
+    {
+        if (!CanSave || Recipe is null || _savedRecipes is null)
+            return;
+
+        try
+        {
+            IsSaving = true;
+            await _savedRecipes.SaveAsync(Recipe.Recipe);
+            IsSaved = true;
+            SaveMessage = "Saved to your recipes.";
+        }
+        catch (Exception)
+        {
+            SaveMessage = "This recipe could not be saved. Please try again.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 }

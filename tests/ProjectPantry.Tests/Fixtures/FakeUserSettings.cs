@@ -29,19 +29,24 @@ internal sealed class FakeUserSettings : IUserSettingsRepository
         => Task.FromResult(Values.Remove(key));
 }
 
-/// <summary>API keys in a dictionary. The real one uses Windows Credential Locker, which Core can't reach.</summary>
+/// <summary>API keys in a dictionary. The real one uses Windows user-encrypted storage, which Core can't reach.</summary>
 internal sealed class FakeApiKeys : IApiKeyStorageService
 {
     public Dictionary<string, string> Keys { get; } = [];
     public Exception? Throw { get; set; }
 
-    public string? GetApiKey(string provider)
+    public Task<string?> GetApiKeyAsync(string provider, CancellationToken cancellationToken = default)
     {
         if (Throw is not null) throw Throw;
-        return Keys.GetValueOrDefault(provider);
+        return Task.FromResult(Keys.GetValueOrDefault(provider));
     }
 
-    public void SaveApiKey(string provider, string apiKey) => Keys[provider] = apiKey;
+    public Task SaveApiKeyAsync(string provider, string apiKey, CancellationToken cancellationToken = default)
+    {
+        Keys[provider] = apiKey;
+        return Task.CompletedTask;
+    }
 
-    public void DeleteApiKey(string provider) => Keys.Remove(provider);
+    public Task DeleteApiKeyAsync(string provider, CancellationToken cancellationToken = default)
+        => Task.FromResult(Keys.Remove(provider));
 }

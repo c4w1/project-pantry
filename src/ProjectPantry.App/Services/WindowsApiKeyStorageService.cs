@@ -1,96 +1,118 @@
-using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ProjectPantry.Core.Helpers;
 using ProjectPantry.Core.Services;
-using Windows.Security.Credentials;
 
 namespace ProjectPantry.App.Services;
 
+/// <summary>
+/// Keeps API keys outside SQLite in a small file encrypted with Windows DPAPI.
+/// The encrypted file can only be decrypted by the current Windows user.
+/// </summary>
 public sealed class WindowsApiKeyStorageService : IApiKeyStorageService
 {
-    private const string ResourceName = "ProjectPantry.ApiKey";
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("ProjectPantry.ApiKeys.v1");
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    // HRESULT_FROM_WIN32(ERROR_NOT_FOUND): what PasswordVault.Retrieve throws when nothing is stored.
-    private const int ElementNotFound = unchecked((int)0x80070490);
+    private static string StoragePath => Path.Combine(AppPaths.DataDirectory, "api-keys.dat");
 
-    private readonly PasswordVault _vault = new();
-    private readonly ILogger<WindowsApiKeyStorageService> _logger;
-
-    public WindowsApiKeyStorageService(ILogger<WindowsApiKeyStorageService> logger)
-    {
-        _logger = logger;
-    }
-
-    public string? GetApiKey(string provider)
-    {
-        try
+    public Task<string?> GetApiKeyAsync(
+        string provider,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() =>
         {
-            var credential = _vault.Retrieve(ResourceName, provider);
+            cancellationToken.ThrowIfCancellationRequested();
+            return ReadKeys().GetValueOrDefault(provider);
+        }, cancellationToken);
 
-            credential.RetrievePassword();
-
-            return credential.Password;
-        }
-        catch (Exception ex) when (ex.HResult == ElementNotFound)
-        {
-            return null;
-        }
-        catch (Exception ex)
-        {
-            // Anything else means the vault itself failed. Reporting that as "no key saved" would
-            // send the user off to re-enter a key that is still there.
-            _logger.LogError(ex, "Could not read the {Provider} API key from Windows Credential Locker", provider);
-            throw;
-        }
-    }
-
-    public void SaveApiKey(string provider, string apiKey)
+    public async Task SaveApiKeyAsync(
+        string provider,
+        string apiKey,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(provider))
-        {
-            throw new ArgumentException(
-                "Provider cannot be empty.",
-                nameof(provider));
-        }
+            throw new ArgumentException("Provider cannot be empty.", nameof(provider));
 
         if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            throw new ArgumentException(
-                "API key cannot be empty.",
-                nameof(apiKey));
-        }
+            throw new ArgumentException("API key cannot be empty.", nameof(apiKey));
 
-        DeleteApiKey(provider);
-
-        var credential = new PasswordCredential(
-            ResourceName,
-            provider,
-            apiKey);
-
+        await _writeLock.WaitAsync(cancellationToken);
         try
         {
-            _vault.Add(credential);
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var keys = ReadKeys();
+                keys[provider] = apiKey;
+                WriteKeys(keys);
+            }, cancellationToken);
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Could not save the {Provider} API key to Windows Credential Locker", provider);
-            throw;
+            _writeLock.Release();
         }
     }
 
-    public void DeleteApiKey(string provider)
+    public async Task DeleteApiKeyAsync(
+        string provider,
+        CancellationToken cancellationToken = default)
     {
+        await _writeLock.WaitAsync(cancellationToken);
         try
         {
-            var credential = _vault.Retrieve(ResourceName, provider);
-            _vault.Remove(credential);
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var keys = ReadKeys();
+                if (!keys.Remove(provider))
+                    return;
+
+                if (keys.Count == 0)
+                {
+                    if (File.Exists(StoragePath))
+                        File.Delete(StoragePath);
+                    return;
+                }
+
+                WriteKeys(keys);
+            }, cancellationToken);
         }
-        catch (Exception ex) when (ex.HResult == ElementNotFound)
+        finally
         {
-            // No stored credential means there is nothing to delete.
+            _writeLock.Release();
         }
-        catch (Exception ex)
+    }
+
+    private static Dictionary<string, string> ReadKeys()
+    {
+        if (!File.Exists(StoragePath))
+            return [];
+
+        try
         {
-            _logger.LogError(ex, "Could not remove the {Provider} API key from Windows Credential Locker", provider);
-            throw;
+            var encrypted = File.ReadAllBytes(StoragePath);
+            var plainText = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(plainText) ?? [];
         }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException(
+                "The saved API key could not be decrypted for this Windows user.", ex);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("The saved API key store is invalid.", ex);
+        }
+    }
+
+    private static void WriteKeys(Dictionary<string, string> keys)
+    {
+        var plainText = JsonSerializer.SerializeToUtf8Bytes(keys);
+        var encrypted = ProtectedData.Protect(plainText, Entropy, DataProtectionScope.CurrentUser);
+        var temporaryPath = $"{StoragePath}.tmp";
+
+        File.WriteAllBytes(temporaryPath, encrypted);
+        File.Move(temporaryPath, StoragePath, overwrite: true);
     }
 }

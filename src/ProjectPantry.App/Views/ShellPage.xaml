@@ -20,6 +20,7 @@
             <NavigationViewItem Content="Home" Icon="Home" Tag="Dashboard" />
             <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
             <NavigationViewItem Content="Recipes" Icon="Bookmarks" Tag="Recipes" />
+            <NavigationViewItem Content="Saved Recipes" Icon="Favorite" Tag="SavedRecipes" />
             <NavigationViewItem Content="Receipt Import" Icon="OpenFile" Tag="Receipts" />
             <NavigationViewItem Content="Receipt History" Icon="Library" Tag="ReceiptHistory" />
         </NavigationView.MenuItems>

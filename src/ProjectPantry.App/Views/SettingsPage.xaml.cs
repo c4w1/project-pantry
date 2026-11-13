@@ -75,7 +75,7 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void AiProviderComboBox_SelectionChanged(
+    private async void AiProviderComboBox_SelectionChanged(
         object sender,
         SelectionChangedEventArgs e)
     {
@@ -84,7 +84,14 @@ public sealed partial class SettingsPage : Page
             return;
         }
 
-        _viewModel.LoadApiKeyForSelectedProvider();
+        try
+        {
+            await _viewModel.LoadApiKeyForSelectedProviderAsync();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ReportLoadFailure(ex);
+        }
 
         ApiKeyPasswordBox.Password = _viewModel.ApiKey;
     }

@@ -101,9 +101,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             // Even if the provider didn't change, its saved model has only just arrived.
             ShowModelsForSelectedProvider();
-
-            // Sets the status message itself: empty, or why the saved key couldn't be read.
-            LoadApiKeyForSelectedProvider();
+            await LoadApiKeyForSelectedProviderAsync();
         }
         catch (Exception ex)
         {
@@ -122,11 +120,11 @@ public partial class SettingsViewModel : ViewModelBase
         StatusMessage = "Your settings couldn't be loaded. Leave this page and come back to try again.";
     }
 
-    public void LoadApiKeyForSelectedProvider()
+    public async Task LoadApiKeyForSelectedProviderAsync()
     {
         try
         {
-            ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
+            ApiKey = await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider)
                 ?? string.Empty;
         }
         catch (Exception ex)
@@ -186,7 +184,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (string.IsNullOrWhiteSpace(ApiKey))
             {
-                _apiKeyStorageService.DeleteApiKey(
+                await _apiKeyStorageService.DeleteApiKeyAsync(
                     SelectedAiProvider);
 
                 ConnectionStatus = "Not configured";
@@ -198,7 +196,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             ApiKey = ApiKey.Trim();
 
-            _apiKeyStorageService.SaveApiKey(
+            await _apiKeyStorageService.SaveApiKeyAsync(
                 SelectedAiProvider,
                 ApiKey);
 
@@ -272,7 +270,7 @@ public partial class SettingsViewModel : ViewModelBase
                 StatusMessage = failureMessage;
                 feedback = new(false, FailedTitle, failureMessage);
             }
-            else if (IsSavedKey(testedKey) is not bool isSaved)
+            else if (await IsSavedKeyAsync(testedKey) is not bool isSaved)
             {
                 // The test itself passed; only the check against the saved key failed.
                 feedback = new(
@@ -314,11 +312,11 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     /// <summary>Whether <paramref name="key"/> is the saved key for the selected provider; null if the store couldn't be read.</summary>
-    private bool? IsSavedKey(string key)
+    private async Task<bool?> IsSavedKeyAsync(string key)
     {
         try
         {
-            return _apiKeyStorageService.GetApiKey(SelectedAiProvider) == key;
+            return await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider) == key;
         }
         catch (Exception ex)
         {

@@ -1,0 +1,84 @@
+<Page
+    x:Class="ProjectPantry.App.Views.SavedRecipesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:ProjectPantry.App.Converters"
+    xmlns:vm="using:ProjectPantry.Core.ViewModels"
+    Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <Page.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </Page.Resources>
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}"
+                    Spacing="{StaticResource SectionSpacing}">
+            <Grid ColumnSpacing="{StaticResource CardSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                    <TextBlock Text="Saved Recipes" Style="{StaticResource PantryPageTitleStyle}" />
+                    <TextBlock Text="Recipes you save stay on this device, ready to reopen later."
+                               Style="{StaticResource PantryPageSubtitleStyle}" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Content="Refresh"
+                        AutomationProperties.Name="Refresh saved recipes"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.RefreshCommand}" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock Text="Loading saved recipes..." VerticalAlignment="Center" />
+            </StackPanel>
+
+            <InfoBar Severity="Error"
+                     IsClosable="False"
+                     Title="Saved recipes couldn't be loaded"
+                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+            <Border Style="{StaticResource PantryCardLargeStyle}"
+                    Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                            HorizontalAlignment="Center"
+                            MaxWidth="{StaticResource ProseMaxWidth}">
+                    <TextBlock Text="No saved recipes yet" Style="{StaticResource PantryEmptyStateTitleStyle}" />
+                    <TextBlock Text="Open a generated recipe and choose Save recipe to keep it here."
+                               Style="{StaticResource PantryEmptyStateBodyStyle}" />
+                </StackPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Recipes, Mode=OneWay}"
+                          Visibility="{x:Bind ViewModel.HasRecipes, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                          AutomationProperties.Name="Saved recipes">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{StaticResource StackSpacingDefault}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SavedRecipeItemViewModel">
+                        <Button Style="{StaticResource PantryCardButtonStyle}"
+                                AutomationProperties.Name="{x:Bind Title}"
+                                Click="SavedRecipeCard_Click">
+                            <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource PantryCardHeadingStyle}" />
+                                <TextBlock Text="{x:Bind Description}"
+                                           Style="{StaticResource PantryBodySecondaryStyle}"
+                                           Visibility="{x:Bind HasDescription}" />
+                                <TextBlock Text="{x:Bind SummaryText}" Style="{StaticResource PantryCaptionStyle}" />
+                                <TextBlock Text="{x:Bind SavedOnText}" Style="{StaticResource PantryCaptionStyle}" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

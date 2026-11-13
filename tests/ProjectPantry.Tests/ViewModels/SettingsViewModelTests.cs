@@ -11,7 +11,7 @@ namespace ProjectPantry.Tests.ViewModels;
 
 /// <summary>
 /// TEST-04: the settings screen. The provider choice goes through the real UserSettings
-/// table in a temp SQLite database; only the Windows-only pieces (Credential Locker and
+/// table in a temp SQLite database; only the Windows-only encrypted key store and
 /// the live provider call) are faked, since Core cannot reach them.
 /// </summary>
 public class SettingsViewModelTests
@@ -383,12 +383,12 @@ public class SettingsViewModelTests
         await vm.LoadAsync();
 
         vm.SelectedAiProvider = "OpenAI";
-        vm.LoadApiKeyForSelectedProvider();
+        await vm.LoadApiKeyForSelectedProviderAsync();
         Assert.Equal(string.Empty, vm.ApiKey);
         Assert.Equal("Not configured", vm.ConnectionStatus);
 
         vm.SelectedAiProvider = "Anthropic";
-        vm.LoadApiKeyForSelectedProvider();
+        await vm.LoadApiKeyForSelectedProviderAsync();
         Assert.Equal(AnthropicKey, vm.ApiKey);
         Assert.Equal("Configured", vm.ConnectionStatus);
     }
@@ -442,7 +442,7 @@ public class SettingsViewModelTests
         var logger = new CapturingLogger<SettingsViewModel>();
         var vm = new SettingsViewModel(new UserSettingsRepository(test.Factory), storage, new FakeAiConnectionService(), logger);
 
-        vm.LoadApiKeyForSelectedProvider();   // the page calls this from a selection handler, so it must not throw
+        await vm.LoadApiKeyForSelectedProviderAsync();
 
         Assert.Equal("Unavailable", vm.ConnectionStatus);
         Assert.Contains("couldn't be read", vm.StatusMessage);
@@ -633,24 +633,28 @@ public class SettingsViewModelTests
             => Task.FromException<bool>(failure);
     }
 
-    /// <summary>In-memory stand-in for Windows Credential Locker (App-side WindowsApiKeyStorageService).</summary>
+    /// <summary>In-memory stand-in for the app-side Windows encrypted key store.</summary>
     private sealed class FakeApiKeyStorage : IApiKeyStorageService
     {
         public Dictionary<string, string> Keys { get; } = [];
         public bool ThrowOnSave { get; init; }
         public bool ThrowOnGet { get; set; }
 
-        public string? GetApiKey(string provider)
-            => ThrowOnGet ? throw new InvalidOperationException("vault unavailable") : Keys.GetValueOrDefault(provider);
+        public Task<string?> GetApiKeyAsync(string provider, CancellationToken cancellationToken = default)
+            => ThrowOnGet
+                ? Task.FromException<string?>(new InvalidOperationException("vault unavailable"))
+                : Task.FromResult(Keys.GetValueOrDefault(provider));
 
-        public void SaveApiKey(string provider, string apiKey)
+        public Task SaveApiKeyAsync(string provider, string apiKey, CancellationToken cancellationToken = default)
         {
             if (ThrowOnSave)
                 throw new InvalidOperationException("vault unavailable");
             Keys[provider] = apiKey;
+            return Task.CompletedTask;
         }
 
-        public void DeleteApiKey(string provider) => Keys.Remove(provider);
+        public Task DeleteApiKeyAsync(string provider, CancellationToken cancellationToken = default)
+            => Task.FromResult(Keys.Remove(provider));
     }
 
     /// <summary>Records calls instead of reaching a live AI provider.</summary>
