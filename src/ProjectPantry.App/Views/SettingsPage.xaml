@@ -76,7 +76,7 @@
                 PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
 
             <TextBlock
-                Text="Your API key is stored securely using Windows Credential Locker."
+                Text="Your API key is stored securely with Windows user encryption, outside the pantry database."
                 Style="{StaticResource PantryCaptionStyle}"
                 TextWrapping="Wrap" />
 
@@ -87,8 +87,7 @@
 
             <TextBlock
                 Text="Sends each receipt photo to Anthropic to be read by Claude Haiku 5.5, billed to your Anthropic API key, whichever provider is chosen above. When this is off, photos stay on this PC and are read here. They're also read here if the AI reader can't be used."
-                FontSize="12"
-                Opacity="0.7"
+                Style="{StaticResource PantryCaptionStyle}"
                 TextWrapping="Wrap" />
 
             <StackPanel

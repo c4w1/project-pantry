@@ -168,6 +168,7 @@ public class PantryDbContext(DbContextOptions<PantryDbContext> options) : DbCont
                 .IsUnique()
                 .HasFilter("\"Store\" IS NULL")
                 .HasDatabaseName("IX_IngredientAliases_NormalizedKey_NoStore");
+        });
 
         modelBuilder.Entity<SavedRecipeEntity>(e =>
         {
