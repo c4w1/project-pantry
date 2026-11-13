@@ -129,6 +129,8 @@ public partial class App : Application
         services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
         services.AddSingleton<IPantryAvailabilityService, PantryAvailabilityService>();
 
+        services.AddSingleton<ICookingConsumptionService, CookingConsumptionService>();
+
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<AddIngredientViewModel>();
         services.AddTransient<EditIngredientViewModel>();
@@ -149,6 +151,7 @@ public partial class App : Application
         services.AddTransient<AddRecipeViewModel>();
         services.AddTransient<CookingModeViewModel>();
         services.AddTransient<PantryCheckViewModel>();
+        services.AddTransient<FinishCookingViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

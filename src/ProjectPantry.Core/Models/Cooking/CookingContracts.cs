@@ -25,8 +25,8 @@ public static class CookingDefaults
     /// <summary>Optional ingredients are excluded unless the user opts in (team answer #3).</summary>
     public const bool IncludeOptionalIngredientsByDefault = false;
 
-    /// <summary>An inventory row reaching exactly zero is deleted, not kept (team answer #1).</summary>
-    public const bool DeleteEmptyInventoryRows = true;
+    /// <summary>An inventory row reaching exactly zero is kept in the pantry.</summary>
+    public const bool DeleteEmptyInventoryRows = false;
 }
 
 /// <summary>

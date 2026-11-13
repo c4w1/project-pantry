@@ -210,6 +210,85 @@
 
         <!-- Stop confirmation -->
         <ContentDialog x:Name="StopDialog" />
+        <!-- Finish cooking: what did you use? -->
+        <ContentDialog x:Name="FinishDialog"
+                    Title="What did you use?"
+                    PrimaryButtonText="Update pantry"
+                    CloseButtonText="Cancel"
+                    DefaultButton="Primary"
+                    PrimaryButtonClick="OnFinishDialogPrimaryClick">
+
+            <StackPanel Spacing="{StaticResource StackSpacingDefault}"
+                        MinWidth="440">
+
+                <InfoBar Severity="Error"
+                        IsClosable="False"
+                        IsOpen="{x:Bind ViewModel.Finish.HasError, Mode=OneWay}"
+                        Message="{x:Bind ViewModel.Finish.ErrorMessage, Mode=OneWay}" />
+
+                <TextBlock Text="Uncheck anything you didn't use, or change the amount."
+                        Style="{StaticResource PantryCaptionStyle}"
+                        TextWrapping="Wrap" />
+
+                <ScrollViewer MaxHeight="360"
+                            VerticalScrollBarVisibility="Auto">
+
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Finish.Lines}"
+                                AutomationProperties.Name="Ingredients used">
+
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ConsumptionLineViewModel">
+                                <Grid ColumnSpacing="12"
+                                    Margin="0,0,0,8">
+
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="64" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox Grid.Column="0"
+                                            MinWidth="0"
+                                            Style="{StaticResource PantryCheckBoxStyle}"
+                                            IsChecked="{x:Bind IsUsed, Mode=TwoWay}"
+                                            AutomationProperties.Name="{x:Bind IngredientName}" />
+
+                                    <StackPanel Grid.Column="1"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind IngredientName}"
+                                                Style="{StaticResource PantryBodyStyle}"
+                                                TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind RecipeAmountText}"
+                                                Style="{StaticResource PantryCaptionStyle}"
+                                                TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <NumberBox Grid.Column="2"
+                                            Width="120"
+                                            Minimum="0"
+                                            Maximum="1000000"
+                                            SpinButtonPlacementMode="Compact"
+                                            Value="{x:Bind QuantityUsed, Mode=TwoWay}"
+                                            IsEnabled="{x:Bind IsUsed, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind AmountAutomationName}" />
+
+                                    <TextBlock Grid.Column="3"
+                                            Text="{x:Bind UnitLabel}"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource PantryCaptionStyle}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock Text="{x:Bind ViewModel.Finish.NoAmountNote, Mode=OneWay}"
+                        Style="{StaticResource PantryCaptionStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.Finish.HasNoAmountNote, Mode=OneWay}" />
+            </StackPanel>
+        </ContentDialog>
 
     </Grid>
 </Page>

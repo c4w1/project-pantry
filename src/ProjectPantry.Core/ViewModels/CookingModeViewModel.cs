@@ -34,11 +34,13 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
         ICookingSessionStore sessions,
         ICookingNavigator navigator,
         IScreenAwakeService screen,
+        FinishCookingViewModel finish,
         ILogger<CookingModeViewModel> logger)
     {
         _sessions = sessions;
         _navigator = navigator;
         _screen = screen;
+        Finish = finish;
         _logger = logger;
     }
 
@@ -48,6 +50,11 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     /// <c>Microsoft.UI.*</c> type, so it stays out of Core.
     /// </summary>
     public event EventHandler? ExitRequested;
+    /// <summary>
+    /// Raised when the finish-cooking dialog should open. The page shows it, because a
+    /// <c>ContentDialog</c> needs a <c>XamlRoot</c> and that is a <c>Microsoft.UI.*</c> type.
+    /// </summary>
+    public event EventHandler? FinishDialogRequested;
 
     // ---- session ---------------------------------------------------------------------------
 
@@ -120,6 +127,9 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     public int CheckedIngredientCount => Ingredients.Count(i => i.IsChecked);
 
     public string IngredientProgressText => $"Ingredients: {CheckedIngredientCount} of {Ingredients.Count} checked";
+
+    /// <summary>The "what did you use?" dialog. Owned here because Core can't resolve it from the container.</summary>
+    public FinishCookingViewModel Finish { get; }
 
     private void BuildIngredients()
     {
@@ -251,7 +261,7 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
 
     /// <summary>
     /// Reachable from any step, not just the last one — the user may well have cooked the last
-    /// three steps from memory.
+    /// three steps from memory. Opens the confirmation dialog; nothing is written until it is confirmed.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanFinishCooking))]
     private void FinishCooking()
@@ -263,11 +273,18 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
 
         ErrorMessage = string.Empty;
 
-        if (!_navigator.GoToFinishCooking(session.SessionId))
-        {
-            // Detail is in the log; the screen gets a sentence.
-            ErrorMessage = "We couldn't open the confirmation step yet. Your cooking session is safe.";
-        }
+        Finish.Prepare(session);
+        FinishDialogRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Called by the page after the dialog closed with the pantry updated. The session is cleared only
+    /// now, so the cooking screen never flips to "no recipe" underneath an open dialog.
+    /// </summary>
+    public void CompleteFinishing()
+    {
+        _sessions.Clear();
+        ExitRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private bool CanFinishCooking() => Session is not null;
