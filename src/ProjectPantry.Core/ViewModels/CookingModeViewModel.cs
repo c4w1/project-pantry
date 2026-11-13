@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using ProjectPantry.Core.Models.Cooking;
 using ProjectPantry.Core.Services;
+using System.ComponentModel;
 
 namespace ProjectPantry.Core.ViewModels;
 
@@ -109,6 +110,55 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     /// <summary>0…1, for the progress bar. 0 when there are no steps.</summary>
     public double StepProgress =>
         CurrentStep is { Total: > 0 } step ? (double)step.Ordinal / step.Total : 0d;
+
+    // ---- ingredient checklist (COOK-04) ----------------------------------------------------
+
+    public ObservableCollection<CookingIngredientItemViewModel> Ingredients { get; } = [];
+
+    public bool HasIngredients => Ingredients.Count > 0;
+
+    public int CheckedIngredientCount => Ingredients.Count(i => i.IsChecked);
+
+    public string IngredientProgressText => $"Ingredients: {CheckedIngredientCount} of {Ingredients.Count} checked";
+
+    private void BuildIngredients()
+    {
+        foreach (var old in Ingredients)
+        {
+            old.PropertyChanged -= OnIngredientPropertyChanged;
+        }
+
+        Ingredients.Clear();
+
+        if (Session is { } session)
+        {
+            foreach (var requirement in session.Ingredients.OrderBy(r => r.SequenceNumber))
+            {
+                var item = new CookingIngredientItemViewModel(
+                    requirement, _sessions.IsIngredientChecked(requirement.SequenceNumber));
+
+                item.PropertyChanged += OnIngredientPropertyChanged;
+                Ingredients.Add(item);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasIngredients));
+        OnPropertyChanged(nameof(CheckedIngredientCount));
+        OnPropertyChanged(nameof(IngredientProgressText));
+    }
+
+    private void OnIngredientPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CookingIngredientItemViewModel.IsChecked)
+            || sender is not CookingIngredientItemViewModel item)
+        {
+            return;
+        }
+
+        _sessions.SetIngredientChecked(item.SequenceNumber, item.IsChecked);
+        OnPropertyChanged(nameof(CheckedIngredientCount));
+        OnPropertyChanged(nameof(IngredientProgressText));
+    }
 
     public bool CanGoPrevious => CurrentStep is { Ordinal: > 1 };
 
@@ -247,6 +297,7 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
         IsConfirmingStop = false;
 
         BuildSteps();
+        BuildIngredients();
         SyncFromStore();
 
         if (session is null)
@@ -325,6 +376,7 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
             Session = null;
             IsSessionMissing = true;
             BuildSteps();
+            BuildIngredients();
             SyncFromStore();
             Release();
             return;
@@ -334,6 +386,7 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
         {
             Session = current;
             BuildSteps();
+            BuildIngredients();
         }
 
         SyncFromStore();

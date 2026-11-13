@@ -16,8 +16,12 @@ public interface ICookingSessionStore
 
     bool IsCurrentApplied { get; }
 
-    /// <summary>Raised after any mutation, so a reattaching view model can refresh.</summary>
+    /// <summary>Raised after any mutation of the session or step position, so a reattaching view model can refresh. Ingredient ticks are display state and do not raise it.</summary>
     event EventHandler? Changed;
+    /// <summary>COOK-04 display state: whether the user has ticked this ingredient in cooking mode.</summary>
+    bool IsIngredientChecked(int sequenceNumber);
+
+    void SetIngredientChecked(int sequenceNumber, bool isChecked);
 
     /// <summary>Replaces the current session. Throws <see cref="ArgumentException"/> on a contract violation.</summary>
     void Start(CookingSessionRequest session);

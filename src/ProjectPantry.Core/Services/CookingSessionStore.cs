@@ -14,6 +14,7 @@ public sealed class CookingSessionStore : ICookingSessionStore
     private readonly object _gate = new();
     private readonly HashSet<Guid> _applied = [];
     private readonly Queue<Guid> _appliedOrder = new();
+    private readonly HashSet<int> _checkedIngredients = [];
     private readonly ILogger<CookingSessionStore> _logger;
 
     private CookingSessionRequest? _current;
@@ -60,6 +61,7 @@ public sealed class CookingSessionStore : ICookingSessionStore
         {
             _current = session;
             _currentStepNumber = session.HasSteps ? session.OrderedSteps[0].Number : 1;
+            _checkedIngredients.Clear();
         }
 
         _logger.LogInformation(
@@ -97,6 +99,35 @@ public sealed class CookingSessionStore : ICookingSessionStore
         if (changed)
         {
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool IsIngredientChecked(int sequenceNumber)
+    {
+        lock (_gate)
+        {
+            return _checkedIngredients.Contains(sequenceNumber);
+        }
+    }
+
+    public void SetIngredientChecked(int sequenceNumber, bool isChecked)
+    {
+        lock (_gate)
+        {
+            // Ignore numbers that aren't in the current session, so the set can't collect stray entries.
+            if (_current is null || !_current.Ingredients.Any(i => i.SequenceNumber == sequenceNumber))
+            {
+                return;
+            }
+
+            if (isChecked)
+            {
+                _checkedIngredients.Add(sequenceNumber);
+            }
+            else
+            {
+                _checkedIngredients.Remove(sequenceNumber);
+            }
         }
     }
 
@@ -144,6 +175,7 @@ public sealed class CookingSessionStore : ICookingSessionStore
 
             _current = null;
             _currentStepNumber = 1;
+            _checkedIngredients.Clear();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

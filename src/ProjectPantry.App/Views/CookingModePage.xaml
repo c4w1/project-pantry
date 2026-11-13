@@ -93,24 +93,67 @@
             </StackPanel>
         </Border>
 
-        <!-- Current step -->
-        <ScrollViewer Grid.Row="3"
-                      VerticalScrollBarVisibility="Auto"
-                      Visibility="{x:Bind ViewModel.HasSteps, Mode=OneWay}">
+        <!-- Current step + ingredient checklist -->
+        <Grid Grid.Row="3"
+            ColumnSpacing="{StaticResource SpaceM}"
+            Visibility="{x:Bind ViewModel.HasSteps, Mode=OneWay}">
 
-            <Border Style="{StaticResource PantryCardLargeStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-                <TextBlock
-                    Text="{x:Bind ViewModel.CurrentStepText, Mode=OneWay}"
-                    Style="{StaticResource PantryBodyStyle}"
-                    FontSize="{x:Bind ViewModel.StepFontSize, Mode=OneWay}"
-                    LineHeight="{x:Bind ViewModel.StepFontSize, Mode=OneWay}"
-                    LineStackingStrategy="BlockLineHeight"
-                    TextWrapping="Wrap"
-                    IsTextSelectionEnabled="True" />
+            <ScrollViewer Grid.Column="0"
+                        VerticalScrollBarVisibility="Auto">
 
-            </Border>
-        </ScrollViewer>
+                <Border Style="{StaticResource PantryCardLargeStyle}">
+
+                    <TextBlock
+                        Text="{x:Bind ViewModel.CurrentStepText, Mode=OneWay}"
+                        Style="{StaticResource PantryBodyStyle}"
+                        FontSize="{x:Bind ViewModel.StepFontSize, Mode=OneWay}"
+                        LineHeight="{x:Bind ViewModel.StepFontSize, Mode=OneWay}"
+                        LineStackingStrategy="BlockLineHeight"
+                        TextWrapping="Wrap"
+                        IsTextSelectionEnabled="True" />
+
+                </Border>
+            </ScrollViewer>
+
+            <Expander Grid.Column="1"
+                    Width="300"
+                    VerticalAlignment="Top"
+                    IsExpanded="True"
+                    HorizontalContentAlignment="Stretch"
+                    Visibility="{x:Bind ViewModel.HasIngredients, Mode=OneWay}">
+
+                <Expander.Header>
+                    <TextBlock
+                        Text="{x:Bind ViewModel.IngredientProgressText, Mode=OneWay}"
+                        Style="{StaticResource PantryCardHeadingStyle}"
+                        TextWrapping="Wrap" />
+                </Expander.Header>
+
+                <ScrollViewer MaxHeight="360"
+                            VerticalScrollBarVisibility="Auto">
+
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Ingredients}"
+                                AutomationProperties.Name="Ingredient checklist">
+
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CookingIngredientItemViewModel">
+                                <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
+                                        IsChecked="{x:Bind IsChecked, Mode=TwoWay}">
+                                    <TextBlock Text="{x:Bind DisplayText}"
+                                            Style="{StaticResource PantryBodyStyle}"
+                                            TextWrapping="Wrap" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Expander>
+        </Grid>
 
         <!-- Footer -->
         <Grid Grid.Row="4" ColumnSpacing="12" VerticalAlignment="Bottom"

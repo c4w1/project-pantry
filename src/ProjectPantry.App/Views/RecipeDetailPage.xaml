@@ -75,9 +75,9 @@
             <Border Style="{StaticResource PantryCardStyle}"
                     Visibility="{x:Bind ViewModel.Recipe.HasIngredientsToBuy, Mode=OneWay}">
                 <StackPanel Spacing="{StaticResource StackSpacingDefault}">
-                    <TextBlock Text="You'd need to buy" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <TextBlock Text="Ingredient Checklist" Style="{StaticResource PantrySectionHeadingStyle}" />
                     <ItemsControl ItemsSource="{x:Bind ViewModel.Recipe.IngredientsToBuy, Mode=OneWay}"
-                                  AutomationProperties.Name="Ingredients you'd need to buy">
+                                  AutomationProperties.Name="Ingredients you need for this recipe">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="x:String">
                                 <TextBlock Text="{x:Bind}" Style="{StaticResource PantryBodyStyle}" />
