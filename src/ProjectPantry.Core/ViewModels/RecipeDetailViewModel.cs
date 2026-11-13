@@ -21,6 +21,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     public RecipeDetailViewModel(
         ICookingStarter cooking,
         INavigationService navigation,
+        ISavedRecipeRepository? savedRecipes,
         PantryCheckViewModel pantryCheck)
     {
         _cooking = cooking;
@@ -82,16 +83,6 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
     [ObservableProperty]
     public partial int TargetServings { get; set; } = 1;
-
-    public void OnNavigatedTo(object? parameter)
-    {
-        Recipe = parameter switch
-        {
-            RecipeItemViewModel item => item,
-            RecipeDto dto => new RecipeItemViewModel(dto),
-            _ => null
-        };
-    }
 
     partial void OnRecipeChanged(RecipeItemViewModel? value)
     {
