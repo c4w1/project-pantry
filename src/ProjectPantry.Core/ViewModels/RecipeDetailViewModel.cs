@@ -9,15 +9,12 @@ using ProjectPantry.Core.Services;
 
 namespace ProjectPantry.Core.ViewModels;
 
-/// <summary>
-/// Shows the recipe selected on the list page.
-/// The navigation parameter is a RecipeDto.
-/// </summary>
 public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAware
 {
     private readonly INavigationService _navigation;
     private readonly ICookingStarter _cooking;
     private Guid _recipeId = Guid.NewGuid();
+    private int _baseServings = 1;
 
     public RecipeDetailViewModel(
         ICookingStarter cooking,
@@ -33,11 +30,15 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     [NotifyCanExecuteChangedFor(nameof(MarkAsCookedCommand))]
     public partial RecipeItemViewModel? Recipe { get; set; }
 
-    /// <summary>Ingredients supplied by the RecipeDto contract.</summary>
-    public ObservableCollection<RecipeIngredientDto> Ingredients { get; } = [];
+    // Replaces the direct bindings to RecipeItemViewModel so the UI updates on scale
+    public ObservableCollection<string> ScaledPantryIngredients { get; } = [];
+    public ObservableCollection<string> ScaledIngredientsToBuy { get; } = [];
 
-    /// <summary>Instructions supplied by the RecipeDto contract.</summary>
+    public ObservableCollection<RecipeIngredientDto> Ingredients { get; } = [];
     public ObservableCollection<string> Steps { get; } = [];
+
+    [ObservableProperty]
+    public partial int TargetServings { get; set; } = 1;
 
     public void OnNavigatedTo(object? parameter)
     {
@@ -55,15 +56,18 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
         Ingredients.Clear();
         Steps.Clear();
+        ScaledPantryIngredients.Clear();
+        ScaledIngredientsToBuy.Clear();
 
         Title = value?.Title ?? "Recipe";
 
-        if (value is null)
+        if (value?.Recipe is not { } recipe)
         {
             return;
         }
 
-        var recipe = value.Recipe;
+        _baseServings = recipe.Servings > 0 ? recipe.Servings : 1;
+        TargetServings = _baseServings;
 
         if (recipe.Ingredients is not null)
         {
@@ -80,8 +84,50 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
                 Steps.Add(instruction);
             }
         }
+
+        UpdateScaledIngredients();
     }
 
+    // Triggered automatically by CommunityToolkit.Mvvm when TargetServings changes
+    partial void OnTargetServingsChanged(int value)
+    {
+        if (value > 0 && Recipe?.Recipe != null)
+        {
+            UpdateScaledIngredients();
+        }
+    }
+
+    private void UpdateScaledIngredients()
+    {
+        ScaledPantryIngredients.Clear();
+        ScaledIngredientsToBuy.Clear();
+
+        var scaleFactor = (decimal)TargetServings / _baseServings;
+
+        foreach (var ingredient in Ingredients)
+        {
+            var displayIngredient = ingredient;
+
+            // Apply scaling rules: pass through null amounts; round to 3 decimal places[cite: 2]
+            if (ingredient.Amount.HasValue)
+            {
+                var scaledAmount = Math.Round(ingredient.Amount.Value * scaleFactor, 3, MidpointRounding.AwayFromZero);
+                displayIngredient = ingredient with { Amount = scaledAmount };
+            }
+
+            var text = FormatIngredient(displayIngredient);
+            if (ingredient.IsFromPantry)
+            {
+                ScaledPantryIngredients.Add(text);
+            }
+            else
+            {
+                ScaledIngredientsToBuy.Add(text);
+            }
+        }
+    }
+
+    // ... Keep GoBackCommand, StartCookingCommand, and Navigation properties identical ...
     [RelayCommand]
     private void GoBack() => _navigation.GoBack();
 
@@ -91,61 +137,39 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
-    /// <summary>
-    /// Set when a different recipe is already in progress;
-    /// drives the discard prompt.
-    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDiscardPromptVisible))]
     public partial string DiscardPromptRecipeTitle { get; set; } = string.Empty;
 
-    public bool IsDiscardPromptVisible =>
-        !string.IsNullOrEmpty(DiscardPromptRecipeTitle);
+    public bool IsDiscardPromptVisible => !string.IsNullOrEmpty(DiscardPromptRecipeTitle);
 
     private bool _pendingMarkAsCooked;
 
     [RelayCommand(CanExecute = nameof(CanStartCooking))]
-    private void StartCooking() =>
-        Launch(markAsCooked: false, discardExisting: false);
+    private void StartCooking() => Launch(markAsCooked: false, discardExisting: false);
 
     [RelayCommand(CanExecute = nameof(CanMarkAsCooked))]
-    private void MarkAsCooked() =>
-        Launch(markAsCooked: true, discardExisting: false);
+    private void MarkAsCooked() => Launch(markAsCooked: true, discardExisting: false);
 
-    /// <summary>The explicit "Discard and start" action.</summary>
     [RelayCommand]
     private void DiscardAndStart()
     {
         var markAsCooked = _pendingMarkAsCooked;
-
         DiscardPromptRecipeTitle = string.Empty;
-
         Launch(markAsCooked, discardExisting: true);
     }
 
     [RelayCommand]
-    private void CancelDiscard() =>
-        DiscardPromptRecipeTitle = string.Empty;
+    private void CancelDiscard() => DiscardPromptRecipeTitle = string.Empty;
 
-    // Cooking mode requires both ingredients and instructions.
-    // Marking a recipe as cooked only requires ingredients.
-    private bool CanStartCooking() =>
-        Recipe is not null &&
-        Ingredients.Count > 0 &&
-        Steps.Count > 0;
-
-    private bool CanMarkAsCooked() =>
-        Recipe is not null &&
-        Ingredients.Count > 0;
+    private bool CanStartCooking() => Recipe is not null && Ingredients.Count > 0 && Steps.Count > 0;
+    private bool CanMarkAsCooked() => Recipe is not null && Ingredients.Count > 0;
 
     private void Launch(bool markAsCooked, bool discardExisting)
     {
         ErrorMessage = string.Empty;
 
-        if (ToDraft() is not { } draft)
-        {
-            return;
-        }
+        if (ToDraft() is not { } draft) return;
 
         var result = markAsCooked
             ? _cooking.MarkAsCooked(draft, discardExisting)
@@ -156,76 +180,55 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
             case CookingStartStatus.Started:
             case CookingStartStatus.Resumed:
                 break;
-
             case CookingStartStatus.SessionInProgress:
                 _pendingMarkAsCooked = markAsCooked;
-                DiscardPromptRecipeTitle =
-                    result.BlockingRecipeTitle ?? "another recipe";
+                DiscardPromptRecipeTitle = result.BlockingRecipeTitle ?? "another recipe";
                 break;
-
             case CookingStartStatus.InvalidRecipe:
-                ErrorMessage =
-                    "This recipe is missing some information we need to start cooking.";
+                ErrorMessage = "This recipe is missing some information we need to start cooking.";
                 break;
-
             case CookingStartStatus.NavigationUnavailable:
-                ErrorMessage =
-                    "We couldn't open cooking mode. Please try again.";
+                ErrorMessage = "We couldn't open cooking mode. Please try again.";
                 break;
         }
     }
 
-    /// <summary>
-    /// Converts the recipe-generation contract into the cooking-session contract.
-    /// </summary>
     private CookingSessionDraft? ToDraft()
     {
-        if (Recipe?.Recipe is not { } recipe)
-        {
-            return null;
-        }
+        if (Recipe?.Recipe is not { } recipe) return null;
 
         return new CookingSessionDraft(
-            // RecipeDto does not contain a persistent recipe ID.
             RecipeId: _recipeId,
-
             RecipeTitle: recipe.Title,
-
+            // BaseServings must be the servings the required quantities are scaled to[cite: 2, 3]
+            BaseServings: TargetServings,
+            
             Ingredients:
             [
                 .. Ingredients.Select((ingredient, index) =>
-                    new RecipeIngredientRequirement(
+                {
+                    // Scale the amount for the cooking session draft identically
+                    decimal? scaledAmount = ingredient.Amount.HasValue
+                        ? Math.Round(ingredient.Amount.Value * ((decimal)TargetServings / _baseServings), 3, MidpointRounding.AwayFromZero)
+                        : null;
+                    
+                    var scaledIngredient = ingredient with { Amount = scaledAmount };
+
+                    return new RecipeIngredientRequirement(
                         SequenceNumber: index + 1,
-
-                        // Preserve the contract's ingredient name.
-                        // In particular, pantry names must remain exact.
                         IngredientName: ingredient.Name,
-
-                        DisplayText: FormatIngredient(ingredient),
-
-                        // Amount and Unit come directly from the DTO.
-                        Quantity: ingredient.Amount,
+                        DisplayText: FormatIngredient(scaledIngredient),
+                        Quantity: scaledAmount,
                         Unit: ParseMeasurementUnit(ingredient.Unit),
-
-                        // The RecipeDto contract has no IsOptional field.
-                        IsOptional: false))
+                        IsOptional: false);
+                })
             ],
-
-            // RecipeDto.Instructions contains strings, not RecipeInstruction objects.
             Steps:
             [
-                .. Steps.Select((step, index) =>
-                    new RecipeStep(index + 1, step))
-            ],
-
-            // Servings is a required positive integer in the RecipeDto contract.
-            BaseServings: recipe.Servings);
+                .. Steps.Select((step, index) => new RecipeStep(index + 1, step))
+            ]);
     }
 
-    /// <summary>
-    /// Produces a readable ingredient description without losing
-    /// nullable amounts, free-text units, or ingredient notes.
-    /// </summary>
     private static string FormatIngredient(RecipeIngredientDto ingredient)
     {
         var parts = new List<string>();
@@ -256,13 +259,9 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
     private static MeasurementUnit? ParseMeasurementUnit(string? unit)
     {
-        if (string.IsNullOrWhiteSpace(unit))
-            return null;
+        if (string.IsNullOrWhiteSpace(unit)) return null;
 
-        if (Enum.TryParse<MeasurementUnit>(
-            unit,
-            ignoreCase: true,
-            out var parsed)
+        if (Enum.TryParse<MeasurementUnit>(unit, ignoreCase: true, out var parsed)
             && Enum.IsDefined(typeof(MeasurementUnit), parsed))
         {
             return parsed;
