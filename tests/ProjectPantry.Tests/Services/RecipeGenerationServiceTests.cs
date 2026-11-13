@@ -321,8 +321,14 @@ public sealed class RecipeGenerationServiceTests
     {
         public Dictionary<string, string> Keys { get; } = [];
 
-        public string? GetApiKey(string provider) => Keys.GetValueOrDefault(provider);
-        public void SaveApiKey(string provider, string apiKey) => Keys[provider] = apiKey;
-        public void DeleteApiKey(string provider) => Keys.Remove(provider);
+        public Task<string?> GetApiKeyAsync(string provider, CancellationToken cancellationToken = default)
+            => Task.FromResult(Keys.GetValueOrDefault(provider));
+        public Task SaveApiKeyAsync(string provider, string apiKey, CancellationToken cancellationToken = default)
+        {
+            Keys[provider] = apiKey;
+            return Task.CompletedTask;
+        }
+        public Task DeleteApiKeyAsync(string provider, CancellationToken cancellationToken = default)
+            => Task.FromResult(Keys.Remove(provider));
     }
 }

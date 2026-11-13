@@ -109,7 +109,7 @@ Only `MalformedResponse` is retried; every other failure is returned straight aw
 Task<RecipeGenerationResult> GenerateAsync(RecipeGenerationRequest request, CancellationToken cancellationToken = default);
 ```
 
-The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`), that provider's model (`UserSettings` key `AiModel.<provider>`) and its key (`IApiKeyStorageService`, backed by Windows Credential Locker) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
+The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`), that provider's model (`UserSettings` key `AiModel.<provider>`) and its key (`IApiKeyStorageService`, backed by Windows user-encrypted storage) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
 
 ## Implementation (Phase 2)
 
@@ -117,7 +117,7 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 
 | Piece | Type | Notes |
 | --- | --- | --- |
-| Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`), `AiModel.<provider>` (default: that provider's lowest-cost model) and the Credential Locker key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
+| Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`), `AiModel.<provider>` (default: that provider's lowest-cost model) and the Windows user-encrypted key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
 | Snapshot (AI-05) | `IPantrySnapshotBuilder` / `PantrySnapshotBuilder` | `IInventoryRepository.GetAllAsync`, skip non-positive quantities, combine same name + unit, soonest expiry first. |
 | Prompt (AI-06/10) | `IRecipePromptBuilder` / `RecipePromptBuilder` | "AVAILABLE IN PANTRY" (with "use soon" within 3 days and "expired" flags) and "OPTIONAL ADDITIONS" sections, the options, and the JSON Schema. |
 | Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; the key goes only in a header. |

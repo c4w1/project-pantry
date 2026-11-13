@@ -47,7 +47,7 @@ public sealed class AiProviderConfigLoader(
                 return Missing($"{provider} isn't a supported AI provider. Choose a provider in Settings.");
             }
 
-            apiKey = apiKeyStorage.GetApiKey(provider);
+            apiKey = await apiKeyStorage.GetApiKeyAsync(provider, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

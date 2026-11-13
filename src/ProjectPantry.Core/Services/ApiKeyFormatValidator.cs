@@ -1,6 +1,6 @@
 namespace ProjectPantry.Core.Services;
 
-/// <summary>The AI providers Settings offers. Each name is also the Credential Locker user name for its key.</summary>
+/// <summary>The AI providers Settings offers. Each name identifies its separately encrypted key.</summary>
 public static class AiProviderNames
 {
     public const string Anthropic = "Anthropic";

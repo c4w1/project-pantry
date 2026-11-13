@@ -1,67 +1,137 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ProjectPantry.Core.Helpers;
 using ProjectPantry.Core.Services;
-using Windows.Security.Credentials;
 
 namespace ProjectPantry.App.Services;
 
+/// <summary>
+/// Keeps AI keys outside SQLite in a small file encrypted with Windows DPAPI.
+/// The encrypted file can only be decrypted by the current Windows user.
+/// </summary>
 public sealed class WindowsApiKeyStorageService : IApiKeyStorageService
 {
-    private const string ResourceName = "ProjectPantry.ApiKey";
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("ProjectPantry.ApiKeys.v1");
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    private readonly PasswordVault _vault = new();
+    private static string StoragePath => Path.Combine(AppPaths.DataDirectory, "api-keys.dat");
 
-    public string? GetApiKey(string provider)
-    {
-        try
+    public Task<string?> GetApiKeyAsync(
+        string provider,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() =>
         {
-            var credential = _vault.Retrieve(ResourceName, provider);
+            cancellationToken.ThrowIfCancellationRequested();
+            return ReadKeys().GetValueOrDefault(provider);
+        }, cancellationToken);
 
-            credential.RetrievePassword();
-
-            return credential.Password;
-        }
-        catch
-        {
-            // Retrieve throws when no matching credential exists.
-            return null;
-        }
-    }
-
-    public void SaveApiKey(string provider, string apiKey)
+    public async Task SaveApiKeyAsync(
+        string provider,
+        string apiKey,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(provider))
         {
-            throw new ArgumentException(
-                "Provider cannot be empty.",
-                nameof(provider));
+            throw new ArgumentException("Provider cannot be empty.", nameof(provider));
         }
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new ArgumentException(
-                "API key cannot be empty.",
-                nameof(apiKey));
+            throw new ArgumentException("API key cannot be empty.", nameof(apiKey));
         }
 
-        DeleteApiKey(provider);
-
-        var credential = new PasswordCredential(
-            ResourceName,
-            provider,
-            apiKey);
-
-        _vault.Add(credential);
-    }
-
-    public void DeleteApiKey(string provider)
-    {
+        await _writeLock.WaitAsync(cancellationToken);
         try
         {
-            var credential = _vault.Retrieve(ResourceName, provider);
-            _vault.Remove(credential);
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var keys = ReadKeys();
+                keys[provider] = apiKey;
+                WriteKeys(keys);
+            }, cancellationToken);
         }
-        catch
+        finally
         {
-            // No stored credential means there is nothing to delete.
+            _writeLock.Release();
         }
+    }
+
+    public async Task DeleteApiKeyAsync(
+        string provider,
+        CancellationToken cancellationToken = default)
+    {
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var keys = ReadKeys();
+                if (!keys.Remove(provider))
+                {
+                    return;
+                }
+
+                if (keys.Count == 0)
+                {
+                    if (File.Exists(StoragePath))
+                    {
+                        File.Delete(StoragePath);
+                    }
+
+                    return;
+                }
+
+                WriteKeys(keys);
+            }, cancellationToken);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private static Dictionary<string, string> ReadKeys()
+    {
+        if (!File.Exists(StoragePath))
+        {
+            return [];
+        }
+
+        try
+        {
+            var encrypted = File.ReadAllBytes(StoragePath);
+            var plainText = ProtectedData.Unprotect(
+                encrypted,
+                Entropy,
+                DataProtectionScope.CurrentUser);
+
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(plainText) ?? [];
+        }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException(
+                "The saved API key could not be decrypted for this Windows user.",
+                ex);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("The saved API key store is invalid.", ex);
+        }
+    }
+
+    private static void WriteKeys(Dictionary<string, string> keys)
+    {
+        var plainText = JsonSerializer.SerializeToUtf8Bytes(keys);
+        var encrypted = ProtectedData.Protect(
+            plainText,
+            Entropy,
+            DataProtectionScope.CurrentUser);
+        var temporaryPath = $"{StoragePath}.tmp";
+
+        File.WriteAllBytes(temporaryPath, encrypted);
+        File.Move(temporaryPath, StoragePath, overwrite: true);
     }
 }

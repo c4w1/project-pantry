@@ -2,7 +2,7 @@ namespace ProjectPantry.Core.Data.Repositories;
 
 /// <summary>
 /// Reads and writes the UserSettings key/value table. Not for secrets:
-/// the AI API key is stored in Windows Credential Locker (API-02).
+/// the AI API key is stored in a Windows user-encrypted file (API-02).
 /// </summary>
 public interface IUserSettingsRepository
 {

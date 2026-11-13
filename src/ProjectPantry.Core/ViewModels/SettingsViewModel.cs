@@ -94,7 +94,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             // Even if the provider didn't change, its saved model has only just arrived.
             ShowModelsForSelectedProvider();
-            LoadApiKeyForSelectedProvider();
+            await LoadApiKeyForSelectedProviderAsync();
 
             StatusMessage = string.Empty;
         }
@@ -115,9 +115,9 @@ public partial class SettingsViewModel : ViewModelBase
         StatusMessage = "Your settings couldn't be loaded. Leave this page and come back to try again.";
     }
 
-    public void LoadApiKeyForSelectedProvider()
+    public async Task LoadApiKeyForSelectedProviderAsync()
     {
-        ApiKey = _apiKeyStorageService.GetApiKey(SelectedAiProvider)
+        ApiKey = await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider)
             ?? string.Empty;
 
         ConnectionStatus = string.IsNullOrWhiteSpace(ApiKey)
@@ -162,7 +162,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (string.IsNullOrWhiteSpace(ApiKey))
             {
-                _apiKeyStorageService.DeleteApiKey(
+                await _apiKeyStorageService.DeleteApiKeyAsync(
                     SelectedAiProvider);
 
                 ConnectionStatus = "Not configured";
@@ -174,7 +174,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             ApiKey = ApiKey.Trim();
 
-            _apiKeyStorageService.SaveApiKey(
+            await _apiKeyStorageService.SaveApiKeyAsync(
                 SelectedAiProvider,
                 ApiKey);
 
@@ -244,7 +244,7 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 feedback = new(false, FailedTitle, result.Message);
             }
-            else if (_apiKeyStorageService.GetApiKey(SelectedAiProvider) == testedKey)
+            else if (await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider) == testedKey)
             {
                 feedback = new(true, "Connection successful", result.Message);
             }

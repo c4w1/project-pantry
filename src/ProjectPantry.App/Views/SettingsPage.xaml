@@ -68,7 +68,7 @@
                 PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
 
             <TextBlock
-                Text="Your API key is stored securely using Windows Credential Locker."
+                Text="Your API key is stored securely with Windows user encryption, outside the pantry database."
                 FontSize="12"
                 Opacity="0.7"
                 TextWrapping="Wrap" />
