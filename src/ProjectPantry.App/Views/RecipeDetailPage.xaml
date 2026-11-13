@@ -28,6 +28,33 @@
                            Visibility="{x:Bind ViewModel.Recipe.HasDescription, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind ViewModel.Recipe.DetailSummaryText, Mode=OneWay}"
                            Style="{StaticResource PantryCaptionStyle}" />
+                <InfoBar Severity="Error" IsClosable="False"
+                            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+                    <Button Content="Start cooking"
+                            Style="{StaticResource PantryAccentButtonStyle}"
+                            Command="{x:Bind ViewModel.StartCookingCommand}" />
+
+                    <Border Style="{StaticResource PantryCardStyle}"
+                            Visibility="{x:Bind ViewModel.IsDiscardPromptVisible, Mode=OneWay}">
+                        <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                            <TextBlock Text="You're already cooking another recipe"
+                                    Style="{StaticResource PantrySectionHeadingStyle}" />
+                            <TextBlock Text="Starting this one discards your progress on:"
+                                    Style="{StaticResource PantryBodyStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.DiscardPromptRecipeTitle, Mode=OneWay}"
+                                    Style="{StaticResource PantryBodyStyle}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingDefault}">
+                                <Button Content="Discard and start"
+                                        Style="{StaticResource PantryButtonStyle}"
+                                        Command="{x:Bind ViewModel.DiscardAndStartCommand}" />
+                                <Button Content="Cancel"
+                                        Style="{StaticResource PantrySubtleButtonStyle}"
+                                        Command="{x:Bind ViewModel.CancelDiscardCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
             </StackPanel>
 
             <Border Style="{StaticResource PantryCardStyle}"

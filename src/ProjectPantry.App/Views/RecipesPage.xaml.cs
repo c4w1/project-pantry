@@ -30,4 +30,13 @@ public sealed partial class RecipesPage : Page
         if (sender is FrameworkElement { DataContext: RecipeItemViewModel recipe })
             ViewModel.OpenRecipeCommand.Execute(recipe);
     }
+
+    private async void AddRecipe_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new AddRecipeDialog { XamlRoot = XamlRoot };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.ViewModel.Result is { } recipe)
+        {
+            ViewModel.AddRecipe(recipe);
+        }
+    }
 }

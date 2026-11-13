@@ -130,7 +130,10 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     public partial bool IsConfirmingStop { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string ErrorMessage { get; private set; } = string.Empty;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     /// <summary>Leaves the screen with the session intact, so coming back resumes it.</summary>
     [RelayCommand]

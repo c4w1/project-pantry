@@ -145,6 +145,9 @@ public partial class App : Application
         services.AddTransient<RecipeGenerationViewModel>();   // AI-09
         services.AddTransient<RecipeDetailViewModel>();
 
+        services.AddTransient<AddRecipeViewModel>();
+        services.AddTransient<CookingModeViewModel>();
+
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
             // Fail loudly at startup on a bad registration rather than at the

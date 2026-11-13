@@ -94,10 +94,9 @@
         </StackPanel>
 
         <!-- Error bar -->
-        <InfoBar Grid.Row="1" Severity="Warning" IsOpen="True" IsClosable="False"
-                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                 Visibility="{x:Bind ViewModel.ErrorMessage, Mode=OneWay,
-                              Converter={StaticResource StringToVisibilityConverter}}" />
+        <InfoBar Grid.Row="1" Severity="Warning" IsClosable="False"
+         IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+         Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
 
         <!-- Stop confirmation -->
         <ContentDialog x:Name="StopDialog" />

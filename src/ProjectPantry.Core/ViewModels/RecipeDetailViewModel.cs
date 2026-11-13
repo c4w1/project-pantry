@@ -51,7 +51,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
     partial void OnRecipeChanged(RecipeItemViewModel? value)
     {
-        _recipeId = Guid.NewGuid();
+        _recipeId = value?.Id ?? Guid.Empty;
 
         Ingredients.Clear();
         Steps.Clear();
@@ -86,7 +86,10 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
     private void GoBack() => _navigation.GoBack();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string ErrorMessage { get; set; } = string.Empty;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     /// <summary>
     /// Set when a different recipe is already in progress;

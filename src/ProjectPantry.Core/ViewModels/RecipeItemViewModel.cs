@@ -67,6 +67,7 @@ public sealed class RecipeItemViewModel
     public bool HasIngredientsToBuy => IngredientsToBuy.Count > 0;
 
     public IReadOnlyList<RecipeStepItem> Steps { get; }
+    public Guid Id { get; } = Guid.NewGuid();
 
     public override string ToString() => Title;
 
