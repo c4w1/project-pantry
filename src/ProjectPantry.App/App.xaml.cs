@@ -127,6 +127,7 @@ public partial class App : Application
         services.AddSingleton<IRecipeModelClient>(sp => new GeminiRecipeClient(
             RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<GeminiRecipeClient>>()));
         services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
+        services.AddSingleton<IPantryAvailabilityService, PantryAvailabilityService>();
 
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<AddIngredientViewModel>();
@@ -147,6 +148,7 @@ public partial class App : Application
 
         services.AddTransient<AddRecipeViewModel>();
         services.AddTransient<CookingModeViewModel>();
+        services.AddTransient<PantryCheckViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

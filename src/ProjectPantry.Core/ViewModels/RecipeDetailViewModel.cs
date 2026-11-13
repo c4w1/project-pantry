@@ -18,12 +18,17 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
     public RecipeDetailViewModel(
         ICookingStarter cooking,
-        INavigationService navigation)
+        INavigationService navigation,
+        PantryCheckViewModel pantryCheck)
     {
         _cooking = cooking;
         _navigation = navigation;
+        PantryCheck = pantryCheck;
         Title = "Recipe";
     }
+
+    /// <summary>Read-only "what's missing from your pantry" panel. Never deducts anything.</summary>
+    public PantryCheckViewModel PantryCheck { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCookingCommand))]
@@ -63,6 +68,8 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
         if (value?.Recipe is not { } recipe)
         {
+            // No recipe: clear the pantry check too.
+            RefreshPantryCheck(immediate: true);
             return;
         }
 
@@ -86,6 +93,9 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         }
 
         UpdateScaledIngredients();
+
+        // Ingredients are loaded now, so check them against the pantry straight away.
+        RefreshPantryCheck(immediate: true);
     }
 
     // Triggered automatically by CommunityToolkit.Mvvm when TargetServings changes
@@ -94,7 +104,20 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         if (value > 0 && Recipe?.Recipe != null)
         {
             UpdateScaledIngredients();
+
+            // Debounced, so spinning the servings box doesn't hit the database on every click.
+            RefreshPantryCheck(immediate: false);
         }
+    }
+
+    /// <summary>
+    /// Re-runs the read-only pantry comparison for the current recipe and servings. The check catches and
+    /// logs its own failures, so the returned task is deliberately not observed.
+    /// </summary>
+    private void RefreshPantryCheck(bool immediate)
+    {
+        // A snapshot, so the check never sees the collection change underneath it.
+        _ = PantryCheck.RefreshAsync(Ingredients.ToList(), _baseServings, TargetServings, immediate);
     }
 
     private void UpdateScaledIngredients()
@@ -202,7 +225,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
             RecipeTitle: recipe.Title,
             // BaseServings must be the servings the required quantities are scaled to[cite: 2, 3]
             BaseServings: TargetServings,
-            
+
             Ingredients:
             [
                 .. Ingredients.Select((ingredient, index) =>
@@ -211,7 +234,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
                     decimal? scaledAmount = ingredient.Amount.HasValue
                         ? Math.Round(ingredient.Amount.Value * ((decimal)TargetServings / _baseServings), 3, MidpointRounding.AwayFromZero)
                         : null;
-                    
+
                     var scaledIngredient = ingredient with { Amount = scaledAmount };
 
                     return new RecipeIngredientRequirement(

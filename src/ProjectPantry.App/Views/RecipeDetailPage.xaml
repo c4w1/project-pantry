@@ -6,30 +6,56 @@
     Background="{ThemeResource PantryPageBackgroundBrush}">
 
     <ScrollViewer>
-        <Grid Padding="{StaticResource PagePadding}">
+        <!--
+            Wide window: recipe on the left, "Pantry check" card on the right (column 1, top aligned).
+            Narrow window (under 900): the card drops below the recipe instead of squeezing it.
+            Narrow is the default layout; the "Wide" visual state moves the card up and to the right.
+        -->
+        <Grid x:Name="RootGrid" Padding="{StaticResource PagePadding}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="{StaticResource FormMaxWidth}" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <StackPanel Spacing="{StaticResource SectionSpacing}">
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="LayoutStates">
+                    <VisualState x:Name="Narrow" />
+                    <VisualState x:Name="Wide">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="900" />
+                        </VisualState.StateTriggers>
+                        <VisualState.Setters>
+                            <Setter Target="PantryCheckCard.(Grid.Row)" Value="0" />
+                            <Setter Target="PantryCheckCard.(Grid.Column)" Value="1" />
+                            <Setter Target="PantryCheckCard.Margin" Value="24,0,0,0" />
+                            <Setter Target="PantryCheckCard.Width" Value="380" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+
+            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="{StaticResource SectionSpacing}">
 
                 <StackPanel Spacing="{StaticResource StackSpacingTight}">
                     <Button Content="Back to recipes"
                             Style="{StaticResource PantrySubtleButtonStyle}"
                             Command="{x:Bind ViewModel.GoBackCommand}" />
-                    
+
                     <TextBlock Text="{x:Bind ViewModel.Recipe.Title, Mode=OneWay}"
                                Style="{StaticResource PantryPageTitleStyle}"
                                TextWrapping="Wrap" />
-                    
+
                     <TextBlock Text="{x:Bind ViewModel.Recipe.Description, Mode=OneWay}"
                                Style="{StaticResource PantryPageSubtitleStyle}"
                                Visibility="{x:Bind ViewModel.Recipe.HasDescription, Mode=OneWay}" />
-                    
+
                     <TextBlock Text="{x:Bind ViewModel.Recipe.DetailSummaryText, Mode=OneWay}"
                                Style="{StaticResource PantryCaptionStyle}" />
-                    
+
                     <InfoBar Severity="Error" IsClosable="False"
                              IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                              Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
@@ -40,8 +66,8 @@
                                SmallChange="1"
                                SpinButtonPlacementMode="Compact"
                                Value="{x:Bind ViewModel.TargetServings, Mode=TwoWay}"
-                               Margin="0,8,0,8" 
-                               Width="150" 
+                               Margin="0,8,0,8"
+                               Width="150"
                                HorizontalAlignment="Left" />
 
                     <Button Content="Start cooking"
@@ -131,6 +157,78 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
+
+            <!-- Pantry check: read-only comparison of this recipe with the pantry. Nothing is deducted. -->
+            <Border x:Name="PantryCheckCard"
+                    Grid.Row="1" Grid.Column="0"
+                    Margin="0,16,0,0"
+                    VerticalAlignment="Top"
+                    Style="{StaticResource PantryCardStyle}"
+                    Visibility="{x:Bind ViewModel.PantryCheck.IsVisible, Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource StackSpacingDefault}">
+                    <TextBlock Text="Pantry check" Style="{StaticResource PantrySectionHeadingStyle}" />
+                    <TextBlock Text="Compares this recipe, at the servings you picked, with what's in your pantry. Nothing is removed from your pantry."
+                               Style="{StaticResource PantryCaptionStyle}"
+                               TextWrapping="Wrap" />
+
+                    <InfoBar Severity="Warning" IsClosable="False"
+                             IsOpen="{x:Bind ViewModel.PantryCheck.HasShortages, Mode=OneWay}"
+                             Title="{x:Bind ViewModel.PantryCheck.HeadlineText, Mode=OneWay}"
+                             Message="{x:Bind ViewModel.PantryCheck.SubText, Mode=OneWay}" />
+
+                    <InfoBar Severity="Informational" IsClosable="False"
+                             IsOpen="{x:Bind ViewModel.PantryCheck.HasNotices, Mode=OneWay}"
+                             Message="{x:Bind ViewModel.PantryCheck.NoticeText, Mode=OneWay}" />
+
+                    <InfoBar Severity="Success" IsClosable="False"
+                             IsOpen="{x:Bind ViewModel.PantryCheck.IsAllClear, Mode=OneWay}"
+                             Title="You have everything this recipe needs" />
+
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.PantryCheck.Lines, Mode=OneWay}"
+                                  AutomationProperties.Name="Pantry check results">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="{StaticResource StackSpacingDefault}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PantryCheckLineViewModel">
+                                <StackPanel Spacing="{StaticResource StackSpacingTight}">
+                                    <TextBlock Text="{x:Bind Title}"
+                                               Style="{StaticResource PantryBodyStyle}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind StatusText}"
+                                               Style="{StaticResource PantryBodyStyle}"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind DetailText}"
+                                               Style="{StaticResource PantryCaptionStyle}"
+                                               TextWrapping="Wrap" />
+
+                                    <!-- Only for similar-looking names: the user decides whether they are the same item. -->
+                                    <ItemsControl ItemsSource="{x:Bind Choices}"
+                                                  Visibility="{x:Bind HasChoices}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PantryFuzzyChoiceViewModel">
+                                                <StackPanel Orientation="Horizontal"
+                                                            Spacing="{StaticResource StackSpacingDefault}"
+                                                            Margin="0,4,0,0">
+                                                    <Button Content="{x:Bind ConfirmLabel}"
+                                                            Style="{StaticResource PantryButtonStyle}"
+                                                            Command="{x:Bind ConfirmCommand}" />
+                                                    <Button Content="{x:Bind RejectLabel}"
+                                                            Style="{StaticResource PantrySubtleButtonStyle}"
+                                                            Command="{x:Bind RejectCommand}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
         </Grid>
     </ScrollViewer>
 </Page>
