@@ -70,6 +70,11 @@
                                Width="150"
                                HorizontalAlignment="Left" />
 
+                    <Button Content="Save recipe"
+                            Style="{StaticResource PantryButtonStyle}"
+                            Command="{x:Bind ViewModel.SaveCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" />
+
                     <Button Content="Start cooking"
                             Style="{StaticResource PantryAccentButtonStyle}"
                             Command="{x:Bind ViewModel.StartCookingCommand}" />
