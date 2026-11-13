@@ -53,15 +53,17 @@
                 </StackPanel>
             </StackPanel>
 
+            <!-- intended to use as a timer, but for now, it will do nothing. RequestStopCommand is currently bound to nothing -->
             <Button Grid.Column="1"
+                    Content="Pause cooking"
+                    Style="{StaticResource PantrySubtleButtonStyle}"
+                    Command="{x:Bind ViewModel.RequestStopCommand}"
+                    Visibility="Collapsed" />
+
+            <Button Grid.Column="2"
                     Content="{x:Bind ViewModel.TextSizeToggleLabel, Mode=OneWay}"
                     Style="{StaticResource PantryButtonStyle}"
                     Command="{x:Bind ViewModel.ToggleTextSizeCommand}" />
-
-            <Button Grid.Column="2"
-                    Content="Stop cooking"
-                    Style="{StaticResource PantrySubtleButtonStyle}"
-                    Command="{x:Bind ViewModel.RequestStopCommand}" />
 
         </Grid>
 
@@ -111,23 +113,34 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <StackPanel Grid.Row="4"
-                    Orientation="Horizontal"
-                    Spacing="{StaticResource SpaceM}"
-                    HorizontalAlignment="Right"
-                    Visibility="{x:Bind ViewModel.HasSession, Mode=OneWay}">
+        <Grid Grid.Row="4" ColumnSpacing="12" VerticalAlignment="Bottom"
+              Visibility="{x:Bind ViewModel.HasSession, Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-            <Button
-                Content="Back to recipe"
-                Style="{StaticResource PantryButtonStyle}"
-                Command="{x:Bind ViewModel.ExitCommand}" />
+            <StackPanel Orientation="Horizontal" Spacing="12"
+                        Visibility="{x:Bind ViewModel.HasSteps, Mode=OneWay}">
+                <Button Content="Previous" Command="{x:Bind ViewModel.PreviousStepCommand}">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Left" />
+                    </Button.KeyboardAccelerators>
+                </Button>
+                <Button Content="Next" Command="{x:Bind ViewModel.NextStepCommand}">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Right" />
+                    </Button.KeyboardAccelerators>
+                </Button>
+            </StackPanel>
 
-            <Button
-                Content="Finish cooking"
-                Style="{StaticResource PantryAccentButtonStyle}"
-                Command="{x:Bind ViewModel.FinishCookingCommand}" />
-
-        </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+                <Button Content="Back to recipe" Command="{x:Bind ViewModel.ExitCommand}" />
+                <Button Content="Finish cooking" Style="{StaticResource AccentButtonStyle}"
+                        Command="{x:Bind ViewModel.FinishCookingCommand}" />
+            </StackPanel>
+        </Grid>
 
         <!-- No session -->
         <StackPanel Grid.Row="3"

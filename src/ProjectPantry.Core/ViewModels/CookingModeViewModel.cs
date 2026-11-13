@@ -96,6 +96,10 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     [NotifyPropertyChangedFor(nameof(CurrentStepText))]
     [NotifyPropertyChangedFor(nameof(StepPositionText))]
     [NotifyPropertyChangedFor(nameof(StepProgress))]
+    [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
+    [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousStepCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextStepCommand))]
     public partial CookingStepViewModel? CurrentStep { get; private set; }
 
     public string CurrentStepText => CurrentStep?.Text ?? string.Empty;
@@ -105,6 +109,35 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
     /// <summary>0…1, for the progress bar. 0 when there are no steps.</summary>
     public double StepProgress =>
         CurrentStep is { Total: > 0 } step ? (double)step.Ordinal / step.Total : 0d;
+
+    public bool CanGoPrevious => CurrentStep is { Ordinal: > 1 };
+
+    public bool CanGoNext => CurrentStep is { } step && step.Ordinal < step.Total;
+
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private void NextStep() => MoveBy(+1);
+
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private void PreviousStep() => MoveBy(-1);
+
+    private void MoveBy(int delta)
+    {
+        if (CurrentStep is not { } current)
+        {
+            return;
+        }
+
+        var target = current.Ordinal - 1 + delta;   // Ordinal is one-based, Steps is zero-based
+
+        if ((uint)target >= (uint)Steps.Count)
+        {
+            return;
+        }
+
+        // Don't set CurrentStep here. The store raises Changed and SyncFromStore moves the highlight,
+        // so there is one path, and the position survives navigating away and back.
+        _sessions.UpdateStep(Steps[target].Number);
+    }
 
     // ---- readability -----------------------------------------------------------------------
 
@@ -356,5 +389,7 @@ public partial class CookingModeViewModel : ViewModelBase, INavigationAware, IDi
 
         _disposed = true;
         Detach();
+
+        GC.SuppressFinalize(this);
     }
 }
