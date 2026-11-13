@@ -14,8 +14,8 @@
     </ContentDialog.Resources>
 
     <ScrollViewer MaxHeight="520">
-        <!-- MinWidth forces the dialog to stay wide even when the lists are empty -->
-        <StackPanel MinWidth="600" Spacing="{StaticResource StackSpacingDefault}">
+        <!-- Added right padding (24) to push content away from the scrollbar -->
+        <StackPanel MinWidth="600" Padding="0,0,24,0" Spacing="{StaticResource StackSpacingDefault}">
 
             <InfoBar Severity="Error"
                      IsClosable="False"
@@ -73,6 +73,9 @@
                       SelectedIndex="{x:Bind ViewModel.MealTypeIndex, Mode=TwoWay}" />
 
             <!-- Ingredients Section -->
+            <!-- Removed PantryCaptionStyle so it uses standard white text -->
+            <TextBlock Text="Ingredients" Margin="0,12,0,0"/>
+            
             <ItemsControl ItemsSource="{x:Bind ViewModel.Ingredients, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="viewmodels:ManualIngredientViewModel">
@@ -89,12 +92,10 @@
                                 <ColumnDefinition Width="Auto" /> <!-- Remove Button -->
                             </Grid.ColumnDefinitions>
 
-                            <!-- Row 0: Label -->
                             <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4" Style="{StaticResource PantryCaptionStyle}">
                                 <Run Text="Ingredient #" /><Run Text="{x:Bind Index, Mode=OneWay}" />
                             </TextBlock>
 
-                            <!-- Row 1: Inputs -->
                             <TextBox Grid.Row="1" Grid.Column="0" PlaceholderText="Ingredient name" 
                                      Style="{StaticResource PantryTextBoxStyle}" Text="{x:Bind Name, Mode=TwoWay}" />
 
@@ -112,7 +113,6 @@
                                     Style="{StaticResource PantrySubtleButtonStyle}" 
                                     Click="OnRemoveIngredientClick" ToolTipService.ToolTip="Remove ingredient" />
 
-                            <!-- Row 2: Description -->
                             <TextBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" 
                                      PlaceholderText="Description (optional)" 
                                      Style="{StaticResource PantryTextBoxStyle}" Text="{x:Bind Notes, Mode=TwoWay}" />
@@ -124,7 +124,8 @@
             <Button Content="+ Add Ingredient" Style="{StaticResource PantrySubtleButtonStyle}" Command="{x:Bind ViewModel.AddIngredientCommand}" />
 
             <!-- Steps Section -->
-            <TextBlock Text="Steps" Style="{StaticResource PantryCaptionStyle}" Margin="0,12,0,0"/>
+            <!-- Removed PantryCaptionStyle so it uses standard white text -->
+            <TextBlock Text="Steps" Margin="0,12,0,0"/>
             
             <ItemsControl ItemsSource="{x:Bind ViewModel.Steps, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
@@ -136,7 +137,6 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Step Number -->
                             <TextBlock Grid.Column="0" VerticalAlignment="Top" Margin="0,8,4,0">
                                 <Run Text="{x:Bind Index, Mode=OneWay}" /><Run Text="." />
                             </TextBlock>
