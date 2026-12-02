@@ -1,3 +1,4 @@
+using System.Globalization;
 using ProjectPantry.Core.Models;
 using ProjectPantry.Core.Models.Recipes;
 
@@ -70,9 +71,23 @@ public sealed class RecipeItemViewModel
 
     public override string ToString() => Title;
 
-    private string DetailTimeText => Recipe.TotalTimeMinutes > 0
-        ? $"{TotalTimeText} (prep {FormatMinutes(Recipe.PrepTimeMinutes)}, cook {FormatMinutes(Recipe.CookTimeMinutes)})"
-        : TotalTimeText;
+    /// <summary>
+    /// The total plus whichever of prep and cook the recipe gives. The parser stores a missing time as 0,
+    /// so a 0 part means "not given" (or none needed) and is left out rather than shown as "0 min".
+    /// </summary>
+    private string DetailTimeText
+    {
+        get
+        {
+            var parts = new List<string>(2);
+            if (Recipe.PrepTimeMinutes > 0)
+                parts.Add($"prep {FormatMinutes(Recipe.PrepTimeMinutes)}");
+            if (Recipe.CookTimeMinutes > 0)
+                parts.Add($"cook {FormatMinutes(Recipe.CookTimeMinutes)}");
+
+            return parts.Count == 0 ? TotalTimeText : $"{TotalTimeText} ({string.Join(", ", parts)})";
+        }
+    }
 
     private static string FormatMinutes(int minutes)
     {
@@ -90,10 +105,14 @@ public sealed class RecipeItemViewModel
     {
         var text = ingredient.Name;
 
-        if (ingredient.Amount is { } amount)
+        if (ingredient.Amount is { } rawAmount)
         {
+            // Plural agrees with the number shown: 0.999 cups displays as "1", so it reads "1 cup".
+            // A tiny positive amount would round to "0", which reads as "none", so it shows as "<0.01".
+            var amount = Math.Round(rawAmount, 2, MidpointRounding.AwayFromZero);
+            var number = amount == 0 && rawAmount > 0 ? "<0.01" : amount.ToString("0.##", CultureInfo.CurrentCulture);
             var unit = FormatUnit(amount, ingredient.Unit);
-            text = unit.Length == 0 ? $"{amount:0.##} {text}" : $"{amount:0.##} {unit} {text}";
+            text = unit.Length == 0 ? $"{number} {text}" : $"{number} {unit} {text}";
         }
 
         return string.IsNullOrWhiteSpace(ingredient.Notes) ? text : $"{text} ({ingredient.Notes.Trim()})";
