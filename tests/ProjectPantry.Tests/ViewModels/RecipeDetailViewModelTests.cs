@@ -1,5 +1,7 @@
+using ProjectPantry.Core.Data.Repositories;
 using ProjectPantry.Core.Models.Recipes;
 using ProjectPantry.Core.ViewModels;
+using ProjectPantry.Tests.Data;
 using ProjectPantry.Tests.Fixtures;
 
 namespace ProjectPantry.Tests.ViewModels;
@@ -43,5 +45,129 @@ public sealed class RecipeDetailViewModelTests
         vm.GoBackCommand.Execute(null);
 
         Assert.Equal(1, navigation.GoBackCalls);
+    }
+
+    [Fact]
+    public void A_generated_recipe_can_be_saved()
+    {
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+
+        vm.OnNavigatedTo(Omelette);
+
+        Assert.False(vm.IsSaved);
+        Assert.True(vm.CanSave);
+    }
+
+    [Fact]
+    public void Without_a_repository_nothing_can_be_saved()
+    {
+        var vm = new RecipeDetailViewModel(new FakeNavigationService());
+
+        vm.OnNavigatedTo(Omelette);
+
+        Assert.False(vm.CanSave);
+    }
+
+    /// <summary>REC-04: reopening a saved recipe shows the same details and doesn't offer to save it again.</summary>
+    [Fact]
+    public void A_saved_recipe_reopens_with_its_details_and_is_already_saved()
+    {
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+        var saved = new SavedRecipe(Guid.NewGuid(), Omelette.Recipe, DateTime.UtcNow);
+
+        vm.OnNavigatedTo(saved);
+
+        Assert.NotNull(vm.Recipe);
+        Assert.Same(Omelette.Recipe, vm.Recipe.Recipe);
+        Assert.Equal(Omelette.DetailSummaryText, vm.Recipe.DetailSummaryText);
+        Assert.Equal(Omelette.PantryIngredients, vm.Recipe.PantryIngredients);
+        Assert.Equal(Omelette.Steps, vm.Recipe.Steps);
+        Assert.True(vm.IsSaved);
+        Assert.False(vm.CanSave);
+    }
+
+    [Fact]
+    public async Task SaveCommand_saves_the_recipe_once_and_says_so()
+    {
+        var repository = new FakeSavedRecipeRepository();
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+        vm.OnNavigatedTo(Omelette);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Same(Omelette.Recipe, Assert.Single(repository.Saved));
+        Assert.True(vm.IsSaved);
+        Assert.False(vm.CanSave);
+        Assert.False(vm.IsSaving);
+        Assert.Equal("Saved to your recipes.", vm.SaveMessage);
+    }
+
+    [Fact]
+    public async Task A_failed_save_says_so_and_can_be_retried()
+    {
+        var repository = new FakeSavedRecipeRepository { Fail = true };
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+        vm.OnNavigatedTo(Omelette);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsSaved);
+        Assert.False(vm.IsSaving);
+        Assert.True(vm.CanSave);
+        Assert.Equal("This recipe could not be saved. Please try again.", vm.SaveMessage);
+    }
+
+    [Fact]
+    public async Task Navigating_away_clears_the_last_save_message()
+    {
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+        vm.OnNavigatedTo(Omelette);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        vm.OnNavigatedTo(Omelette);
+
+        Assert.Equal(string.Empty, vm.SaveMessage);
+    }
+
+    /// <summary>
+    /// The recipes page keeps its results, so the user can save, go back, reopen the same recipe and save
+    /// again. That must not leave two copies in the saved list.
+    /// </summary>
+    [Fact]
+    public async Task Saving_the_same_generated_recipe_after_reopening_it_keeps_one_copy()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var repository = new SavedRecipeRepository(test.Factory);
+        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+
+        vm.OnNavigatedTo(Omelette);
+        await vm.SaveCommand.ExecuteAsync(null);
+        vm.OnNavigatedTo(Omelette);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSaved);
+        Assert.Single(await repository.GetAllAsync());
+    }
+
+    private sealed class FakeSavedRecipeRepository : ISavedRecipeRepository
+    {
+        public List<RecipeDto> Saved { get; } = [];
+
+        public bool Fail { get; init; }
+
+        public Task<SavedRecipe> SaveAsync(RecipeDto recipe, CancellationToken cancellationToken = default)
+        {
+            if (Fail)
+                throw new InvalidOperationException("Disk full.");
+
+            Saved.Add(recipe);
+            return Task.FromResult(new SavedRecipe(Guid.NewGuid(), recipe, DateTime.UtcNow));
+        }
+
+        public Task<IReadOnlyList<SavedRecipe>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<SavedRecipe?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }
