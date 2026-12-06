@@ -16,7 +16,7 @@
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackSpacingTight}">
           <TextBlock Text="Upload a grocery receipt" Style="{StaticResource PantryPageTitleStyle}"/>
           <Button Style="{StaticResource PantryHelpButtonStyle}"
-                  ToolTipService.ToolTip="Choose or drop a JPG, PNG, or WebP image up to 5 MB. Check and correct the extracted text before classifying it; nothing is added until you approve the import."
+                  ToolTipService.ToolTip="Choose or drop a JPG, PNG, WebP, or HEIC image up to 20 MB. Check and correct the extracted text before classifying it; nothing is added until you approve the import."
                   AutomationProperties.Name="Help for receipt import">
             <FontIcon Glyph="&#xE897;" />
           </Button>

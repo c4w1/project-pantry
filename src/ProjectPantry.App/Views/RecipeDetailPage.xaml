@@ -56,6 +56,11 @@
                     <TextBlock Text="{x:Bind ViewModel.Recipe.DetailSummaryText, Mode=OneWay}"
                                Style="{StaticResource PantryCaptionStyle}" />
 
+                    <!-- "Saved to your recipes." or a retry message after Save (REC-04). -->
+                    <TextBlock Text="{x:Bind ViewModel.SaveMessage, Mode=OneWay}"
+                               Style="{StaticResource PantryCaptionStyle}"
+                               Foreground="{ThemeResource PantrySuccessBrush}" />
+
                     <InfoBar Severity="Error" IsClosable="False"
                              IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                              Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
