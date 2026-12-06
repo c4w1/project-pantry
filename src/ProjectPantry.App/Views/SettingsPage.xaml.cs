@@ -107,4 +107,14 @@ public sealed partial class SettingsPage : Page
 
         _viewModel.ApiKey = ApiKeyPasswordBox.Password;
     }
+
+    private void ThemeComboBox_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedValue: string preference })
+        {
+            ((global::ProjectPantry.App.MainWindow)App.MainWindow).ApplyTheme(preference);
+        }
+    }
 }

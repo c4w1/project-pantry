@@ -5,10 +5,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Background="{ThemeResource PantryPageBackgroundBrush}"
     mc:Ignorable="d">
 
-    <!-- No Style/Background set anywhere in this file: theming is UI-04. -->
     <NavigationView x:Name="NavView"
+                Background="{ThemeResource PantryPageBackgroundBrush}"
+                Foreground="{ThemeResource PantryTextPrimaryBrush}"
                 IsBackButtonVisible="Auto"
                 IsBackEnabled="False"
                 IsSettingsVisible="False"
@@ -16,12 +18,91 @@
                 ItemInvoked="NavView_ItemInvoked"
                 BackRequested="NavView_BackRequested">
 
+        <NavigationView.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundCheckedPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PantryNavigationSelectedBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="PantryNavigationSelectedBrush" />
+                        <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundChecked" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundCheckedPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="PantryAccentBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                        <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundCheckedPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PantryNavigationSelectedBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PantryNavigationHoverBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="PantryNavigationSelectedBrush" />
+                        <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundChecked" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundCheckedPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="PantryAccentBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="PantryPageBackgroundBrush" />
+                        <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PantryNavigationSelectedBrush" />
+                        <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundChecked" ResourceKey="PantryTextPrimaryBrush" />
+                        <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="SystemColorHighlightTextColorBrush" />
+                        <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="SystemColorHighlightColorBrush" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </NavigationView.Resources>
+
+        <NavigationView.PaneHeader>
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="{StaticResource SpaceS}"
+                Margin="12,0,8,0"
+                VerticalAlignment="Center">
+                <Image
+                    Width="{StaticResource SpaceXXL}"
+                    Height="{StaticResource ButtonMinHeight}"
+                    Stretch="Uniform"
+                    AutomationProperties.Name="Project Pantry logo">
+                    <Image.Source>
+                        <SvgImageSource UriSource="ms-appx:///Assets/Branding/project-pantry-logo.svg" />
+                    </Image.Source>
+                </Image>
+                <TextBlock
+                    Text="Project Pantry"
+                    Style="{StaticResource PantryCardHeadingStyle}"
+                    VerticalAlignment="Center" />
+            </StackPanel>
+        </NavigationView.PaneHeader>
+
         <NavigationView.MenuItems>
             <NavigationViewItem Content="Home" Icon="Home" Tag="Dashboard" />
             <NavigationViewItem Content="Pantry" Icon="AllApps" Tag="Inventory" />
+            <NavigationViewItem Content="Receipt Import" Icon="OpenFile" Tag="Receipts" />
             <NavigationViewItem Content="Recipes" Icon="Bookmarks" Tag="Recipes" />
             <NavigationViewItem Content="Saved Recipes" Icon="Favorite" Tag="SavedRecipes" />
-            <NavigationViewItem Content="Receipt Import" Icon="OpenFile" Tag="Receipts" />
             <NavigationViewItem Content="Receipt History" Icon="Library" Tag="ReceiptHistory" />
         </NavigationView.MenuItems>
 
