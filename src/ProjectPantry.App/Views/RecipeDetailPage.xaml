@@ -37,7 +37,7 @@
                            Style="{StaticResource PantryCaptionStyle}" />
                 <TextBlock Text="{x:Bind ViewModel.SaveMessage, Mode=OneWay}"
                            Style="{StaticResource PantryCaptionStyle}"
-                           Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                           Foreground="{ThemeResource PantrySuccessBrush}" />
             </StackPanel>
 
             <Border Style="{StaticResource PantryCardStyle}"

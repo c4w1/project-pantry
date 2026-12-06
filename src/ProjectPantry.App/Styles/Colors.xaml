@@ -27,22 +27,22 @@
         <!-- ================================ LIGHT ================================ -->
         <ResourceDictionary x:Key="Light">
 
-            <!-- Storyboard orange, darkened for contrast against a light surface.
-                 #F0A868 on white is ~1.4:1 against the background and reads as washed
-                 out; #C96E1E holds the same hue with usable separation. -->
-            <SolidColorBrush x:Key="PantryAccentBrush"        Color="#C96E1E" />
-            <SolidColorBrush x:Key="PantryAccentHoverBrush"   Color="#B56118" />
-            <SolidColorBrush x:Key="PantryAccentPressedBrush" Color="#9E5413" />
+            <!-- The orange is dark enough for both text on light surfaces and white
+                 text on accent buttons. Interaction states darken progressively. -->
+            <SolidColorBrush x:Key="PantryAccentBrush"        Color="#A65210" />
+            <SolidColorBrush x:Key="PantryAccentHoverBrush"   Color="#93480E" />
+            <SolidColorBrush x:Key="PantryAccentPressedBrush" Color="#7F3E0B" />
 
-            <!-- Text drawn ON the accent. White on #C96E1E is ~4.6:1, just over the
-                 floor, and it matches the stock WinUI accent-button convention. -->
+            <!-- White on the default accent is 5.47:1. -->
             <SolidColorBrush x:Key="PantryTextOnAccentBrush" Color="#FFFFFF" />
 
             <!-- Surfaces -->
             <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#F5EEE5" />
             <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#FFFCF7" />
-            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#D8C8B6" />
-            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#D8C8B6" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#99836C" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#99836C" />
+            <SolidColorBrush x:Key="PantryNavigationHoverBrush"   Color="#EFE4D7" />
+            <SolidColorBrush x:Key="PantryNavigationSelectedBrush" Color="#E6D3BE" />
 
             <!-- Text -->
             <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#2A2118" />
@@ -51,16 +51,16 @@
             <!-- Status. Used by the "low in stock" / "expiring soon" summary cards and,
                  later, by PAN-08's list rows. Never used as the only signal: the label
                  text carries the meaning, the colour reinforces it. -->
-            <SolidColorBrush x:Key="PantryWarningBrush" Color="#9A6700" />
+            <SolidColorBrush x:Key="PantryWarningBrush" Color="#885B00" />
             <SolidColorBrush x:Key="PantryDangerBrush"  Color="#B3261E" />
             <SolidColorBrush x:Key="PantrySuccessBrush" Color="#1E6E3C" />
 
             <!-- == WinUI overrides == -->
-            <SolidColorBrush x:Key="AccentFillColorDefaultBrush"       Color="#C96E1E" />
-            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush"     Color="#B56118" />
-            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush"      Color="#9E5413" />
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush"       Color="#A65210" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush"     Color="#93480E" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush"      Color="#7F3E0B" />
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush"   Color="#C96E1E" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush"   Color="#A65210" />
         </ResourceDictionary>
 
         <!-- ================================ DARK ================================= -->
@@ -81,8 +81,10 @@
                  slightly lifted content area) so UI-04 does not visually restyle APP-07. -->
             <SolidColorBrush x:Key="PantryPageBackgroundBrush" Color="#1B1713" />
             <SolidColorBrush x:Key="PantryCardBackgroundBrush" Color="#28211A" />
-            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#4B3B2C" />
-            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#4B3B2C" />
+            <SolidColorBrush x:Key="PantryCardBorderBrush"     Color="#80684E" />
+            <SolidColorBrush x:Key="PantryDividerBrush"        Color="#80684E" />
+            <SolidColorBrush x:Key="PantryNavigationHoverBrush"   Color="#3B3025" />
+            <SolidColorBrush x:Key="PantryNavigationSelectedBrush" Color="#4B3B2C" />
 
             <SolidColorBrush x:Key="PantryTextPrimaryBrush"   Color="#F5EBDD" />
             <SolidColorBrush x:Key="PantryTextSecondaryBrush" Color="#C7B7A4" />
@@ -135,6 +137,8 @@
             <StaticResource x:Key="PantryCardBackgroundBrush" ResourceKey="SystemColorWindowColorBrush" />
             <StaticResource x:Key="PantryCardBorderBrush"     ResourceKey="SystemColorWindowTextColorBrush" />
             <StaticResource x:Key="PantryDividerBrush"        ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="PantryNavigationHoverBrush"   ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="PantryNavigationSelectedBrush" ResourceKey="SystemColorHighlightColorBrush" />
 
             <StaticResource x:Key="PantryTextPrimaryBrush"   ResourceKey="SystemColorWindowTextColorBrush" />
             <StaticResource x:Key="PantryTextSecondaryBrush" ResourceKey="SystemColorWindowTextColorBrush" />

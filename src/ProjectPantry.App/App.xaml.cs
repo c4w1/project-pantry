@@ -193,6 +193,16 @@ public partial class App : Application
                 return;
             }
 
+            var savedTheme = await GetService<IUserSettingsRepository>()
+                .GetAsync(SettingsViewModel.ThemeSettingKey);
+            if (savedTheme is not null && !SettingsViewModel.IsSupportedThemePreference(savedTheme))
+            {
+                logger.LogWarning("Unsupported saved theme preference {ThemePreference}; using system theme", savedTheme);
+            }
+            window.ApplyTheme(SettingsViewModel.IsSupportedThemePreference(savedTheme)
+                ? savedTheme!
+                : SettingsViewModel.ThemeSystem);
+
             // The shell comes last so no page can query a database whose migrations haven't run yet.
             window.ShowShell();
         }

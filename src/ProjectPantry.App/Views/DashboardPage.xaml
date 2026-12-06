@@ -29,10 +29,27 @@
 
         <!-- Header. Nielsen #1: the title confirms which destination is showing. -->
         <StackPanel Grid.Row="0" Spacing="{StaticResource StackSpacingTight}">
-            <TextBlock Text="Project Pantry"
-                       Style="{StaticResource PantryPageTitleStyle}" />
-            <TextBlock Text="Here's what's in your kitchen right now."
-                       Style="{StaticResource PantryPageSubtitleStyle}" />
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="{StaticResource StackSpacingDefault}">
+                <Image
+                    Width="{StaticResource SpaceXXXL}"
+                    Height="{StaticResource ButtonMinHeight}"
+                    Stretch="Uniform"
+                    AutomationProperties.Name="Project Pantry logo">
+                    <Image.Source>
+                        <SvgImageSource UriSource="ms-appx:///Assets/Branding/project-pantry-logo.svg" />
+                    </Image.Source>
+                </Image>
+                <StackPanel
+                    Spacing="{StaticResource StackSpacingTight}"
+                    VerticalAlignment="Center">
+                    <TextBlock Text="Project Pantry"
+                               Style="{StaticResource PantryPageTitleStyle}" />
+                    <TextBlock Text="Here's what's in your kitchen right now."
+                               Style="{StaticResource PantryPageSubtitleStyle}" />
+                </StackPanel>
+            </StackPanel>
             <!-- Inside the header so a closed bar adds no empty row to the page's RowSpacing. -->
             <InfoBar Severity="Error" IsClosable="False"
                      IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"

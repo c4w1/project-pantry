@@ -28,9 +28,42 @@ public class SettingsViewModelTests
         await vm.LoadAsync();
 
         Assert.Equal("Anthropic", vm.SelectedAiProvider);
+        Assert.Equal(SettingsViewModel.ThemeSystem, vm.SelectedTheme);
         Assert.Equal(string.Empty, vm.ApiKey);
         Assert.Equal("Not configured", vm.ConnectionStatus);
         Assert.False(vm.IsBusy);
+    }
+
+    [Theory]
+    [InlineData(SettingsViewModel.ThemeSystem)]
+    [InlineData(SettingsViewModel.ThemeLight)]
+    [InlineData(SettingsViewModel.ThemeDark)]
+    public async Task SaveAsync_ThenLoadInNewViewModel_RestoresThemePreference(string theme)
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var first = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        first.SelectedTheme = theme;
+
+        await first.SaveAsync();
+
+        Assert.Equal(theme, await new UserSettingsRepository(test.Factory).GetAsync(SettingsViewModel.ThemeSettingKey));
+        var second = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        await second.LoadAsync();
+
+        Assert.Equal(theme, second.SelectedTheme);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WithUnsupportedSavedTheme_UsesSystemPreference()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var settings = new UserSettingsRepository(test.Factory);
+        await settings.SetAsync(SettingsViewModel.ThemeSettingKey, "Sepia");
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+
+        await vm.LoadAsync();
+
+        Assert.Equal(SettingsViewModel.ThemeSystem, vm.SelectedTheme);
     }
 
     [Fact]

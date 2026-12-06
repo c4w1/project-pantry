@@ -12,6 +12,10 @@ namespace ProjectPantry.Core.ViewModels;
 public partial class SettingsViewModel : ViewModelBase
 {
     private const string AiProviderKey = AiProviderNames.SettingKey;
+    public const string ThemeSettingKey = "Theme";
+    public const string ThemeSystem = "System";
+    public const string ThemeLight = "Light";
+    public const string ThemeDark = "Dark";
 
     private readonly IUserSettingsRepository _settingsRepository;
     private readonly IApiKeyStorageService _apiKeyStorageService;
@@ -36,6 +40,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string SelectedAiProvider { get; set; } = AiProviderNames.Default;
+
+    [ObservableProperty]
+    public partial string SelectedTheme { get; set; } = ThemeSystem;
 
     /// <summary>The models the selected provider offers.</summary>
     [ObservableProperty]
@@ -94,6 +101,17 @@ public partial class SettingsViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(savedProvider))
             {
                 SelectedAiProvider = savedProvider;
+            }
+
+            var savedTheme = await _settingsRepository.GetAsync(ThemeSettingKey);
+            if (savedTheme is null || IsSupportedThemePreference(savedTheme))
+            {
+                SelectedTheme = savedTheme ?? ThemeSystem;
+            }
+            else
+            {
+                _logger.LogWarning("Unsupported saved theme preference {ThemePreference}; using system theme", savedTheme);
+                SelectedTheme = ThemeSystem;
             }
 
             ReadReceiptsWithAi = AiReceiptOcrProcessor.IsTurnedOn(
@@ -165,9 +183,19 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            if (!IsSupportedThemePreference(SelectedTheme))
+            {
+                StatusMessage = "Choose System, Light, or Dark for the app theme.";
+                return;
+            }
+
             await _settingsRepository.SetAsync(
                 AiProviderKey,
                 SelectedAiProvider);
+
+            await _settingsRepository.SetAsync(
+                ThemeSettingKey,
+                SelectedTheme);
 
             if (SelectedAiModel is { } model)
             {
@@ -330,4 +358,7 @@ public partial class SettingsViewModel : ViewModelBase
         string apiKey,
         out string message)
         => ApiKeyFormatValidator.IsValid(provider, apiKey, out message);
+
+    public static bool IsSupportedThemePreference(string? preference)
+        => preference is ThemeSystem or ThemeLight or ThemeDark;
 }
