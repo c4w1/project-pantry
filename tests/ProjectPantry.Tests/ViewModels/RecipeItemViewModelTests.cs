@@ -90,6 +90,16 @@ public sealed class RecipeItemViewModelTests
             "Time not given · 2 servings · Breakfast",
             new RecipeItemViewModel(Recipe(prep: 0, cook: 0)).DetailSummaryText);
 
+    /// <summary>REC-02: a missing time is stored as 0, so it is left out instead of reading "0 min".</summary>
+    [Theory]
+    [InlineData(0, 20, "20 min (cook 20 min)")]
+    [InlineData(10, 0, "10 min (prep 10 min)")]
+    [InlineData(5, 90, "1 hr 35 min (prep 5 min, cook 1 hr 30 min)")]
+    public void DetailSummaryText_shows_only_the_times_the_recipe_gives(int prep, int cook, string expectedTime) =>
+        Assert.Equal(
+            $"{expectedTime} · 2 servings · Breakfast",
+            new RecipeItemViewModel(Recipe(prep: prep, cook: cook)).DetailSummaryText);
+
     [Fact]
     public void Ingredients_are_split_by_IsFromPantry_and_keep_their_order()
     {
@@ -143,6 +153,11 @@ public sealed class RecipeItemViewModelTests
     [InlineData(1, "pinch", "1 pinch Milk")]
     [InlineData(2, " clove ", "2 clove Milk")]
     [InlineData(2, "99", "2 99 Milk")]
+    [InlineData(0.999, "Cup", "1 cup Milk")]
+    [InlineData(1.004, "Cup", "1 cup Milk")]
+    [InlineData(1.005, "Cup", "1.01 cups Milk")]
+    [InlineData(0.004, "Gram", "<0.01 grams Milk")]
+    [InlineData(0.004, null, "<0.01 Milk")]
     public void An_ingredient_line_shows_its_amount_and_unit(double amount, string? unit, string expected) =>
         Assert.Equal(expected, Line((decimal)amount, unit));
 

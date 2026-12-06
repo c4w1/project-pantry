@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ProjectPantry.Core.Models.Cooking;
@@ -281,33 +280,10 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
             ]);
     }
 
-    private static string FormatIngredient(RecipeIngredientDto ingredient)
-    {
-        var parts = new List<string>();
-
-        if (ingredient.Amount is { } amount)
-        {
-            parts.Add(amount.ToString(CultureInfo.CurrentCulture));
-        }
-
-        if (!string.IsNullOrWhiteSpace(ingredient.Unit))
-        {
-            parts.Add(ingredient.Unit);
-        }
-
-        var quantityAndUnit = string.Join(" ", parts);
-
-        var displayText = string.IsNullOrEmpty(quantityAndUnit)
-            ? ingredient.Name
-            : $"{quantityAndUnit} {ingredient.Name}";
-
-        if (!string.IsNullOrWhiteSpace(ingredient.Notes))
-        {
-            displayText += $" ({ingredient.Notes})";
-        }
-
-        return displayText;
-    }
+    // REC-01: the scaled list and the cooking checklist use the same rounding and units as the unscaled
+    // recipe, so 0.999 cups still reads "1 cup" after the servings change.
+    private static string FormatIngredient(RecipeIngredientDto ingredient) =>
+        RecipeItemViewModel.FormatIngredient(ingredient);
 
     private static MeasurementUnit? ParseMeasurementUnit(string? unit)
     {

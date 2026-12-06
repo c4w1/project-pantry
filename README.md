@@ -214,6 +214,7 @@ Not built yet:
 
 - dietary and cooking-time filters
 - meal completion tracking that deducts what was cooked from the pantry
+- cooking history and nutrition estimates, deferred with the reasons in [`docs/sprint4/recipe-details.md`](docs/sprint4/recipe-details.md)
 - waste reporting
 
 The design notes for each lane are in [`docs/`](docs/).
