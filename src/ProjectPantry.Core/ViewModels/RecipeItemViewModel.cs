@@ -101,8 +101,11 @@ public sealed class RecipeItemViewModel
         return remainder == 0 ? $"{hours} hr" : $"{hours} hr {remainder} min";
     }
 
-    /// <summary>E.g. "2 cups Milk", "1 pinch Nutmeg", "4 Eggs" or "Salt (to taste)".</summary>
-    private static string FormatIngredient(RecipeIngredientDto ingredient)
+    /// <summary>
+    /// E.g. "2 cups Milk", "1 pinch Nutmeg", "4 Eggs" or "Salt (to taste)". Public so the detail page's
+    /// servings-scaled list reads the same as this one.
+    /// </summary>
+    public static string FormatIngredient(RecipeIngredientDto ingredient)
     {
         var text = ingredient.Name;
 

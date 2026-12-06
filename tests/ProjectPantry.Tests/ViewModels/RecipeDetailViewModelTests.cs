@@ -169,6 +169,29 @@ public sealed class RecipeDetailViewModelTests
         Assert.Single(await repository.GetAllAsync());
     }
 
+    /// <summary>
+    /// REC-01 with the servings box (REC-03): scaled amounts are rounded and their units pluralised the same
+    /// way as the recipe's own list, so a third of a cup reads "0.33 cups", not "0.333 Cup".
+    /// </summary>
+    [Fact]
+    public void Scaled_ingredients_read_like_the_recipe_list()
+    {
+        var pancakes = new RecipeItemViewModel(new RecipeDto(
+            "Pancakes", "", 3, 5, 10, MealType.Breakfast,
+            [new RecipeIngredientDto("Flour", 1m, "Cup", true)],
+            ["Mix and cook."]));
+        var vm = CreateViewModel(new FakeNavigationService());
+
+        vm.OnNavigatedTo(pancakes);
+        Assert.Equal("1 cup Flour", Assert.Single(vm.ScaledPantryIngredients));
+
+        vm.TargetServings = 1;
+        Assert.Equal("0.33 cups Flour", Assert.Single(vm.ScaledPantryIngredients));
+
+        vm.TargetServings = 6;
+        Assert.Equal("2 cups Flour", Assert.Single(vm.ScaledPantryIngredients));
+    }
+
     private sealed class FakeSavedRecipeRepository : ISavedRecipeRepository
     {
         public List<RecipeDto> Saved { get; } = [];
