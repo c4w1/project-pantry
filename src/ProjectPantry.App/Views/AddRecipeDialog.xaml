@@ -1,0 +1,157 @@
+<ContentDialog
+    x:Class="ProjectPantry.App.Views.AddRecipeDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:viewmodels="using:ProjectPantry.Core.ViewModels"
+    Title="Add a recipe"
+    PrimaryButtonText="Add recipe"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+
+    <ScrollViewer MaxHeight="520">
+        <!-- Added right padding (24) to push content away from the scrollbar -->
+        <StackPanel MinWidth="600" Padding="0,0,24,0" Spacing="{StaticResource StackSpacingDefault}">
+
+            <InfoBar Severity="Error"
+                     IsClosable="False"
+                     Title="Check your recipe"
+                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+            <TextBox Header="Title"
+                     AutomationProperties.Name="Recipe title"
+                     Style="{StaticResource PantryTextBoxStyle}"
+                     Text="{x:Bind ViewModel.TitleInput, Mode=TwoWay}" />
+
+            <TextBox Header="Description (optional)"
+                     AutomationProperties.Name="Recipe description"
+                     Style="{StaticResource PantryTextBoxStyle}"
+                     Text="{x:Bind ViewModel.DescriptionInput, Mode=TwoWay}" />
+
+            <Grid ColumnSpacing="{StaticResource CardSpacing}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <NumberBox Grid.Column="0"
+                           Header="Servings"
+                           Minimum="1"
+                           SmallChange="1"
+                           LargeChange="2"
+                           SpinButtonPlacementMode="Compact"
+                           Value="{x:Bind ViewModel.ServingsInput, Mode=TwoWay}" />
+
+                <NumberBox Grid.Column="1"
+                           Header="Prep (minutes)"
+                           Minimum="0"
+                           SmallChange="5"
+                           LargeChange="15"
+                           SpinButtonPlacementMode="Compact"
+                           Value="{x:Bind ViewModel.PrepMinutesInput, Mode=TwoWay}" />
+
+                <NumberBox Grid.Column="2"
+                           Header="Cook (minutes)"
+                           Minimum="0"
+                           SmallChange="5"
+                           LargeChange="15"
+                           SpinButtonPlacementMode="Compact"
+                           Value="{x:Bind ViewModel.CookMinutesInput, Mode=TwoWay}" />
+            </Grid>
+
+            <ComboBox Header="Meal type"
+                      HorizontalAlignment="Stretch"
+                      Style="{StaticResource PantryComboBoxStyle}"
+                      ItemsSource="{x:Bind ViewModel.MealTypeNames}"
+                      SelectedIndex="{x:Bind ViewModel.MealTypeIndex, Mode=TwoWay}" />
+
+            <!-- Ingredients Section -->
+            <!-- Removed PantryCaptionStyle so it uses standard white text -->
+            <TextBlock Text="Ingredients" Margin="0,12,0,0"/>
+            
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Ingredients, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ManualIngredientViewModel">
+                        <Grid RowSpacing="8" ColumnSpacing="8" Margin="0,0,0,16">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4*" />   <!-- Name -->
+                                <ColumnDefinition Width="1.5*" /> <!-- Qty -->
+                                <ColumnDefinition Width="2.5*" /> <!-- Unit -->
+                                <ColumnDefinition Width="Auto" /> <!-- Remove Button -->
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="4" Style="{StaticResource PantryCaptionStyle}">
+                                <Run Text="Ingredient #" /><Run Text="{x:Bind Index, Mode=OneWay}" />
+                            </TextBlock>
+
+                            <TextBox Grid.Row="1" Grid.Column="0" PlaceholderText="Ingredient name" 
+                                     Style="{StaticResource PantryTextBoxStyle}" Text="{x:Bind Name, Mode=TwoWay}" />
+
+                            <NumberBox Grid.Row="1" Grid.Column="1" PlaceholderText="Qty" Minimum="0" 
+                                       Value="{x:Bind AmountInput, Mode=TwoWay}" />
+                            
+                            <AutoSuggestBox Grid.Row="1" Grid.Column="2" 
+                                            PlaceholderText="Unit" 
+                                            HorizontalAlignment="Stretch"
+                                            Text="{x:Bind Unit, Mode=TwoWay}"
+                                            GotFocus="OnUnitGotFocus"
+                                            TextChanged="OnUnitTextChanged" />
+                            
+                            <Button Grid.Row="1" Grid.Column="3" Content="Remove" 
+                                    Style="{StaticResource PantrySubtleButtonStyle}" 
+                                    Click="OnRemoveIngredientClick" ToolTipService.ToolTip="Remove ingredient" />
+
+                            <TextBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" 
+                                     PlaceholderText="Description (optional)" 
+                                     Style="{StaticResource PantryTextBoxStyle}" Text="{x:Bind Notes, Mode=TwoWay}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Button Content="+ Add Ingredient" Style="{StaticResource PantrySubtleButtonStyle}" Command="{x:Bind ViewModel.AddIngredientCommand}" />
+
+            <!-- Steps Section -->
+            <!-- Removed PantryCaptionStyle so it uses standard white text -->
+            <TextBlock Text="Steps" Margin="0,12,0,0"/>
+            
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Steps, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ManualStepViewModel">
+                        <Grid ColumnSpacing="8" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" VerticalAlignment="Top" Margin="0,8,4,0">
+                                <Run Text="{x:Bind Index, Mode=OneWay}" /><Run Text="." />
+                            </TextBlock>
+
+                            <TextBox Grid.Column="1" PlaceholderText="Step description" Style="{StaticResource PantryTextBoxStyle}" Text="{x:Bind Text, Mode=TwoWay}" TextWrapping="Wrap" />
+                            
+                            <Button Grid.Column="2" Content="Remove" Style="{StaticResource PantrySubtleButtonStyle}" 
+                                    Click="OnRemoveStepClick" ToolTipService.ToolTip="Remove step" VerticalAlignment="Top"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Button Content="+ Add Step" Style="{StaticResource PantrySubtleButtonStyle}" Command="{x:Bind ViewModel.AddStepCommand}" />
+
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

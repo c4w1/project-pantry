@@ -94,6 +94,11 @@ public partial class App : Application
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
+        services.AddSingleton<ICookingSessionStore, CookingSessionStore>();
+        services.AddSingleton<ICookingStarter, CookingStarter>();
+        services.AddSingleton<ICookingNavigator, CookingNavigator>();
+        services.AddSingleton<IScreenAwakeService, ScreenAwakeService>();
+
         // AI-11: reads on this PC unless "Read receipts with AI" is on. Tesseract is registered as itself
         // because the AI processor falls back to it, and it is the IReceiptOcrProcessor everything else gets.
         services.AddSingleton<TesseractReceiptOcrProcessor>();
@@ -123,6 +128,9 @@ public partial class App : Application
         services.AddSingleton<IRecipeModelClient>(sp => new GeminiRecipeClient(
             RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<GeminiRecipeClient>>()));
         services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
+        services.AddSingleton<IPantryAvailabilityService, PantryAvailabilityService>();
+
+        services.AddSingleton<ICookingConsumptionService, CookingConsumptionService>();
 
         // ---- ViewModels (transient) ----------------------------------------
         services.AddTransient<AddIngredientViewModel>();
@@ -141,6 +149,11 @@ public partial class App : Application
         services.AddTransient<RecipeGenerationViewModel>();   // AI-09
         services.AddTransient<RecipeDetailViewModel>();
         services.AddTransient<SavedRecipesViewModel>();
+
+        services.AddTransient<AddRecipeViewModel>();
+        services.AddTransient<CookingModeViewModel>();
+        services.AddTransient<PantryCheckViewModel>();
+        services.AddTransient<FinishCookingViewModel>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

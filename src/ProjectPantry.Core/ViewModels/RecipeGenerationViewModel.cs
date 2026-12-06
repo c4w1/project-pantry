@@ -42,7 +42,10 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
 
     public IReadOnlyList<MealType> MealTypes { get; } = Enum.GetValues<MealType>();
 
-    /// <summary>Recipes from the last successful generation. Cleared when a new one starts.</summary>
+    /// <summary>
+    /// Recipes from the last successful generation, plus any added by hand with <see cref="AddRecipe"/>.
+    /// All of them are cleared when a new generation starts. Nothing here is saved.
+    /// </summary>
     public ObservableCollection<RecipeItemViewModel> Recipes { get; } = [];
 
     public bool HasRecipes => Recipes.Count > 0;
@@ -162,6 +165,18 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
 
     [RelayCommand]
     private void OpenRecipe(RecipeItemViewModel recipe) => _navigation.NavigateTo<RecipeDetailViewModel>(recipe);
+
+    /// <summary>
+    /// Adds a recipe the user typed in (the page's Add recipe dialog builds and checks it) to the top of the
+    /// list, so it opens, and later starts cooking, exactly like a generated one. The collection's change
+    /// handler refreshes <see cref="HasRecipes"/> and <see cref="ShowEmptyState"/>.
+    /// </summary>
+    public void AddRecipe(RecipeDto recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+
+        Recipes.Insert(0, new RecipeItemViewModel(recipe));
+    }
 
     /// <summary>Cancel with <c>GenerateCancelCommand</c>; a cancelled run leaves no error.</summary>
     [RelayCommand(IncludeCancelCommand = true)]

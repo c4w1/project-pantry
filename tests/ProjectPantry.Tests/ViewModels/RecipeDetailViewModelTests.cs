@@ -1,5 +1,7 @@
 using ProjectPantry.Core.Data.Repositories;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectPantry.Core.Models.Recipes;
+using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
 using ProjectPantry.Tests.Data;
 using ProjectPantry.Tests.Fixtures;
@@ -13,34 +15,52 @@ public sealed class RecipeDetailViewModelTests
         [new RecipeIngredientDto("Eggs", 4m, "Count", true)],
         ["Cook the eggs."]));
 
-    [Fact]
-    public void OnNavigatedTo_shows_the_recipe_it_was_given()
+    private static RecipeDetailViewModel CreateViewModel(
+        INavigationService navigation,
+        ISavedRecipeRepository? savedRecipes = null)
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService());
+        var pantryCheck = new PantryCheckViewModel(
+            availability: null!,
+            logger: NullLogger<PantryCheckViewModel>.Instance);
+
+        return new RecipeDetailViewModel(
+            cooking: null!,
+            navigation: navigation,
+            savedRecipes: savedRecipes,
+            pantryCheck: pantryCheck);
+    }
+
+    [Fact]
+    public void OnNavigatedTo_with_recipe_shows_the_recipe_it_was_given()
+    {
+        var vm = CreateViewModel(new FakeNavigationService());
 
         vm.OnNavigatedTo(Omelette);
 
         Assert.Same(Omelette, vm.Recipe);
+        Assert.False(vm.IsSaved);
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("not a recipe")]
-    public void OnNavigatedTo_with_anything_else_shows_nothing(object? parameter)
+    public void OnNavigatedTo_with_invalid_parameter_shows_nothing(
+        object? parameter)
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService());
-        vm.OnNavigatedTo(Omelette);
+        var vm = CreateViewModel(new FakeNavigationService());
 
+        vm.OnNavigatedTo(Omelette);
         vm.OnNavigatedTo(parameter);
 
         Assert.Null(vm.Recipe);
+        Assert.False(vm.IsSaved);
     }
 
     [Fact]
     public void GoBackCommand_goes_back()
     {
         var navigation = new FakeNavigationService();
-        var vm = new RecipeDetailViewModel(navigation);
+        var vm = CreateViewModel(navigation);
 
         vm.GoBackCommand.Execute(null);
 
@@ -50,7 +70,7 @@ public sealed class RecipeDetailViewModelTests
     [Fact]
     public void A_generated_recipe_can_be_saved()
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+        var vm = CreateViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
 
         vm.OnNavigatedTo(Omelette);
 
@@ -61,7 +81,7 @@ public sealed class RecipeDetailViewModelTests
     [Fact]
     public void Without_a_repository_nothing_can_be_saved()
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService());
+        var vm = CreateViewModel(new FakeNavigationService());
 
         vm.OnNavigatedTo(Omelette);
 
@@ -72,7 +92,7 @@ public sealed class RecipeDetailViewModelTests
     [Fact]
     public void A_saved_recipe_reopens_with_its_details_and_is_already_saved()
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+        var vm = CreateViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
         var saved = new SavedRecipe(Guid.NewGuid(), Omelette.Recipe, DateTime.UtcNow);
 
         vm.OnNavigatedTo(saved);
@@ -90,7 +110,7 @@ public sealed class RecipeDetailViewModelTests
     public async Task SaveCommand_saves_the_recipe_once_and_says_so()
     {
         var repository = new FakeSavedRecipeRepository();
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+        var vm = CreateViewModel(new FakeNavigationService(), repository);
         vm.OnNavigatedTo(Omelette);
 
         await vm.SaveCommand.ExecuteAsync(null);
@@ -106,7 +126,7 @@ public sealed class RecipeDetailViewModelTests
     public async Task A_failed_save_says_so_and_can_be_retried()
     {
         var repository = new FakeSavedRecipeRepository { Fail = true };
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+        var vm = CreateViewModel(new FakeNavigationService(), repository);
         vm.OnNavigatedTo(Omelette);
 
         await vm.SaveCommand.ExecuteAsync(null);
@@ -120,7 +140,7 @@ public sealed class RecipeDetailViewModelTests
     [Fact]
     public async Task Navigating_away_clears_the_last_save_message()
     {
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
+        var vm = CreateViewModel(new FakeNavigationService(), new FakeSavedRecipeRepository());
         vm.OnNavigatedTo(Omelette);
         await vm.SaveCommand.ExecuteAsync(null);
 
@@ -138,7 +158,7 @@ public sealed class RecipeDetailViewModelTests
     {
         using var test = await TestDatabase.CreateAsync();
         var repository = new SavedRecipeRepository(test.Factory);
-        var vm = new RecipeDetailViewModel(new FakeNavigationService(), repository);
+        var vm = CreateViewModel(new FakeNavigationService(), repository);
 
         vm.OnNavigatedTo(Omelette);
         await vm.SaveCommand.ExecuteAsync(null);
