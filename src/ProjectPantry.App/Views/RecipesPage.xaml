@@ -100,6 +100,9 @@
                                     Command="{x:Bind ViewModel.GenerateCommand}" />
                             <Button Content="Cancel"
                                     Command="{x:Bind ViewModel.GenerateCancelCommand}" />
+                            <Button Content="Manually Add Recipe"
+                                    AutomationProperties.Name="Add a recipe manually"
+                                    Click="AddRecipe_Click" />
                             <ProgressRing Width="20" Height="20"
                                           AutomationProperties.Name="Generating recipes"
                                           IsActive="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
