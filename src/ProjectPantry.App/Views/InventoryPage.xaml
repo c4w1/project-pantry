@@ -133,8 +133,16 @@
                                         Spacing="{StaticResource StackSpacingTight}">
                                 <TextBlock Text="{x:Bind IngredientName}"
                                            Style="{StaticResource PantryCardHeadingStyle}" />
-                                <TextBlock Text="{x:Bind TotalQuantityText}" Style="{StaticResource PantryBodySecondaryStyle}" />
-                                <TextBlock Text="{x:Bind EntryCountText}" Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind TotalQuantityText}"
+                                           Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind EntryCountText}"
+                                           Style="{StaticResource PantryBodySecondaryStyle}" />
+                                <TextBlock Text="{x:Bind LowStockStatusText}"
+                                           Style="{StaticResource PantryBodyWarningStyle}"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind ExpirationStatusText}"
+                                           Style="{StaticResource PantryBodyWarningStyle}"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
