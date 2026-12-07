@@ -105,6 +105,7 @@
                             <AutoSuggestBox Grid.Row="1" Grid.Column="2" 
                                             PlaceholderText="Unit" 
                                             HorizontalAlignment="Stretch"
+                                            ItemsSource="{x:Bind SuggestedUnits}"
                                             Text="{x:Bind Unit, Mode=TwoWay}"
                                             GotFocus="OnUnitGotFocus"
                                             TextChanged="OnUnitTextChanged" />

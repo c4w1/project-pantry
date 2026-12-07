@@ -106,13 +106,36 @@ public partial class AddRecipeViewModel : ViewModelBase
         var mealTypes = Enum.GetValues<MealType>();
         var mealType = MealTypeIndex >= 0 && MealTypeIndex < mealTypes.Length ? mealTypes[MealTypeIndex] : MealType.Any;
 
+        // Validate units before mapping the rows into recipe data
+        foreach (var ingredient in Ingredients)
+        {
+            if (string.IsNullOrWhiteSpace(ingredient.Unit))
+            {
+                continue;
+            }
+
+            var validUnit = ingredient.SuggestedUnits
+                .FirstOrDefault(u => u.Equals(ingredient.Unit.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (validUnit is null)
+            {
+                Result = null;
+                ErrorMessage = $"Invalid unit '{ingredient.Unit}' for ingredient #{ingredient.Index}. Select a unit from the list.";
+                return false;
+            }
+
+            ingredient.Unit = validUnit;
+        }
+
         // Map row ViewModels into the pure data records for the builder
-        var ingredientInputs = Ingredients.Select(i => new ManualIngredientInput(
-            i.Name,
-            double.IsNaN(i.AmountInput) ? null : (decimal)i.AmountInput,
-            string.IsNullOrWhiteSpace(i.Unit) ? null : i.Unit,
-            i.Notes
-        )).ToList();
+        var ingredientInputs = Ingredients.Select(i =>
+        {
+            return new ManualIngredientInput(
+                i.Name,
+                double.IsNaN(i.AmountInput) ? 0 : (decimal)i.AmountInput,
+                i.Unit,
+                i.Notes);
+        }).ToList();
 
         var stepInputs = Steps.Select(s => s.Text).ToList();
 
