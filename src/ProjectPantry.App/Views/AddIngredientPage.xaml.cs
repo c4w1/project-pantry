@@ -24,6 +24,17 @@ public sealed partial class AddIngredientPage : Page
         (ViewModel as INavigationAware)?.OnNavigatedTo(e.Parameter);
     }
 
+    private void AddAnotherIngredientButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ResetForAnotherIngredient();
+
+        FormScrollViewer.ChangeView(
+            horizontalOffset: null,
+            verticalOffset: 0,
+            zoomFactor: null,
+            disableAnimation: false);
+    }
+
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
         // A detail page should return cleanly to the pantry list without creating a

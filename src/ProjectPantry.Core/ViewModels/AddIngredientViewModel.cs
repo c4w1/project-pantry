@@ -161,6 +161,50 @@ public partial class AddIngredientViewModel : ViewModelBase
         _navigationService?.GoBack();
     }
 
+    /// <summary>Clears the completed form so another ingredient can be added.</summary>
+    public void ResetForAnotherIngredient()
+    {
+        _lookupCancellation?.Cancel();
+        _lookupCancellation?.Dispose();
+        _lookupCancellation = null;
+
+        _existingIngredientId = null;
+        _existingDefaultUnit = null;
+
+        IsCheckingIngredient = false;
+        IsExistingIngredient = false;
+        IsSaved = false;
+        IsBusy = false;
+
+        ExistingIngredientMessage = string.Empty;
+        ErrorMessage = string.Empty;
+
+        Title = "Add Ingredient";
+        Category = string.Empty;
+        DefaultUnit = MeasurementUnit.Count;
+        Quantity = 0;
+        Unit = MeasurementUnit.Count;
+        StorageLocation = StorageLocation.Pantry;
+        Store = string.Empty;
+
+        HasExpirationDate = false;
+        ExpirationDate = null;
+
+        HasPurchaseDate = false;
+        PurchaseDate = null;
+
+        // Set Name last because changing it also resets the ingredient lookup state.
+        Name = string.Empty;
+
+        SaveCommand.NotifyCanExecuteChanged();
+        AddAnotherPantryEntryCommand.NotifyCanExecuteChanged();
+
+        OnPropertyChanged(nameof(ValidationMessage));
+        OnPropertyChanged(nameof(SuccessMessage));
+        OnPropertyChanged(nameof(ShowNewIngredientFields));
+        OnPropertyChanged(nameof(ShowExistingPantryEntryFields));
+    }
+
     /// <summary>Explains why the current input cannot be saved, or is empty when it is valid.</summary>
     public string ValidationMessage
     {

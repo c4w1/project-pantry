@@ -9,7 +9,7 @@
         <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </Page.Resources>
 
-    <ScrollViewer>
+    <ScrollViewer x:Name="FormScrollViewer">
         <StackPanel Padding="{StaticResource PagePadding}"
                     Spacing="{StaticResource SectionSpacing}"
                     MaxWidth="{StaticResource FormMaxWidth}"
@@ -66,6 +66,7 @@
                 <TextBlock Text="Future pantry entries for this ingredient start with this unit."
                            Style="{StaticResource PantryBodySecondaryStyle}" />
             </StackPanel>
+
             <StackPanel Spacing="{StaticResource StackSpacingTight}"
                         Visibility="{Binding ShowExistingPantryEntryFields, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock Text="Unit" Style="{StaticResource PantryBodySecondaryStyle}" />
@@ -82,11 +83,13 @@
                           ItemsSource="{Binding AvailableStorageLocations}"
                           SelectedItem="{Binding StorageLocation, Mode=TwoWay}" />
             </StackPanel>
+
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <TextBlock Text="Store" Style="{StaticResource PantryBodySecondaryStyle}" />
                 <TextBox Style="{StaticResource PantryTextBoxStyle}"
                          Text="{Binding Store, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
+
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
                           Content="Has expiration date"
@@ -97,6 +100,7 @@
                 <TextBlock Text="Tomorrow is a suggestion; check the package label."
                            Style="{StaticResource PantryBodySecondaryStyle}" />
             </StackPanel>
+
             <StackPanel Spacing="{StaticResource StackSpacingTight}">
                 <CheckBox Style="{StaticResource PantryCheckBoxStyle}"
                           Content="Has purchase date"
@@ -110,6 +114,7 @@
                     Style="{StaticResource PantryAccentButtonStyle}"
                     Command="{Binding SaveCommand}"
                     Visibility="{Binding ShowNewIngredientFields, Converter={StaticResource BoolToVisibilityConverter}}" />
+
             <Button Content="Add Pantry Entry"
                     Style="{StaticResource PantryAccentButtonStyle}"
                     Command="{Binding AddAnotherPantryEntryCommand}"
@@ -117,8 +122,10 @@
 
             <TextBlock Text="{Binding ValidationMessage}"
                        Style="{StaticResource PantryBodyDangerStyle}" />
+
             <TextBlock Text="{Binding ErrorMessage}"
                        Style="{StaticResource PantryBodyDangerStyle}" />
+
             <TextBlock Text="{Binding SuccessMessage}"
                        Style="{StaticResource PantryBodySuccessStyle}" />
 
@@ -127,7 +134,14 @@
                         Style="{StaticResource PantryButtonStyle}"
                         Command="{Binding GoBackCommand}"
                         IsEnabled="{Binding IsSaved}" />
-                <Button Content="Cancel" Style="{StaticResource PantryButtonStyle}"
+
+                <Button Content="Add Another Ingredient"
+                        Style="{StaticResource PantryAccentButtonStyle}"
+                        Visibility="{Binding IsSaved, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Click="AddAnotherIngredientButton_Click" />
+
+                <Button Content="Cancel"
+                        Style="{StaticResource PantryButtonStyle}"
                         Click="CancelButton_Click" />
             </StackPanel>
         </StackPanel>
