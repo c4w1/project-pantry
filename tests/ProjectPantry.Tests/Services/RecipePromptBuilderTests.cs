@@ -73,6 +73,29 @@ public sealed class RecipePromptBuilderTests
         Assert.Contains("Servings per recipe: your choice", user);
         Assert.Contains("Maximum total time: no limit", user);
         Assert.Contains("Meal type: any", user);
+        Assert.Contains("Dietary preference: none", user);
+    }
+
+    [Fact]
+    public void Includes_dietary_preference_and_explicit_exclusions()
+    {
+        var user = Builder.Build(Request(new RecipeGenerationOptions(
+            DietaryPreference: DietaryPreference.GlutenFree,
+            ExcludedIngredients: ["peanuts", "milk"]))).UserText;
+
+        Assert.Contains("Dietary preference: gluten-free", user);
+        Assert.Contains("EXPLICIT INGREDIENT EXCLUSIONS:", user);
+        Assert.Contains("- peanuts", user);
+        Assert.Contains("- milk", user);
+        Assert.Contains("Do not include these ingredients", user);
+    }
+
+    [Fact]
+    public void Invalid_dietary_preference_is_rendered_as_no_preference()
+    {
+        var user = Builder.Build(Request(new RecipeGenerationOptions(DietaryPreference: (DietaryPreference)99))).UserText;
+
+        Assert.Contains("Dietary preference: none", user);
     }
 
     [Fact]

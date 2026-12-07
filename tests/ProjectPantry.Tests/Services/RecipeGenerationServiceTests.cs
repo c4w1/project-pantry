@@ -265,6 +265,47 @@ public sealed class RecipeGenerationServiceTests
     }
 
     [Fact]
+    public async Task Excluded_ingredient_is_retried_and_never_returned()
+    {
+        var harness = new Harness();
+        var unsafeJson = RecipeReplies.ValidJson.Replace("Feta Cheese", "Peanuts", StringComparison.Ordinal);
+        harness.Http
+            .Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(unsafeJson))
+            .Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(RecipeReplies.ValidJson));
+        var request = RecipeReplies.Request() with
+        {
+            Options = RecipeReplies.Request().Options with { ExcludedIngredients = ["peanut"] }
+        };
+
+        var result = await harness.Service().GenerateAsync(request);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, harness.Http.Requests.Count);
+        Assert.DoesNotContain(Assert.Single(result.Recipes).Ingredients,
+            ingredient => ingredient.Name.Contains("peanut", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("EXPLICIT INGREDIENT EXCLUSIONS", harness.Http.Requests[0].Body);
+    }
+
+    [Fact]
+    public async Task Recipes_with_only_excluded_ingredients_fail_after_the_retry()
+    {
+        var harness = new Harness();
+        var unsafeJson = RecipeReplies.ValidJson.Replace("Feta Cheese", "Peanuts", StringComparison.Ordinal);
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.Anthropic(unsafeJson));
+        var request = RecipeReplies.Request() with
+        {
+            Options = RecipeReplies.Request().Options with { ExcludedIngredients = ["peanut"] }
+        };
+
+        var result = await harness.Service().GenerateAsync(request);
+
+        Assert.Equal(RecipeGenerationFailure.ExcludedIngredientDetected, result.Failure);
+        Assert.Empty(result.Recipes);
+        Assert.Equal(RecipeGenerationService.MaxAttempts, harness.Http.Requests.Count);
+        Assert.Contains("cannot guarantee allergen safety", result.Message);
+    }
+
+    [Fact]
     public async Task Cancellation_propagates()
     {
         var harness = new Harness();

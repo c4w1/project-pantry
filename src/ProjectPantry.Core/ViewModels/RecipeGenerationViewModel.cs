@@ -42,6 +42,8 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
 
     public IReadOnlyList<MealType> MealTypes { get; } = Enum.GetValues<MealType>();
 
+    public IReadOnlyList<DietaryPreference> DietaryPreferences { get; } = Enum.GetValues<DietaryPreference>();
+
     /// <summary>
     /// Recipes from the last successful generation, plus any added by hand with <see cref="AddRecipe"/>.
     /// All of them are cleared when a new generation starts. Nothing here is saved.
@@ -63,6 +65,13 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
 
     [ObservableProperty]
     public partial MealType SelectedMealType { get; set; } = MealType.Any;
+
+    [ObservableProperty]
+    public partial DietaryPreference SelectedDietaryPreference { get; set; } = DietaryPreference.Any;
+
+    /// <summary>Comma, semicolon, or line-separated ingredient names that must not be shown in results.</summary>
+    [ObservableProperty]
+    public partial string ExcludedIngredientsText { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RecipeCountInput))]
@@ -193,9 +202,16 @@ public partial class RecipeGenerationViewModel : ViewModelBase, INavigationAware
         try
         {
             var pantry = await _snapshotBuilder.BuildAsync(cancellationToken);
+            var exclusions = RecipeFilterRules.ParseExcludedIngredients(ExcludedIngredientsText);
             var request = new RecipeGenerationRequest(
                 pantry,
-                new RecipeGenerationOptions(Servings, MaxTotalTimeMinutes, SelectedMealType, RecipeCount));
+                new RecipeGenerationOptions(
+                    Servings,
+                    MaxTotalTimeMinutes,
+                    SelectedMealType,
+                    RecipeCount,
+                    SelectedDietaryPreference,
+                    exclusions.Count == 0 ? null : exclusions));
 
             var result = await _generationService.GenerateAsync(request, cancellationToken);
 

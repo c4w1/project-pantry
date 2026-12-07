@@ -51,6 +51,21 @@ public sealed class RecipeGenerationViewModelTests
     }
 
     [Fact]
+    public async Task Generate_sends_dietary_preference_and_parsed_exclusions()
+    {
+        var service = new FakeGenerationService(RecipeGenerationResult.Succeeded([Omelette]));
+        var vm = Create(service);
+        vm.SelectedDietaryPreference = DietaryPreference.Vegan;
+        vm.ExcludedIngredientsText = " peanuts; Milk\n peanuts ";
+
+        await vm.GenerateCommand.ExecuteAsync(null);
+
+        var options = service.LastRequest!.Options;
+        Assert.Equal(DietaryPreference.Vegan, options.DietaryPreference);
+        Assert.Equal(["peanuts", "Milk"], options.ExcludedIngredients);
+    }
+
+    [Fact]
     public async Task IsGenerating_and_IsBusy_are_true_only_while_the_request_runs()
     {
         var gate = new TaskCompletionSource<RecipeGenerationResult>();
@@ -272,6 +287,14 @@ public sealed class RecipeGenerationViewModelTests
         var vm = Create(new FakeGenerationService(RecipeGenerationResult.Succeeded([Omelette])));
 
         Assert.Equal(Enum.GetValues<MealType>(), vm.MealTypes);
+    }
+
+    [Fact]
+    public void The_dietary_preferences_list_every_option()
+    {
+        var vm = Create(new FakeGenerationService(RecipeGenerationResult.Succeeded([Omelette])));
+
+        Assert.Equal(Enum.GetValues<DietaryPreference>(), vm.DietaryPreferences);
     }
 
     [Theory]

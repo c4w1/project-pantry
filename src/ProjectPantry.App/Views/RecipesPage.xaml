@@ -48,6 +48,9 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <NumberBox Grid.Row="0" Grid.Column="0"
@@ -92,7 +95,28 @@
                                    VerticalAlignment="Bottom"
                                    Value="{x:Bind ViewModel.RecipeCountInput, Mode=TwoWay}" />
 
-                        <StackPanel Grid.Row="2" Grid.ColumnSpan="2"
+                        <ComboBox Grid.Row="2" Grid.Column="0"
+                                  Header="Dietary preference"
+                                  AutomationProperties.Name="Dietary preference"
+                                  HorizontalAlignment="Stretch"
+                                  Style="{StaticResource PantryComboBoxStyle}"
+                                  ItemsSource="{Binding DietaryPreferences}"
+                                  SelectedItem="{Binding SelectedDietaryPreference, Mode=TwoWay}" />
+
+                        <TextBox Grid.Row="3" Grid.ColumnSpan="2"
+                                 Header="Exclude ingredients or allergens"
+                                 AutomationProperties.Name="Excluded ingredients or allergens"
+                                 PlaceholderText="For example: peanuts, shellfish, milk"
+                                 Text="{x:Bind ViewModel.ExcludedIngredientsText, Mode=TwoWay}" />
+
+                        <InfoBar Grid.Row="4" Grid.ColumnSpan="2"
+                                 IsClosable="False"
+                                 IsOpen="True"
+                                 Severity="Warning"
+                                 Title="Allergy safety"
+                                 Message="Ingredient exclusions are checked only against returned ingredient names. AI-generated recipes cannot guarantee allergy safety or prevent cross-contamination." />
+
+                        <StackPanel Grid.Row="5" Grid.ColumnSpan="2"
                                     Orientation="Horizontal"
                                     Spacing="{StaticResource StackSpacingDefault}">
                             <Button Content="Generate"

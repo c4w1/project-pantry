@@ -53,6 +53,7 @@ public sealed class RecipeGenerationService(
         var cleaned = request with { Pantry = pantry, Options = Normalize(request.Options) };
         var prompt = promptBuilder.Build(cleaned);
 
+        var excludedRecipeSeen = false;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             var reply = await client.CompleteAsync(prompt, config.ApiKey, config.Model, cancellationToken);
@@ -64,17 +65,37 @@ public sealed class RecipeGenerationService(
             var recipes = responseParser.Parse(reply.Text, cleaned);
             if (recipes.Count > 0)
             {
-                logger.LogInformation("{Provider} {Model} returned {RecipeCount} recipes on attempt {Attempt}",
-                    config.Provider, config.Model.Id, recipes.Count, attempt);
-                return RecipeGenerationResult.Succeeded(recipes);
+                var allowedRecipes = recipes
+                    .Where(recipe => RecipeFilterRules.FindExcludedIngredients(recipe, cleaned.Options.ExcludedIngredients).Count == 0)
+                    .ToList();
+
+                if (allowedRecipes.Count > 0)
+                {
+                    if (allowedRecipes.Count != recipes.Count)
+                        logger.LogWarning("Discarded {RejectedRecipeCount} generated recipe(s) that named excluded ingredients",
+                            recipes.Count - allowedRecipes.Count);
+
+                    logger.LogInformation("{Provider} {Model} returned {RecipeCount} recipes on attempt {Attempt}",
+                        config.Provider, config.Model.Id, allowedRecipes.Count, attempt);
+                    return RecipeGenerationResult.Succeeded(allowedRecipes);
+                }
+
+                excludedRecipeSeen = true;
+                logger.LogWarning("Every generated recipe named an explicitly excluded ingredient (attempt {Attempt} of {MaxAttempts})",
+                    attempt, MaxAttempts);
+                continue;
+
             }
 
             logger.LogWarning("{Provider} reply had no usable recipe (attempt {Attempt} of {MaxAttempts})",
                 config.Provider, attempt, MaxAttempts);
         }
 
-        return RecipeGenerationResult.Failed(RecipeGenerationFailure.MalformedResponse,
-            "The AI's reply couldn't be read as recipes. Try again, or change the options.");
+        return excludedRecipeSeen
+            ? RecipeGenerationResult.Failed(RecipeGenerationFailure.ExcludedIngredientDetected,
+                "The AI included an explicitly excluded ingredient. No recipes were shown. Try again or revise the restrictions. AI recipes cannot guarantee allergen safety or prevent cross-contamination.")
+            : RecipeGenerationResult.Failed(RecipeGenerationFailure.MalformedResponse,
+                "The AI's reply couldn't be read as recipes. Try again, or change the options.");
     }
 
     /// <summary>Out-of-range options are repaired rather than rejected: a bad value means "no preference".</summary>
@@ -86,7 +107,9 @@ public sealed class RecipeGenerationService(
             Servings = options.Servings is > 0 ? options.Servings : null,
             MaxTotalTimeMinutes = options.MaxTotalTimeMinutes is > 0 ? options.MaxTotalTimeMinutes : null,
             MealType = Enum.IsDefined(options.MealType) ? options.MealType : MealType.Any,
-            RecipeCount = Math.Clamp(options.RecipeCount, 1, RecipeContractValidation.MaxRecipeCount)
+            RecipeCount = Math.Clamp(options.RecipeCount, 1, RecipeContractValidation.MaxRecipeCount),
+            DietaryPreference = Enum.IsDefined(options.DietaryPreference) ? options.DietaryPreference : DietaryPreference.Any,
+            ExcludedIngredients = RecipeFilterRules.NormalizeExclusions(options.ExcludedIngredients)
         };
     }
 }
