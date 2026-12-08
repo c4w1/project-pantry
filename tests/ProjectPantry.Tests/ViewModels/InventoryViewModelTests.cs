@@ -137,6 +137,27 @@ public partial class InventoryViewModelTests
     }
 
     [Fact]
+    public async Task ClearingDetailsSelection_RestoresSelectedGroupEntryAndActions()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var ingredients = new IngredientRepository(test.Factory);
+        var inventory = new InventoryRepository(test.Factory);
+        var milk = await ingredients.AddAsync(new IngredientEntity { Name = "Milk" });
+        await inventory.AddAsync(new InventoryItemEntity { IngredientId = milk.Id, Quantity = 2 });
+        var vm = new InventoryViewModel(inventory, new FakeNavigationService());
+        await vm.LoadAsync();
+
+        // Simulates the TwoWay ListView selection being reset while returning to the cached page.
+        vm.SelectedInventoryItem = null;
+
+        Assert.NotNull(vm.SelectedInventoryItem);
+        Assert.Equal(milk.Id, vm.SelectedInventoryItem!.IngredientId);
+        Assert.True(vm.EditIngredientCommand.CanExecute(null));
+        Assert.True(vm.EditInventoryItemCommand.CanExecute(null));
+        Assert.True(vm.HasSelectedInventoryItem);
+    }
+
+    [Fact]
     public async Task EditCommands_NavigateToTheMatchingEditorWithSelectedRecordId()
     {
         using var test = await TestDatabase.CreateAsync();

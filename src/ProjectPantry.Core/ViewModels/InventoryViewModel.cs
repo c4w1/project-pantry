@@ -409,8 +409,18 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
     partial void OnSelectedInventoryItemChanged(InventoryItemEntity? value)
     {
         RefreshSelectedIngredientDetails();
-        if (_isRebuildingGroups || value is null)
+        if (_isRebuildingGroups)
             return;
+
+        // The details ListView can clear its TwoWay SelectedItem while its ItemsSource
+        // is refreshed on return to this cached page. Keep a selected group actionable.
+        if (value is null)
+        {
+            if (SelectedInventoryGroup is { Entries.Count: > 0 } group)
+                SelectedInventoryItem = group.Entries[0];
+
+            return;
+        }
 
         SelectedInventoryGroup = InventoryGroups.FirstOrDefault(group =>
             group.Entries.Any(entry => entry.Id == value.Id));
