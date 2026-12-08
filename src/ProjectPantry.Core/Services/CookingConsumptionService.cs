@@ -103,9 +103,11 @@ public sealed class CookingConsumptionService(
                 var id = ingredientId.Value;
                 var unit = entry.Unit;
 
-                // Tracked on purpose: changes are saved once, with the ledger row. Soonest expiration
-                // first (no date last) is the order the inventory repository already uses.
+                // Soonest expiration first (no date last) is the order the inventory repository
+                // already uses. Updating against the quantity read here avoids depending on the
+                // UpdatedAt text representation for SQLite's optimistic concurrency check.
                 var rows = await db.InventoryItems
+                    .AsNoTracking()
                     .Where(x => x.IngredientId == id && x.Unit == unit && x.Quantity > 0)
                     .OrderBy(x => x.ExpirationDate == null)
                     .ThenBy(x => x.ExpirationDate)
@@ -134,7 +136,20 @@ public sealed class CookingConsumptionService(
 
                     // Taking the whole row sets exactly 0 instead of subtracting, so floating point
                     // can never leave a sliver like 1E-17 behind.
-                    row.Quantity = take >= available ? 0d : ToDouble(available - take);
+                    var quantityAfter = take >= available ? 0d : ToDouble(available - take);
+                    var affected = await db.InventoryItems
+                        .Where(x => x.Id == row.Id && x.Quantity == row.Quantity)
+                        .ExecuteUpdateAsync(
+                            setters => setters
+                                .SetProperty(x => x.Quantity, quantityAfter)
+                                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow),
+                            cancellationToken);
+
+                    if (affected != 1)
+                    {
+                        throw new DbUpdateConcurrencyException(
+                            $"Inventory row {row.Id} changed while cooking consumption was being applied.");
+                    }
 
                     remaining -= take;
                     deducted += take;

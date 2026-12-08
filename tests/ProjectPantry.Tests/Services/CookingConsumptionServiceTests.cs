@@ -91,6 +91,26 @@ public sealed class CookingConsumptionServiceTests
     }
 
     [Fact]
+    public async Task Applying_deducts_inventory_with_a_legacy_timestamp_format()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var eggs = await SeedAsync(test, "Eggs", MeasurementUnit.Count, (12.0, null));
+
+        await using (var db = test.Factory.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "UPDATE Inventory SET UpdatedAt = '2026-12-06 12:00:00' WHERE IngredientId = {0}",
+                eggs);
+        }
+
+        var result = await CreateService(test).ApplyAsync(
+            Confirmation(entries: [new ConsumptionEntry(1, "Eggs", MeasurementUnit.Count, 2m)]));
+
+        Assert.Equal(CookingConsumptionStatus.Applied, result.Status);
+        Assert.Equal(new[] { 10.0 }, await QuantitiesAsync(test, eggs));
+    }
+
+    [Fact]
     public async Task Ingredients_missing_from_the_pantry_or_in_another_unit_are_reported_not_deducted()
     {
         using var test = await TestDatabase.CreateAsync();
