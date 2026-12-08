@@ -189,6 +189,7 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
             return false;
 
         IsBusy = true;
+        NotifyInventoryStateChanged();
         NotifySelectionCommands();
         ErrorMessage = string.Empty;
 
@@ -212,6 +213,7 @@ public partial class InventoryViewModel : ViewModelBase, INavigationAware
         finally
         {
             IsBusy = false;
+            NotifyInventoryStateChanged();
             NotifySelectionCommands();
         }
     }

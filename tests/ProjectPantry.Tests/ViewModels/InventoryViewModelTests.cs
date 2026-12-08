@@ -190,6 +190,12 @@ public partial class InventoryViewModelTests
         await inventory.AddAsync(new InventoryItemEntity { IngredientId = eggs.Id, Quantity = 12 });
         var vm = new InventoryViewModel(inventory, new FakeNavigationService());
         await vm.LoadAsync();
+        var inventoryVisibilityNotifications = new List<bool>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(InventoryViewModel.HasInventoryItems))
+                inventoryVisibilityNotifications.Add(vm.HasInventoryItems);
+        };
 
         var deleted = await vm.DeleteInventoryItemAsync(milkRow.Id);
 
@@ -198,6 +204,8 @@ public partial class InventoryViewModelTests
         Assert.NotNull(await ingredients.GetByIdAsync(milk.Id));
         Assert.Single(vm.InventoryItems);
         Assert.Equal("Eggs", vm.SelectedInventoryItem!.Ingredient!.Name);
+        Assert.False(inventoryVisibilityNotifications[0]);
+        Assert.True(inventoryVisibilityNotifications[^1]);
     }
 
     [Fact]
