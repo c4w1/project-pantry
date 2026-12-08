@@ -16,6 +16,19 @@ public enum MealType
 }
 
 /// <summary>
+/// Dietary guidance sent to the recipe model. This is a preference request, not an allergy-safety
+/// guarantee; use <see cref="RecipeGenerationOptions.ExcludedIngredients"/> for explicit ingredient checks.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DietaryPreference>))]
+public enum DietaryPreference
+{
+    Any,
+    Vegetarian,
+    Vegan,
+    GlutenFree
+}
+
+/// <summary>
 /// One pantry ingredient the AI may use. Quantity and Unit are the stored amount as the user entered it
 /// (no conversion); Quantity is always positive. Rows with the same name and unit are combined, keeping
 /// the soonest ExpirationDate.
@@ -32,7 +45,9 @@ public sealed record RecipeGenerationOptions(
     int? Servings = null,
     int? MaxTotalTimeMinutes = null,
     MealType MealType = MealType.Any,
-    int RecipeCount = 3);
+    int RecipeCount = 3,
+    DietaryPreference DietaryPreference = DietaryPreference.Any,
+    IReadOnlyList<string>? ExcludedIngredients = null);
 
 /// <summary>AI-01 input: the pantry snapshot (AI-05 output) plus the user's options.</summary>
 public sealed record RecipeGenerationRequest(
@@ -81,6 +96,8 @@ public enum RecipeGenerationFailure
     EmptyResponse,
     /// <summary>The reply had no usable recipe after one retry.</summary>
     MalformedResponse,
+    /// <summary>Every generated recipe named an explicitly excluded ingredient.</summary>
+    ExcludedIngredientDetected,
     /// <summary>The pantry snapshot has nothing to cook with.</summary>
     NoUsablePantryData
 }

@@ -103,6 +103,7 @@ public sealed class RecipePromptBuilder(TimeProvider timeProvider) : IRecipeProm
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         var options = request.Options ?? new RecipeGenerationOptions();
+        var exclusions = RecipeFilterRules.NormalizeExclusions(options.ExcludedIngredients);
         var user = new StringBuilder();
 
         user.AppendLine($"Today is {today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.");
@@ -130,9 +131,27 @@ public sealed class RecipePromptBuilder(TimeProvider timeProvider) : IRecipeProm
         user.AppendLine(options.MealType == MealType.Any
             ? "- Meal type: any"
             : $"- Meal type: {options.MealType}");
+        user.AppendLine(Enum.IsDefined(options.DietaryPreference) && options.DietaryPreference != DietaryPreference.Any
+            ? $"- Dietary preference: {FormatDietaryPreference(options.DietaryPreference)}"
+            : "- Dietary preference: none");
+
+        if (exclusions.Count > 0)
+        {
+            user.AppendLine();
+            user.AppendLine("EXPLICIT INGREDIENT EXCLUSIONS:");
+            foreach (var exclusion in exclusions)
+                user.AppendLine($"- {exclusion}");
+            user.AppendLine("Do not include these ingredients in any recipe ingredient list, including optional additions.");
+        }
 
         return new RecipePrompt(SystemText, user.ToString().TrimEnd(), RecipeJsonSchema);
     }
+
+    private static string FormatDietaryPreference(DietaryPreference preference) => preference switch
+    {
+        DietaryPreference.GlutenFree => "gluten-free",
+        _ => preference.ToString().ToLowerInvariant()
+    };
 
     private static string DescribeItem(PantrySnapshotItem item, DateOnly today)
     {
