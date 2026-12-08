@@ -12,19 +12,27 @@ public sealed class AiConnectionService(HttpClient httpClient) : IAiConnectionSe
 {
     private const string AnthropicModelsUrl = "https://api.anthropic.com/v1/models?limit=1";
     private const string OpenAiModelsUrl = "https://api.openai.com/v1/models";
-    private const string GeminiModelsUrl = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1";
+    private const string GeminiModelsPath = "/v1beta/models?pageSize=1";
 
     /// <summary>The client this service runs on in the app: a test should fail much faster than generation.</summary>
     public static HttpClient CreateHttpClient() => new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    public async Task<AiConnectionResult> TestConnectionAsync(string provider, string apiKey)
+    public async Task<AiConnectionResult> TestConnectionAsync(string provider, string apiKey, string? baseUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
+        var localProvider = provider == AiProviderNames.LmStudio;
+        if (string.IsNullOrWhiteSpace(apiKey) && !localProvider)
         {
             return new AiConnectionResult(false, "Enter an API key before testing the connection.");
         }
 
-        using var request = CreateRequest(provider, apiKey);
+        string? normalizedBaseUrl = null;
+        if (AiEndpointSettings.SupportsCustomBaseUrl(provider) &&
+            !AiEndpointSettings.TryNormalize(provider, baseUrl, out normalizedBaseUrl, out var endpointMessage))
+        {
+            return new AiConnectionResult(false, endpointMessage);
+        }
+
+        using var request = CreateRequest(provider, apiKey, normalizedBaseUrl);
         if (request is null)
         {
             return new AiConnectionResult(false, $"Unsupported AI provider: {provider}");
@@ -47,7 +55,7 @@ public sealed class AiConnectionService(HttpClient httpClient) : IAiConnectionSe
         }
     }
 
-    private static HttpRequestMessage? CreateRequest(string provider, string apiKey)
+    private static HttpRequestMessage? CreateRequest(string provider, string apiKey, string? baseUrl)
     {
         switch (provider)
         {
@@ -63,9 +71,17 @@ public sealed class AiConnectionService(HttpClient httpClient) : IAiConnectionSe
                 return openAi;
 
             case AiProviderNames.Gemini:
-                var gemini = new HttpRequestMessage(HttpMethod.Get, GeminiModelsUrl);
+                var geminiBaseUrl = baseUrl ?? AiEndpointSettings.DefaultBaseUrl(provider)!;
+                var gemini = new HttpRequestMessage(HttpMethod.Get, $"{geminiBaseUrl.TrimEnd('/')}{GeminiModelsPath}");
                 gemini.Headers.Add("x-goog-api-key", apiKey);
                 return gemini;
+
+            case AiProviderNames.LmStudio:
+                var lmStudioBaseUrl = baseUrl ?? AiEndpointSettings.DefaultBaseUrl(provider)!;
+                var lmStudio = new HttpRequestMessage(HttpMethod.Get, $"{lmStudioBaseUrl.TrimEnd('/')}/models");
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                    lmStudio.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                return lmStudio;
 
             default:
                 return null;

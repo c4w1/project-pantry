@@ -109,7 +109,7 @@ Only `MalformedResponse` is retried; every other failure is returned straight aw
 Task<RecipeGenerationResult> GenerateAsync(RecipeGenerationRequest request, CancellationToken cancellationToken = default);
 ```
 
-The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, or `Google Gemini`), that provider's model (`UserSettings` key `AiModel.<provider>`) and its key (`IApiKeyStorageService`, backed by Windows user-encrypted storage) before every request. The key is never in a DTO, a log, or the database. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
+The service reads the selected provider (`UserSettings` key `AiProvider`: `Anthropic`, `OpenAI`, `Google Gemini`, or `LM Studio`), that provider's model (`UserSettings` key `AiModel.<provider>`), and its key (`IApiKeyStorageService`, backed by Windows user-encrypted storage) before every request. LM Studio's key is optional. Gemini and LM Studio also read `AiBaseUrl.<provider>`; defaults are Google's Gemini API and `http://localhost:1234/v1` respectively. The key is never in a DTO, a log, or the database. Custom endpoints must use HTTPS except HTTP loopback; Settings warns that recipe prompts and any key are sent to the configured endpoint. All provider HTTP traffic stays in Core services; ViewModels only call `GenerateAsync` and bind to a loading flag.
 
 ## Implementation (Phase 2)
 
@@ -120,7 +120,7 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 | Config (AI-02) | `IAiProviderConfigLoader` / `AiProviderConfigLoader` | Reads `AiProvider` (default `Anthropic`), `AiModel.<provider>` (default: that provider's lowest-cost model) and the Windows user-encrypted key; runs `ApiKeyFormatValidator` (shared with the Settings page). |
 | Snapshot (AI-05) | `IPantrySnapshotBuilder` / `PantrySnapshotBuilder` | `IInventoryRepository.GetAllAsync`, skip non-positive quantities, combine same name + unit, soonest expiry first. |
 | Prompt (AI-06/10) | `IRecipePromptBuilder` / `RecipePromptBuilder` | "AVAILABLE IN PANTRY" (with "use soon" within 3 days and "expired" flags) and "OPTIONAL ADDITIONS" sections, the options, and the JSON Schema. |
-| Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; the key goes only in a header. |
+| Providers (AI-03/07) | `IRecipeModelClient`: `AnthropicRecipeClient`, `OpenAiRecipeClient`, `GeminiRecipeClient`, `LmStudioRecipeClient` | Each uses its provider's structured/JSON mode with the same schema. 90 s `HttpClient` timeout; any key goes only in a header. LM Studio uses OpenAI-compatible Chat Completions and requires a loaded model that supports JSON Schema structured output. |
 | Parser (AI-08) | `IRecipeResponseParser` / `RecipeResponseParser` | Strips code fences and surrounding prose, reads each recipe and ingredient on its own, repairs or drops bad items. |
 | Orchestration (AI-01) | `RecipeGenerationService` | Config → pantry check → prompt → provider → parser, with one retry on a malformed reply. |
 | Loading state (AI-09) | `RecipeGenerationViewModel` | `GenerateCommand` / `GenerateCancelCommand`, `IsGenerating` (also drives `IsBusy`), `Recipes` (`RecipeItemViewModel`s, each with its `RecipeDto` in `.Recipe`), `ErrorMessage`, `HasError`, `LastFailure`, `ErrorActionText` / `RunErrorActionCommand`, and the option properties. |
@@ -130,7 +130,7 @@ All of this lives in `ProjectPantry.Core.Services` and is registered in `App.xam
 
 Users pay for requests with their own keys, so Settings lets them choose a model per provider and defaults to the cheapest. The choice is stored in `UserSettings` under `AiModel.<provider>`; it isn't a secret. `AiModelCatalog` holds the list below. A saved model that's no longer offered falls back to the provider's default.
 
-Checked against each provider's docs on 2026-11-09. Every model below supports structured outputs. No request has been sent to a real provider, so the model IDs and request shapes come from the docs and from `FakeHttpMessageHandler` tests.
+Hosted model IDs and structured-output claims were checked against provider docs on 2026-11-09. No request has been sent to a real provider, so hosted request shapes come from the docs and `FakeHttpMessageHandler` tests. LM Studio's model ID is installation-specific; structured-output support must be confirmed for the selected local model/runtime and is reported as an actionable error if the server rejects the request.
 
 | Provider | Model | Effort sent | Price per million tokens (input / output) |
 | --- | --- | --- | --- |
@@ -142,6 +142,7 @@ Checked against each provider's docs on 2026-11-09. Every model below supports s
 | OpenAI | `gpt-6.1-sol` | `low` | $2 / $10 |
 | Google Gemini | `gemini-3.5-flash-lite` (default) | None | $0.30 / $2.50 |
 | Google Gemini | `gemini-3.6-flash` | None | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 |
+| LM Studio | User-entered loaded model ID | None | Local server; model/runtime dependent |
 
 Request shape per provider:
 
@@ -150,6 +151,7 @@ Request shape per provider:
 | Anthropic | `output_config.format` json_schema, API version `2026-10-21` | `output_config.effort` carries the effort. Sonnet and Opus also send `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`). Haiku 5.5 sends neither: it has no server-side fallback, so a declined request stays declined and a list of fallback models is a 400. No model gets `temperature`, `top_p` or `top_k`. |
 | OpenAI | Chat Completions `response_format` json_schema, `strict: true` | Top-level `reasoning_effort` carries the effort. |
 | Google Gemini | `generationConfig.responseMimeType` `application/json` + `responseJsonSchema` | Gemini has no effort parameter. The nearest setting, `thinkingConfig.thinkingLevel`, isn't sent: Flash-Lite already defaults to its lowest level (`minimal`), and 3.6 Flash stays at its default (`medium`). |
+| LM Studio | OpenAI-compatible Chat Completions `response_format` json_schema, `strict: true` | Base URL defaults to `http://localhost:1234/v1`. The model ID is entered in Settings and must match a loaded LM Studio model. JSON Schema support depends on that model/runtime; a rejected request is reported with guidance to check compatibility. |
 
 Two models this feature used to send are on their way out, so they're no longer offered:
 

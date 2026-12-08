@@ -393,6 +393,63 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SaveAsync_LmStudioPersistsEndpointAndModelWithoutAKey()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var storage = new FakeApiKeyStorage();
+        var settings = new UserSettingsRepository(test.Factory);
+        var vm = CreateViewModel(test, storage, new FakeAiConnectionService());
+        vm.SelectedAiProvider = AiProviderNames.LmStudio;
+        vm.BaseUrl = "http://localhost:1234/v1";
+        vm.LocalModelId = "gemma-local-model";
+
+        await vm.SaveAsync();
+
+        Assert.Equal("http://localhost:1234/v1", await settings.GetAsync(AiEndpointSettings.SettingKey(AiProviderNames.LmStudio)));
+        Assert.Equal("gemma-local-model", await settings.GetAsync(AiModelCatalog.SettingKey(AiProviderNames.LmStudio)));
+        Assert.Empty(storage.Keys);
+        Assert.Equal("Key optional", vm.ConnectionStatus);
+
+        var reloaded = CreateViewModel(test, storage, new FakeAiConnectionService());
+        await reloaded.LoadAsync();
+        Assert.Equal("http://localhost:1234/v1", reloaded.BaseUrl);
+        Assert.Equal("gemma-local-model", reloaded.LocalModelId);
+    }
+
+    [Fact]
+    public async Task TestConnectionAsync_LmStudioCanConnectWithoutAKeyAndPassesItsEndpoint()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var connection = new FakeAiConnectionService();
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), connection);
+        vm.SelectedAiProvider = AiProviderNames.LmStudio;
+        vm.BaseUrl = "http://localhost:1234/v1";
+
+        await vm.TestConnectionAsync();
+
+        Assert.Equal(1, connection.CallCount);
+        Assert.Equal((AiProviderNames.LmStudio, string.Empty), connection.LastRequest);
+        Assert.Equal("http://localhost:1234/v1", connection.LastBaseUrl);
+        Assert.Equal("Connected", vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public async Task SaveAsync_RejectsUnsafeCustomEndpointBeforeWritingProviderSettings()
+    {
+        using var test = await TestDatabase.CreateAsync();
+        var settings = new UserSettingsRepository(test.Factory);
+        var vm = CreateViewModel(test, new FakeApiKeyStorage(), new FakeAiConnectionService());
+        vm.SelectedAiProvider = AiProviderNames.LmStudio;
+        vm.BaseUrl = "http://remote.example/v1";
+        vm.LocalModelId = "gemma";
+
+        await vm.SaveAsync();
+
+        Assert.Contains("HTTPS", vm.StatusMessage);
+        Assert.Null(await settings.GetAsync(AiProviderNames.SettingKey));
+    }
+
+    [Fact]
     public async Task SaveAsync_WhenCredentialStorageFails_ReportsErrorAndClearsBusy()
     {
         using var test = await TestDatabase.CreateAsync();
@@ -697,11 +754,13 @@ public class SettingsViewModelTests
         public bool Throw { get; init; }
         public int CallCount { get; private set; }
         public (string Provider, string ApiKey)? LastRequest { get; private set; }
+        public string? LastBaseUrl { get; private set; }
 
-        public Task<AiConnectionResult> TestConnectionAsync(string provider, string apiKey)
+        public Task<AiConnectionResult> TestConnectionAsync(string provider, string apiKey, string? baseUrl = null)
         {
             CallCount++;
             LastRequest = (provider, apiKey);
+            LastBaseUrl = baseUrl;
             return Throw
                 ? Task.FromException<AiConnectionResult>(new HttpRequestException("network down"))
                 : Task.FromResult(Result);

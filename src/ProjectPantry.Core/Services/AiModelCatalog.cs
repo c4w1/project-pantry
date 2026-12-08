@@ -45,6 +45,10 @@ public static class AiModelCatalog
         [
             new("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (lowest cost)"),
             new("gemini-3.6-flash", "Gemini 3.6 Flash (higher cost)")
+        ],
+        [AiProviderNames.LmStudio] =
+        [
+            new("local-model", "local-model (enter the LM Studio model ID)")
         ]
     };
 
@@ -61,6 +65,8 @@ public static class AiModelCatalog
     public static AiModelOption? Resolve(string? provider, string? savedModelId)
     {
         var models = ForProvider(provider);
+        if (provider == AiProviderNames.LmStudio && !string.IsNullOrWhiteSpace(savedModelId))
+            return new AiModelOption(savedModelId.Trim(), savedModelId.Trim());
         return models.FirstOrDefault(model => model.Id == savedModelId) ?? models.FirstOrDefault();
     }
 

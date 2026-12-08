@@ -42,6 +42,14 @@ public partial class SettingsViewModel : ViewModelBase
     public partial string SelectedAiProvider { get; set; } = AiProviderNames.Default;
 
     [ObservableProperty]
+    public partial string BaseUrl { get; set; } = string.Empty;
+
+    public bool IsCustomEndpointProvider => AiEndpointSettings.SupportsCustomBaseUrl(SelectedAiProvider);
+    public bool IsLmStudioProvider => SelectedAiProvider == AiProviderNames.LmStudio;
+    public bool IsHostedProvider => !IsLmStudioProvider;
+    public bool IsLocalApiKeyOptional => IsLmStudioProvider;
+
+    [ObservableProperty]
     public partial string SelectedTheme { get; set; } = ThemeSystem;
 
     /// <summary>The models the selected provider offers.</summary>
@@ -50,6 +58,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial AiModelOption? SelectedAiModel { get; set; }
+
+    [ObservableProperty]
+    public partial string LocalModelId { get; set; } = "local-model";
 
     [ObservableProperty]
     public partial string ApiKey { get; set; } = string.Empty;
@@ -70,7 +81,14 @@ public partial class SettingsViewModel : ViewModelBase
     /// </summary>
     public event EventHandler<ConnectionTestFeedback>? ConnectionTested;
 
-    partial void OnSelectedAiProviderChanged(string value) => ShowModelsForSelectedProvider();
+    partial void OnSelectedAiProviderChanged(string value)
+    {
+        ShowModelsForSelectedProvider();
+        OnPropertyChanged(nameof(IsCustomEndpointProvider));
+        OnPropertyChanged(nameof(IsLmStudioProvider));
+        OnPropertyChanged(nameof(IsHostedProvider));
+        OnPropertyChanged(nameof(IsLocalApiKeyOptional));
+    }
 
     private void ShowModelsForSelectedProvider()
     {
@@ -80,6 +98,8 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedAiModel = AiModelCatalog.Resolve(
             SelectedAiProvider,
             _savedModels.GetValueOrDefault(SelectedAiProvider ?? string.Empty));
+        if (SelectedAiProvider == AiProviderNames.LmStudio)
+            LocalModelId = SelectedAiModel?.Id ?? "local-model";
     }
 
     [RelayCommand]
@@ -140,6 +160,31 @@ public partial class SettingsViewModel : ViewModelBase
 
     public async Task LoadApiKeyForSelectedProviderAsync()
     {
+        string? endpointStatus = null;
+        if (AiEndpointSettings.SupportsCustomBaseUrl(SelectedAiProvider))
+        {
+            try
+            {
+                var savedBaseUrl = await _settingsRepository.GetAsync(AiEndpointSettings.SettingKey(SelectedAiProvider));
+                if (AiEndpointSettings.TryNormalize(SelectedAiProvider, savedBaseUrl, out var normalized, out var message))
+                    BaseUrl = normalized!;
+                else
+                {
+                    BaseUrl = savedBaseUrl ?? string.Empty;
+                    endpointStatus = message;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not read the saved {Provider} endpoint", SelectedAiProvider);
+                endpointStatus = "The saved endpoint couldn't be read. Enter it again and save settings.";
+            }
+        }
+        else
+        {
+            BaseUrl = string.Empty;
+        }
+
         try
         {
             ApiKey = await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider)
@@ -157,10 +202,10 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         ConnectionStatus = string.IsNullOrWhiteSpace(ApiKey)
-            ? "Not configured"
+            ? IsLmStudioProvider ? "Key optional" : "Not configured"
             : "Configured";
 
-        StatusMessage = string.Empty;
+        StatusMessage = endpointStatus ?? string.Empty;
     }
 
     [RelayCommand]
@@ -169,6 +214,12 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             IsBusy = true;
+
+            if (!AiEndpointSettings.TryNormalize(SelectedAiProvider, BaseUrl, out var normalizedBaseUrl, out var endpointMessage))
+            {
+                StatusMessage = endpointMessage;
+                return;
+            }
 
             // Validate before writing anything, so a rejected key
             // doesn't leave the provider choice half-saved.
@@ -189,13 +240,29 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            if (IsLmStudioProvider && string.IsNullOrWhiteSpace(LocalModelId))
+            {
+                StatusMessage = "Enter the model ID shown by LM Studio.";
+                return;
+            }
+
             await _settingsRepository.SetAsync(
                 AiProviderKey,
                 SelectedAiProvider);
 
+            if (AiEndpointSettings.SupportsCustomBaseUrl(SelectedAiProvider))
+            {
+                await _settingsRepository.SetAsync(
+                    AiEndpointSettings.SettingKey(SelectedAiProvider),
+                    normalizedBaseUrl!);
+            }
+
             await _settingsRepository.SetAsync(
                 ThemeSettingKey,
                 SelectedTheme);
+
+            if (IsLmStudioProvider)
+                SelectedAiModel = new AiModelOption(LocalModelId.Trim(), LocalModelId.Trim());
 
             if (SelectedAiModel is { } model)
             {
@@ -215,9 +282,10 @@ public partial class SettingsViewModel : ViewModelBase
                 await _apiKeyStorageService.DeleteApiKeyAsync(
                     SelectedAiProvider);
 
-                ConnectionStatus = "Not configured";
-                StatusMessage =
-                    "Settings saved. Stored API key removed.";
+                ConnectionStatus = IsLmStudioProvider ? "Key optional" : "Not configured";
+                StatusMessage = IsLmStudioProvider
+                    ? "Settings saved. No LM Studio API key is stored; a key is optional."
+                    : "Settings saved. Stored API key removed.";
 
                 return;
             }
@@ -256,7 +324,8 @@ public partial class SettingsViewModel : ViewModelBase
             IsBusy = true;
             StatusMessage = string.Empty;
 
-            if (string.IsNullOrWhiteSpace(ApiKey))
+            var localProvider = IsLmStudioProvider;
+            if (string.IsNullOrWhiteSpace(ApiKey) && !localProvider)
             {
                 ConnectionStatus = "Not configured";
                 StatusMessage =
@@ -266,7 +335,7 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
-            if (!IsApiKeyFormatValid(
+            if (!string.IsNullOrWhiteSpace(ApiKey) && !IsApiKeyFormatValid(
                     SelectedAiProvider,
                     ApiKey,
                     out var validationMessage))
@@ -277,13 +346,22 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            if (!AiEndpointSettings.TryNormalize(SelectedAiProvider, BaseUrl, out var normalizedBaseUrl, out var endpointMessage))
+            {
+                ConnectionStatus = "Invalid endpoint";
+                StatusMessage = endpointMessage;
+                feedback = new(false, NotTestedTitle, endpointMessage);
+                return;
+            }
+
             ConnectionStatus = "Testing...";
 
             var testedKey = ApiKey.Trim();
             var result =
                 await _aiConnectionService.TestConnectionAsync(
                     SelectedAiProvider,
-                    testedKey);
+                    testedKey,
+                    normalizedBaseUrl);
 
             ConnectionStatus = result.Success
                 ? "Connected"
@@ -344,7 +422,10 @@ public partial class SettingsViewModel : ViewModelBase
     {
         try
         {
-            return await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider) == key;
+            var savedKey = await _apiKeyStorageService.GetApiKeyAsync(SelectedAiProvider);
+            return string.IsNullOrWhiteSpace(key)
+                ? string.IsNullOrWhiteSpace(savedKey)
+                : savedKey == key;
         }
         catch (Exception ex)
         {

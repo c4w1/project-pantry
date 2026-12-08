@@ -13,7 +13,7 @@ public sealed class RecipeModelClientTests
     private static readonly RecipePrompt Prompt = new("system text", "user text", RecipePromptBuilder.RecipeJsonSchema);
 
     public static TheoryData<string> Providers =>
-        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini];
+        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini, AiProviderNames.LmStudio];
 
     private static IRecipeModelClient Client(string provider, FakeHttpMessageHandler handler, TimeSpan? timeout = null)
     {
@@ -23,6 +23,7 @@ public sealed class RecipeModelClientTests
             AiProviderNames.Anthropic => new AnthropicRecipeClient(http, NullLogger<AnthropicRecipeClient>.Instance),
             AiProviderNames.OpenAi => new OpenAiRecipeClient(http, NullLogger<OpenAiRecipeClient>.Instance),
             AiProviderNames.Gemini => new GeminiRecipeClient(http, NullLogger<GeminiRecipeClient>.Instance),
+            AiProviderNames.LmStudio => new LmStudioRecipeClient(http, NullLogger<LmStudioRecipeClient>.Instance),
             _ => throw new ArgumentOutOfRangeException(nameof(provider))
         };
     }
@@ -36,13 +37,15 @@ public sealed class RecipeModelClientTests
     {
         AiProviderNames.Anthropic => RecipeReplies.AnthropicKey,
         AiProviderNames.OpenAi => RecipeReplies.OpenAiKey,
-        _ => RecipeReplies.GeminiKey
+        AiProviderNames.Gemini => RecipeReplies.GeminiKey,
+        _ => "lm-studio-test-token"
     };
 
     private static string Envelope(string provider, string text) => provider switch
     {
         AiProviderNames.Anthropic => RecipeReplies.Anthropic(text),
         AiProviderNames.OpenAi => RecipeReplies.OpenAi(text),
+        AiProviderNames.LmStudio => RecipeReplies.OpenAi(text),
         _ => RecipeReplies.Gemini(text)
     };
 
@@ -190,6 +193,50 @@ public sealed class RecipeModelClientTests
         Assert.Null(body["generationConfig"]!["thinkingConfig"]);
     }
 
+    [Fact]
+    public async Task LmStudio_uses_openai_chat_completions_and_json_schema_without_requiring_a_key()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(RecipeReplies.ValidJson));
+
+        var result = await Client(AiProviderNames.LmStudio, handler).CompleteAsync(
+            Prompt, string.Empty, new AiModelOption("gemma-local", "gemma-local"), baseUrl: "http://localhost:1234/v1");
+
+        Assert.Equal(RecipeReplies.ValidJson, result.Text);
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal("http://localhost:1234/v1/chat/completions", sent.Uri.ToString());
+        Assert.False(sent.Headers.ContainsKey("Authorization"));
+        var body = JsonNode.Parse(sent.Body)!;
+        Assert.Equal("gemma-local", body["model"]!.GetValue<string>());
+        Assert.Equal("system", body["messages"]![0]!["role"]!.GetValue<string>());
+        Assert.Equal("json_schema", body["response_format"]!["type"]!.GetValue<string>());
+        Assert.True(body["response_format"]!["json_schema"]!["strict"]!.GetValue<bool>());
+        Assert.NotNull(body["response_format"]!["json_schema"]!["schema"]!["properties"]!["recipes"]);
+    }
+
+    [Fact]
+    public async Task LmStudio_includes_a_bearer_token_only_when_configured()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(RecipeReplies.ValidJson));
+
+        await Client(AiProviderNames.LmStudio, handler).CompleteAsync(
+            Prompt, "optional-local-token", DefaultModel(AiProviderNames.LmStudio));
+
+        Assert.Equal("Bearer optional-local-token", Assert.Single(handler.Requests).Headers["Authorization"]);
+    }
+
+    [Fact]
+    public async Task LmStudio_explains_when_a_model_or_json_schema_format_is_rejected()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.BadRequest, "unsupported response format");
+
+        var result = await Client(AiProviderNames.LmStudio, handler).CompleteAsync(
+            Prompt, string.Empty, DefaultModel(AiProviderNames.LmStudio));
+
+        Assert.Equal(RecipeGenerationFailure.Network, result.Failure);
+        Assert.Contains("model supports JSON Schema structured output", result.Message);
+        Assert.DoesNotContain("unsupported response format", result.Message);
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task Api_key_is_never_in_the_url_or_body(string provider)
@@ -206,7 +253,7 @@ public sealed class RecipeModelClientTests
     public static TheoryData<string, HttpStatusCode, RecipeGenerationFailure> StatusCases()
     {
         var data = new TheoryData<string, HttpStatusCode, RecipeGenerationFailure>();
-        foreach (var provider in new[] { AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini })
+        foreach (var provider in new[] { AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini, AiProviderNames.LmStudio })
         {
             data.Add(provider, HttpStatusCode.Unauthorized, RecipeGenerationFailure.InvalidApiKey);
             data.Add(provider, HttpStatusCode.Forbidden, RecipeGenerationFailure.InvalidApiKey);
@@ -312,8 +359,9 @@ public sealed class RecipeModelClientTests
         var anthropic = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Anthropic("", stopReason: "refusal"));
         var openAi = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(null, refusal: "I can't help with that."));
         var gemini = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.Gemini("", finishReason: "SAFETY"));
+        var lmStudio = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, RecipeReplies.OpenAi(null, refusal: "I can't help with that."));
 
-        foreach (var (provider, handler) in new[] { (AiProviderNames.Anthropic, anthropic), (AiProviderNames.OpenAi, openAi), (AiProviderNames.Gemini, gemini) })
+        foreach (var (provider, handler) in new[] { (AiProviderNames.Anthropic, anthropic), (AiProviderNames.OpenAi, openAi), (AiProviderNames.Gemini, gemini), (AiProviderNames.LmStudio, lmStudio) })
         {
             var result = await Client(provider, handler).CompleteAsync(Prompt, KeyFor(provider), DefaultModel(provider));
             Assert.Equal(RecipeGenerationFailure.EmptyResponse, result.Failure);

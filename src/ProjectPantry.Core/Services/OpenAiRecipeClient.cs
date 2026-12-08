@@ -11,7 +11,7 @@ public sealed class OpenAiRecipeClient(HttpClient httpClient, ILogger<OpenAiReci
 
     public override string Provider => AiProviderNames.OpenAi;
 
-    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model)
+    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model, string? baseUrl)
     {
         var body = new JsonObject
         {

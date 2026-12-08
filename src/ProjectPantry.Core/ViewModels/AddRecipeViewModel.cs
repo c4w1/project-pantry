@@ -14,7 +14,9 @@ public partial class ManualIngredientViewModel : ObservableObject
 {
     [ObservableProperty]
     public partial int Index { get; set; }
-    public IReadOnlyList<string> SuggestedUnits { get; } = Enum.GetNames<MeasurementUnit>();
+    public IReadOnlyList<string> SuggestedUnits { get; } = Enum.GetValues<MeasurementUnit>()
+        .Select(unit => unit == MeasurementUnit.FluidOunce ? "Fluid Ounce" : unit.ToString())
+        .ToArray();
     [ObservableProperty] 
     public partial string Name { get; set; } = string.Empty;
 
@@ -124,7 +126,9 @@ public partial class AddRecipeViewModel : ViewModelBase
                 return false;
             }
 
-            ingredient.Unit = validUnit;
+            ingredient.Unit = validUnit == "Fluid Ounce"
+                ? nameof(MeasurementUnit.FluidOunce)
+                : validUnit;
         }
 
         // Map row ViewModels into the pure data records for the builder

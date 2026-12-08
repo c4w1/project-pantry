@@ -127,6 +127,8 @@ public partial class App : Application
             RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<OpenAiRecipeClient>>()));
         services.AddSingleton<IRecipeModelClient>(sp => new GeminiRecipeClient(
             RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<GeminiRecipeClient>>()));
+        services.AddSingleton<IRecipeModelClient>(sp => new LmStudioRecipeClient(
+            RecipeModelClient.CreateHttpClient(), sp.GetRequiredService<ILogger<LmStudioRecipeClient>>()));
         services.AddSingleton<IRecipeGenerationService, RecipeGenerationService>();
         services.AddSingleton<IPantryAvailabilityService, PantryAvailabilityService>();
 

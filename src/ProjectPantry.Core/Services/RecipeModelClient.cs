@@ -30,7 +30,8 @@ public interface IRecipeModelClient
         RecipePrompt prompt,
         string apiKey,
         AiModelOption model,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? baseUrl = null);
 }
 
 /// <summary>
@@ -50,12 +51,13 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
         RecipePrompt prompt,
         string apiKey,
         AiModelOption model,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? baseUrl = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(model);
 
-        using var request = CreateRequest(prompt, apiKey, model);
+        using var request = CreateRequest(prompt, apiKey, model, baseUrl);
         HttpStatusCode status;
         string body;
 
@@ -119,7 +121,7 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
     }
 
     /// <summary>Builds the provider request, including the auth header.</summary>
-    protected abstract HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model);
+    protected abstract HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model, string? baseUrl);
 
     /// <summary>The generated text from a successful response envelope, or null if there is none.</summary>
     protected abstract string? ExtractText(JsonNode response);
@@ -156,6 +158,12 @@ public abstract class RecipeModelClient(HttpClient httpClient, ILogger logger) :
         {
             return ModelCallResult.Failed(RecipeGenerationFailure.Network,
                 $"{Provider} is having problems right now ({(int)status}). Try again later.");
+        }
+
+        if (status == HttpStatusCode.BadRequest && Provider == AiProviderNames.LmStudio)
+        {
+            return ModelCallResult.Failed(RecipeGenerationFailure.Network,
+                "LM Studio rejected the request. Check the loaded model ID and confirm that the model supports JSON Schema structured output.");
         }
 
         // Any other 4xx is a request the provider didn't accept, most likely because of the model: one

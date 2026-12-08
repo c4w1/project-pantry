@@ -6,6 +6,7 @@ public static class AiProviderNames
     public const string Anthropic = "Anthropic";
     public const string OpenAi = "OpenAI";
     public const string Gemini = "Google Gemini";
+    public const string LmStudio = "LM Studio";
 
     /// <summary>UserSettings key holding the selected provider (SET-01).</summary>
     public const string SettingKey = "AiProvider";
@@ -24,7 +25,13 @@ public static class ApiKeyFormatValidator
     {
         var trimmedKey = apiKey.Trim();
 
-        if (trimmedKey.Length < 10)
+        if (provider == AiProviderNames.LmStudio && trimmedKey.Length == 0)
+        {
+            message = string.Empty;
+            return true;
+        }
+
+        if (provider != AiProviderNames.LmStudio && trimmedKey.Length < 10)
         {
             message = "The API key appears to be too short.";
             return false;
@@ -62,6 +69,10 @@ public static class ApiKeyFormatValidator
             case AiProviderNames.Gemini:
                 // Gemini now supports multiple API-key types,
                 // so avoid enforcing a specific prefix.
+                break;
+
+            case AiProviderNames.LmStudio:
+                // LM Studio keys are optional and, when enabled, may be any token.
                 break;
 
             default:

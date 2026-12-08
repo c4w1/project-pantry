@@ -38,7 +38,8 @@ public sealed class RecipeGenerationServiceTests
                 [
                     new AnthropicRecipeClient(http, NullLogger<AnthropicRecipeClient>.Instance),
                     new OpenAiRecipeClient(http, NullLogger<OpenAiRecipeClient>.Instance),
-                    new GeminiRecipeClient(http, NullLogger<GeminiRecipeClient>.Instance)
+                    new GeminiRecipeClient(http, NullLogger<GeminiRecipeClient>.Instance),
+                    new LmStudioRecipeClient(http, NullLogger<LmStudioRecipeClient>.Instance)
                 ],
                 NullLogger<RecipeGenerationService>.Instance);
         }
@@ -60,10 +61,11 @@ public sealed class RecipeGenerationServiceTests
     [Theory]
     [InlineData(AiProviderNames.OpenAi, RecipeReplies.OpenAiKey, "api.openai.com")]
     [InlineData(AiProviderNames.Gemini, RecipeReplies.GeminiKey, "generativelanguage.googleapis.com")]
+    [InlineData(AiProviderNames.LmStudio, "lm-studio-test-token", "localhost")]
     public async Task Uses_the_provider_chosen_in_settings(string provider, string key, string host)
     {
         var harness = new Harness(provider, key);
-        harness.Http.Returns(HttpStatusCode.OK, provider == AiProviderNames.OpenAi
+        harness.Http.Returns(HttpStatusCode.OK, provider is AiProviderNames.OpenAi or AiProviderNames.LmStudio
             ? RecipeReplies.OpenAi(RecipeReplies.ValidJson)
             : RecipeReplies.Gemini(RecipeReplies.ValidJson));
 
@@ -71,6 +73,19 @@ public sealed class RecipeGenerationServiceTests
 
         Assert.True(result.Success);
         Assert.Equal(host, Assert.Single(harness.Http.Requests).Uri.Host);
+    }
+
+    [Fact]
+    public async Task Gemini_generation_uses_the_configured_proxy_endpoint()
+    {
+        var harness = new Harness(AiProviderNames.Gemini, RecipeReplies.GeminiKey);
+        harness.Settings.Values[AiEndpointSettings.SettingKey(AiProviderNames.Gemini)] = "https://proxy.example/gemini";
+        harness.Http.Returns(HttpStatusCode.OK, RecipeReplies.Gemini(RecipeReplies.ValidJson));
+
+        var result = await harness.Service().GenerateAsync(RecipeReplies.Request());
+
+        Assert.True(result.Success);
+        Assert.Equal("proxy.example", Assert.Single(harness.Http.Requests).Uri.Host);
     }
 
     private static string RequestedModel(FakeHttpMessageHandler http) =>

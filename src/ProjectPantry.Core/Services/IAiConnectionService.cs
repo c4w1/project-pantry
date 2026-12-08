@@ -4,7 +4,8 @@ public interface IAiConnectionService
 {
     Task<AiConnectionResult> TestConnectionAsync(
         string provider,
-        string apiKey);
+        string apiKey,
+        string? baseUrl = null);
 }
 
 public record AiConnectionResult(

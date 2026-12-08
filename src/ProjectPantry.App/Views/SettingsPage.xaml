@@ -2,7 +2,12 @@
     x:Class="ProjectPantry.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:ProjectPantry.App.Converters"
     Background="{ThemeResource PantryPageBackgroundBrush}">
+
+    <Page.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </Page.Resources>
 
     <ScrollViewer>
         <StackPanel
@@ -66,6 +71,7 @@
                 <ComboBoxItem Content="Anthropic" />
                 <ComboBoxItem Content="OpenAI" />
                 <ComboBoxItem Content="Google Gemini" />
+                <ComboBoxItem Content="LM Studio" />
 
             </ComboBox>
 
@@ -79,7 +85,38 @@
                 SelectedItem="{Binding SelectedAiModel, Mode=TwoWay}"
                 AutomationProperties.Name="AI model"
                 Style="{StaticResource PantryComboBoxStyle}"
+                Visibility="{Binding IsHostedProvider, Converter={StaticResource BoolToVisibilityConverter}}"
                 HorizontalAlignment="Stretch" />
+
+            <TextBox
+                PlaceholderText="Model ID from LM Studio (for example, loaded model ID)"
+                Text="{Binding LocalModelId, Mode=TwoWay}"
+                Style="{StaticResource PantryTextBoxStyle}"
+                Visibility="{Binding IsLmStudioProvider, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBlock
+                Text="LM Studio uses OpenAI-compatible Chat Completions with JSON Schema output. Use the exact loaded model ID and a model that supports structured JSON output."
+                Style="{StaticResource PantryBodySecondaryStyle}"
+                TextWrapping="Wrap"
+                Visibility="{Binding IsLmStudioProvider, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBlock
+                Text="Base URL"
+                Style="{StaticResource PantryCardHeadingStyle}"
+                Margin="{StaticResource StackItemMargin}"
+                Visibility="{Binding IsCustomEndpointProvider, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBox
+                PlaceholderText="Base URL"
+                Text="{Binding BaseUrl, Mode=TwoWay}"
+                Style="{StaticResource PantryTextBoxStyle}"
+                Visibility="{Binding IsCustomEndpointProvider, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBlock
+                Text="Recipe prompts and any API key will be sent to this endpoint. Use only a destination you trust. HTTPS is required except for local loopback addresses (such as LM Studio on localhost)."
+                Style="{StaticResource PantryCaptionStyle}"
+                TextWrapping="Wrap"
+                Visibility="{Binding IsCustomEndpointProvider, Converter={StaticResource BoolToVisibilityConverter}}" />
 
             <TextBlock
                 Text="Used to generate recipes. Each request is billed to your API key, so start with the lowest-cost model."
@@ -87,7 +124,7 @@
                 TextWrapping="Wrap" />
 
             <TextBlock
-                Text="API Key"
+                Text="API Key (optional for LM Studio)"
                 Style="{StaticResource PantryCardHeadingStyle}"
                 Margin="{StaticResource StackItemMargin}" />
 
@@ -98,7 +135,7 @@
                 PasswordChanged="ApiKeyPasswordBox_PasswordChanged" />
 
             <TextBlock
-                Text="Your API key is stored securely with Windows user encryption, outside the pantry database."
+                Text="Hosted providers require a key. LM Studio can run without one; if provided, the key is stored securely with Windows user encryption, outside the pantry database."
                 Style="{StaticResource PantryCaptionStyle}"
                 TextWrapping="Wrap" />
 

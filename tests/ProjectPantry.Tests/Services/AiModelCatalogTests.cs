@@ -5,7 +5,7 @@ namespace ProjectPantry.Tests.Services;
 public sealed class AiModelCatalogTests
 {
     public static TheoryData<string> Providers =>
-        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini];
+        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini, AiProviderNames.LmStudio];
 
     [Fact]
     public void Anthropic_defaults_to_haiku_and_keeps_opus_as_an_option()
@@ -40,6 +40,12 @@ public sealed class AiModelCatalogTests
     public void Every_model_shows_its_cost_in_the_list(string provider)
     {
         var models = AiModelCatalog.ForProvider(provider);
+
+        if (provider == AiProviderNames.LmStudio)
+        {
+            Assert.Contains("enter the LM Studio model ID", models[0].ToString());
+            return;
+        }
 
         Assert.Contains("lowest cost", models[0].ToString());
         Assert.All(models.Skip(1), model => Assert.DoesNotContain("lowest cost", model.ToString()));

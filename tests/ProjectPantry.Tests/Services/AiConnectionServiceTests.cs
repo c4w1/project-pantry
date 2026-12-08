@@ -9,7 +9,7 @@ public sealed class AiConnectionServiceTests
     private const string Key = "pp-test-key-1234567890";
 
     public static TheoryData<string> Providers =>
-        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini];
+        [AiProviderNames.Anthropic, AiProviderNames.OpenAi, AiProviderNames.Gemini, AiProviderNames.LmStudio];
 
     private static AiConnectionService Service(FakeHttpMessageHandler handler, TimeSpan? timeout = null) =>
         new(handler.CreateClient(timeout));
@@ -54,6 +54,45 @@ public sealed class AiConnectionServiceTests
         Assert.Equal(Key, sent.Headers["x-goog-api-key"]);
     }
 
+    [Fact]
+    public async Task Gemini_connection_test_uses_the_configured_base_url()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, "{}");
+
+        await Service(handler).TestConnectionAsync(AiProviderNames.Gemini, Key, "https://gemini-proxy.example/api");
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal("https://gemini-proxy.example/api/v1beta/models?pageSize=1", sent.Uri.ToString());
+        Assert.Equal(Key, sent.Headers["x-goog-api-key"]);
+    }
+
+    [Fact]
+    public async Task LmStudio_tests_its_openai_compatible_models_endpoint_without_a_key()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK, "{\"data\":[]}");
+
+        await Service(handler).TestConnectionAsync(AiProviderNames.LmStudio, string.Empty, "http://localhost:1234/v1");
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, sent.Method);
+        Assert.Equal("http://localhost:1234/v1/models", sent.Uri.ToString());
+        Assert.False(sent.Headers.ContainsKey("Authorization"));
+        Assert.Empty(sent.Body);
+    }
+
+    [Fact]
+    public async Task A_remote_http_endpoint_is_rejected_without_sending_a_key()
+    {
+        var handler = new FakeHttpMessageHandler().Returns(HttpStatusCode.OK);
+
+        var result = await Service(handler).TestConnectionAsync(
+            AiProviderNames.LmStudio, Key, "http://remote.example/v1");
+
+        Assert.False(result.Success);
+        Assert.Contains("HTTPS", result.Message);
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task The_test_spends_no_tokens_and_keeps_the_key_out_of_the_url(string provider)
@@ -96,6 +135,8 @@ public sealed class AiConnectionServiceTests
     [InlineData(AiProviderNames.Gemini, HttpStatusCode.Forbidden, "Google Gemini rejected the API key or its configuration.")]
     [InlineData(AiProviderNames.Gemini, HttpStatusCode.TooManyRequests, "Google Gemini was reached, but the request was rate limited.")]
     [InlineData(AiProviderNames.Gemini, HttpStatusCode.InternalServerError, "Google Gemini returned 500 InternalServerError.")]
+    [InlineData(AiProviderNames.LmStudio, HttpStatusCode.Unauthorized, "LM Studio rejected the API key.")]
+    [InlineData(AiProviderNames.LmStudio, HttpStatusCode.TooManyRequests, "LM Studio was reached, but the request was rate limited.")]
     public async Task Failure_statuses_map_to_a_message(string provider, HttpStatusCode status, string message)
     {
         var handler = new FakeHttpMessageHandler().Returns(status, "provider's own error text");

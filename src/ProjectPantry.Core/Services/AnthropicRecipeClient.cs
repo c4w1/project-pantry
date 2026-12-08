@@ -18,7 +18,7 @@ public sealed class AnthropicRecipeClient(HttpClient httpClient, ILogger<Anthrop
 
     public override string Provider => AiProviderNames.Anthropic;
 
-    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model)
+    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model, string? baseUrl)
     {
         var outputConfig = new JsonObject
         {

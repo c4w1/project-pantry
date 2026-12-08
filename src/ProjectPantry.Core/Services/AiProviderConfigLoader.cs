@@ -5,7 +5,7 @@ using ProjectPantry.Core.Models.Recipes;
 namespace ProjectPantry.Core.Services;
 
 /// <summary>The provider, its key and the model to ask for. ToString never prints the key.</summary>
-public sealed record AiProviderConfig(string Provider, string ApiKey, AiModelOption Model)
+public sealed record AiProviderConfig(string Provider, string ApiKey, AiModelOption Model, string? BaseUrl = null)
 {
     public override string ToString() => $"AiProviderConfig {{ Provider = {Provider}, Model = {Model.Id} }}";
 }
@@ -57,6 +57,7 @@ public sealed class AiProviderConfigLoader(
     {
         AiModelOption? model;
         string? apiKey;
+        string? baseUrl = null;
 
         try
         {
@@ -68,6 +69,18 @@ public sealed class AiProviderConfigLoader(
             }
 
             apiKey = await apiKeyStorage.GetApiKeyAsync(provider, cancellationToken);
+
+            if (AiEndpointSettings.SupportsCustomBaseUrl(provider))
+            {
+                var savedBaseUrl = await settingsRepository.GetAsync(AiEndpointSettings.SettingKey(provider), cancellationToken);
+                if (!AiEndpointSettings.TryNormalize(provider, savedBaseUrl, out baseUrl, out var endpointMessage))
+                {
+                    return new AiProviderConfigResult(
+                        null,
+                        RecipeGenerationFailure.Network,
+                        $"The saved {provider} endpoint is invalid: {endpointMessage}");
+                }
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -78,12 +91,13 @@ public sealed class AiProviderConfigLoader(
             return Unreadable(ex);
         }
 
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(apiKey) && provider != AiProviderNames.LmStudio)
         {
             return Missing($"Add your {provider} API key in Settings to generate recipes.");
         }
 
-        if (!ApiKeyFormatValidator.IsValid(provider, apiKey, out var message))
+        apiKey ??= string.Empty;
+        if (!string.IsNullOrWhiteSpace(apiKey) && !ApiKeyFormatValidator.IsValid(provider, apiKey, out var message))
         {
             return new AiProviderConfigResult(
                 null,
@@ -91,7 +105,7 @@ public sealed class AiProviderConfigLoader(
                 $"Your saved {provider} API key doesn't look right: {message} Update it in Settings.");
         }
 
-        return new AiProviderConfigResult(new AiProviderConfig(provider, apiKey.Trim(), model));
+        return new AiProviderConfigResult(new AiProviderConfig(provider, apiKey.Trim(), model, baseUrl));
     }
 
     private AiProviderConfigResult Unreadable(Exception exception)

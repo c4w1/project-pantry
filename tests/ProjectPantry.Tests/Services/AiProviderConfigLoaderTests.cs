@@ -50,6 +50,42 @@ public sealed class AiProviderConfigLoaderTests
     }
 
     [Fact]
+    public async Task Gemini_uses_its_default_endpoint_or_the_saved_proxy_endpoint()
+    {
+        _keys.Keys[AiProviderNames.Gemini] = RecipeReplies.GeminiKey;
+
+        var defaultResult = await Loader().LoadAsync(AiProviderNames.Gemini);
+        Assert.Equal("https://generativelanguage.googleapis.com", defaultResult.Config!.BaseUrl);
+
+        _settings.Values[AiEndpointSettings.SettingKey(AiProviderNames.Gemini)] = "https://proxy.example/gemini/";
+        var proxyResult = await Loader().LoadAsync(AiProviderNames.Gemini);
+        Assert.Equal("https://proxy.example/gemini", proxyResult.Config!.BaseUrl);
+    }
+
+    [Fact]
+    public async Task LmStudio_needs_no_key_and_uses_its_default_local_endpoint()
+    {
+        var result = await Loader().LoadAsync(AiProviderNames.LmStudio);
+
+        Assert.NotNull(result.Config);
+        Assert.Equal(string.Empty, result.Config.ApiKey);
+        Assert.Equal("http://localhost:1234/v1", result.Config.BaseUrl);
+    }
+
+    [Fact]
+    public async Task An_invalid_saved_endpoint_prevents_provider_calls()
+    {
+        _keys.Keys[AiProviderNames.LmStudio] = "optional-token";
+        _settings.Values[AiEndpointSettings.SettingKey(AiProviderNames.LmStudio)] = "http://remote.example/v1";
+
+        var result = await Loader().LoadAsync(AiProviderNames.LmStudio);
+
+        Assert.Null(result.Config);
+        Assert.Equal(RecipeGenerationFailure.Network, result.Failure);
+        Assert.Contains("endpoint is invalid", result.Message);
+    }
+
+    [Fact]
     public async Task A_key_in_the_wrong_format_is_reported_as_invalid_without_repeating_it()
     {
         _keys.Keys[AiProviderNames.Anthropic] = "not-a-real-key";

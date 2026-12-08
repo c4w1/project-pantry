@@ -56,7 +56,8 @@ public sealed class RecipeGenerationService(
         var excludedRecipeSeen = false;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            var reply = await client.CompleteAsync(prompt, config.ApiKey, config.Model, cancellationToken);
+            var reply = await client.CompleteAsync(
+                prompt, config.ApiKey, config.Model, cancellationToken, config.BaseUrl);
             if (reply.Failure is { } failure)
             {
                 return RecipeGenerationResult.Failed(failure, reply.Message ?? "Recipe generation failed. Try again.");

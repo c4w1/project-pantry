@@ -12,10 +12,10 @@ public sealed class GeminiRecipeClient(HttpClient httpClient, ILogger<GeminiReci
     public override string Provider => AiProviderNames.Gemini;
 
     /// <summary>Gemini puts the model in the URL rather than the body.</summary>
-    public static string EndpointFor(string modelId) =>
-        $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(modelId)}:generateContent";
+    public static string EndpointFor(string modelId, string? baseUrl = null) =>
+        $"{(string.IsNullOrWhiteSpace(baseUrl) ? AiEndpointSettings.DefaultBaseUrl(AiProviderNames.Gemini) : baseUrl)!.TrimEnd('/')}/v1beta/models/{Uri.EscapeDataString(modelId)}:generateContent";
 
-    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model)
+    protected override HttpRequestMessage CreateRequest(RecipePrompt prompt, string apiKey, AiModelOption model, string? baseUrl)
     {
         var body = new JsonObject
         {
@@ -36,7 +36,7 @@ public sealed class GeminiRecipeClient(HttpClient httpClient, ILogger<GeminiReci
         };
 
         // Header rather than the ?key= query string, so the key can't end up in a logged URL.
-        var request = new HttpRequestMessage(HttpMethod.Post, EndpointFor(model.Id)) { Content = JsonContent(body) };
+        var request = new HttpRequestMessage(HttpMethod.Post, EndpointFor(model.Id, baseUrl)) { Content = JsonContent(body) };
         request.Headers.Add("x-goog-api-key", apiKey);
         return request;
     }
