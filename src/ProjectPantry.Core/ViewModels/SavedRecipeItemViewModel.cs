@@ -8,7 +8,7 @@ public sealed class SavedRecipeItemViewModel
     public SavedRecipeItemViewModel(SavedRecipe savedRecipe)
     {
         SavedRecipe = savedRecipe ?? throw new ArgumentNullException(nameof(savedRecipe));
-        Recipe = new RecipeItemViewModel(savedRecipe.Recipe);
+        Recipe = new RecipeItemViewModel(savedRecipe.Recipe, savedRecipe.Id);
     }
 
     public SavedRecipe SavedRecipe { get; }

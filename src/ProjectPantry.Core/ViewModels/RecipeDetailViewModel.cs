@@ -61,7 +61,7 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
         switch (parameter)
         {
             case SavedRecipe savedRecipe:
-                Recipe = new RecipeItemViewModel(savedRecipe.Recipe);
+                Recipe = new RecipeItemViewModel(savedRecipe.Recipe, savedRecipe.Id);
                 IsSaved = true;
                 break;
             case RecipeItemViewModel recipe:
@@ -265,12 +265,17 @@ public sealed partial class RecipeDetailViewModel : ViewModelBase, INavigationAw
 
                     var scaledIngredient = ingredient with { Amount = scaledAmount };
 
+                    // Cooking needs both an amount and a known unit to deduct a line. A unit the app doesn't
+                    // know ("2 cloves") makes the line display-only rather than rejecting the whole recipe.
+                    var unit = ParseMeasurementUnit(ingredient.Unit);
+                    var measurable = scaledAmount is not null && unit is not null;
+
                     return new RecipeIngredientRequirement(
                         SequenceNumber: index + 1,
                         IngredientName: ingredient.Name,
                         DisplayText: FormatIngredient(scaledIngredient),
-                        Quantity: scaledAmount,
-                        Unit: ParseMeasurementUnit(ingredient.Unit),
+                        Quantity: measurable ? scaledAmount : null,
+                        Unit: measurable ? unit : null,
                         IsOptional: false);
                 })
             ],

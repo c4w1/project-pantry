@@ -16,11 +16,16 @@ public sealed class RecipeItemViewModel
 {
     private const string Separator = " · ";
 
-    public RecipeItemViewModel(RecipeDto recipe)
+    /// <param name="id">
+    /// A stable ID for the recipe, such as its saved-recipe ID. Cooking mode resumes a session only when the
+    /// ID matches, so pass one whenever the same recipe can be opened again. Omitted, a new ID is made.
+    /// </param>
+    public RecipeItemViewModel(RecipeDto recipe, Guid? id = null)
     {
         ArgumentNullException.ThrowIfNull(recipe);
 
         Recipe = recipe;
+        Id = id ?? Guid.NewGuid();
         PantryIngredients = recipe.Ingredients
             .Where(ingredient => ingredient.IsFromPantry)
             .Select(FormatIngredient)
@@ -68,7 +73,7 @@ public sealed class RecipeItemViewModel
     public bool HasIngredientsToBuy => IngredientsToBuy.Count > 0;
 
     public IReadOnlyList<RecipeStepItem> Steps { get; }
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; }
 
     public override string ToString() => Title;
 

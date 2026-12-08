@@ -1,5 +1,7 @@
 using ProjectPantry.Core.Data.Repositories;
 using Microsoft.Extensions.Logging.Abstractions;
+using ProjectPantry.Core.Models;
+using ProjectPantry.Core.Models.Cooking;
 using ProjectPantry.Core.Models.Recipes;
 using ProjectPantry.Core.Services;
 using ProjectPantry.Core.ViewModels;
@@ -17,14 +19,15 @@ public sealed class RecipeDetailViewModelTests
 
     private static RecipeDetailViewModel CreateViewModel(
         INavigationService navigation,
-        ISavedRecipeRepository? savedRecipes = null)
+        ISavedRecipeRepository? savedRecipes = null,
+        ICookingStarter? cooking = null)
     {
         var pantryCheck = new PantryCheckViewModel(
             availability: null!,
             logger: NullLogger<PantryCheckViewModel>.Instance);
 
         return new RecipeDetailViewModel(
-            cooking: null!,
+            cooking: cooking!,
             navigation: navigation,
             savedRecipes: savedRecipes,
             pantryCheck: pantryCheck);
@@ -190,6 +193,120 @@ public sealed class RecipeDetailViewModelTests
 
         vm.TargetServings = 6;
         Assert.Equal("2 cups Flour", Assert.Single(vm.ScaledPantryIngredients));
+    }
+
+    /// <summary>
+    /// Cooking mode resumes a session only for the same recipe ID. Reopening a saved recipe builds a new
+    /// view model, so the ID has to come from the saved recipe, not from the view model.
+    /// </summary>
+    [Fact]
+    public void Reopening_a_saved_recipe_resumes_its_cooking_session()
+    {
+        var starter = new RecordingCookingStarter();
+        var saved = new SavedRecipe(Guid.NewGuid(), Omelette.Recipe, DateTime.UtcNow);
+        var vm = CreateViewModel(new FakeNavigationService(), cooking: starter);
+
+        vm.OnNavigatedTo(saved);
+        vm.StartCookingCommand.Execute(null);
+        vm.OnNavigatedTo(saved);
+        vm.StartCookingCommand.Execute(null);
+
+        Assert.Equal(
+            new[] { CookingStartStatus.Started, CookingStartStatus.Resumed },
+            starter.Results.Select(r => r.Status));
+        Assert.False(vm.IsDiscardPromptVisible);
+        Assert.Equal(saved.Id, starter.Drafts[^1].RecipeId);
+    }
+
+    [Fact]
+    public void A_different_saved_recipe_still_asks_before_replacing_the_session()
+    {
+        var starter = new RecordingCookingStarter();
+        var vm = CreateViewModel(new FakeNavigationService(), cooking: starter);
+
+        vm.OnNavigatedTo(new SavedRecipe(Guid.NewGuid(), Omelette.Recipe, DateTime.UtcNow));
+        vm.StartCookingCommand.Execute(null);
+        vm.OnNavigatedTo(new SavedRecipe(Guid.NewGuid(), Omelette.Recipe, DateTime.UtcNow));
+        vm.StartCookingCommand.Execute(null);
+
+        Assert.Equal(CookingStartStatus.SessionInProgress, starter.Results[^1].Status);
+        Assert.True(vm.IsDiscardPromptVisible);
+    }
+
+    /// <summary>
+    /// A unit the app doesn't know ("2 cloves") can't be deducted. The line is shown but not measured,
+    /// instead of the whole recipe being rejected as incomplete.
+    /// </summary>
+    [Fact]
+    public void A_line_with_an_unknown_unit_is_display_only_and_cooking_still_starts()
+    {
+        var starter = new RecordingCookingStarter();
+        var vm = CreateViewModel(new FakeNavigationService(), cooking: starter);
+        vm.OnNavigatedTo(new RecipeItemViewModel(new RecipeDto(
+            "Garlic eggs", "", 2, 5, 10, MealType.Breakfast,
+            [new RecipeIngredientDto("Eggs", 4m, "Count", true), new RecipeIngredientDto("Garlic", 2m, "cloves", false)],
+            ["Cook the eggs with the garlic."])));
+
+        vm.StartCookingCommand.Execute(null);
+
+        Assert.Equal(CookingStartStatus.Started, Assert.Single(starter.Results).Status);
+        Assert.False(vm.HasError);
+        var lines = Assert.Single(starter.Drafts).Ingredients;
+        Assert.Equal((4m, MeasurementUnit.Count), (lines[0].Quantity!.Value, lines[0].Unit!.Value));
+        Assert.Null(lines[1].Quantity);
+        Assert.Null(lines[1].Unit);
+        Assert.Equal("2 cloves Garlic", lines[1].DisplayText);
+    }
+
+    /// <summary>REC-03: cooking gets the amounts for the servings the user picked, not the recipe's own.</summary>
+    [Fact]
+    public void Cooking_uses_the_amounts_for_the_chosen_servings()
+    {
+        var starter = new RecordingCookingStarter();
+        var vm = CreateViewModel(new FakeNavigationService(), cooking: starter);
+        vm.OnNavigatedTo(Omelette);
+
+        vm.TargetServings = 3;
+        vm.StartCookingCommand.Execute(null);
+
+        var draft = Assert.Single(starter.Drafts);
+        Assert.Equal(3, draft.BaseServings);
+        var eggs = Assert.Single(draft.Ingredients);
+        Assert.Equal(6m, eggs.Quantity);
+        Assert.Equal("6 Eggs", eggs.DisplayText);
+    }
+
+    /// <summary>The real starter and session store, with a navigator that always succeeds.</summary>
+    private sealed class RecordingCookingStarter : ICookingStarter
+    {
+        private readonly CookingStarter _inner = new(
+            new CookingSessionStore(NullLogger<CookingSessionStore>.Instance),
+            new AlwaysNavigates(),
+            NullLogger<CookingStarter>.Instance);
+
+        public List<CookingSessionDraft> Drafts { get; } = [];
+
+        public List<CookingStartResult> Results { get; } = [];
+
+        public CookingStartResult StartCooking(CookingSessionDraft draft, bool discardExisting = false) =>
+            Record(draft, _inner.StartCooking(draft, discardExisting));
+
+        public CookingStartResult MarkAsCooked(CookingSessionDraft draft, bool discardExisting = false) =>
+            Record(draft, _inner.MarkAsCooked(draft, discardExisting));
+
+        private CookingStartResult Record(CookingSessionDraft draft, CookingStartResult result)
+        {
+            Drafts.Add(draft);
+            Results.Add(result);
+            return result;
+        }
+
+        private sealed class AlwaysNavigates : ICookingNavigator
+        {
+            public bool GoToCookingMode(Guid sessionId) => true;
+
+            public bool GoToFinishCooking(Guid sessionId) => true;
+        }
     }
 
     private sealed class FakeSavedRecipeRepository : ISavedRecipeRepository
